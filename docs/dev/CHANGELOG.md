@@ -14,6 +14,16 @@ repository was split off on 2026-11-19) is in the sibling repository,
 
 ## 2026-11
 
+- **Ninth deploy, confirmed 2026-11-29.** Image `latest` with the code of `main` a84c7bf
+  (#46: custom parts in the setup wizard and Studio drafts, "Not used in this build" for a
+  file's filament, changing a custom part's color, a confirm step when adding a saved part,
+  one Edit form per saved part, move and promote decide under the build lock). No migration.
+  Maintainer: "deployed and looking great".
+- **2026-11-24, eighth deploy.** Image `sha-5f2d54c` (`main` 5f2d54c: #38 and #39 color
+  picker fixes, #40 two filament brands, #41 "Share a picture", #45 custom parts: "Not
+  printing", your own parts from a .3mf, saved parts). Migration: `0003_custom_parts`
+  applied on start (additive), after the maintainer's backup. The maintainer used custom
+  parts on the live site the same day; their feedback became #46.
 - **Seventh deploy, confirmed 2026-11-22.** Image `latest` with the code of `main` 28aa7aa
   (#27 to #37: leave and delete teams, the kit layout first in the arranger, print some parts
   of a plate and some pieces of a part, keep-alive above the proxy's, logged pieces ticked and

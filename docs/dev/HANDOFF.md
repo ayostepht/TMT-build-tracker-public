@@ -28,43 +28,20 @@ _Updated 2026-11-24. Rewrite in place; see "Handoff doc" in `CLAUDE.md`. Durable
 
 ## State
 
-- **Custom parts** (the sibling's #114, #117 and #122) merged as #45 (5f2d54c, image
-  `sha-5f2d54c`, **migration `0003_custom_parts`**, additive; the maintainer took a backup
-  first and has used it on the live site). Not yet logged in `docs/dev/CHANGELOG.md`: ask
-  the maintainer when they pulled it.
-- **Custom parts, round 2: #46 merged 2026-11-24 (a84c7bf), not yet confirmed as deployed.**
-  Port of the sibling's #126, from the maintainer's feedback on the live site. No migration.
-  Contents: a "Custom parts" card in the setup wizard; Studio drafts take custom parts and
-  "Not printing"; a file's filament can be "Not used in this build"; a custom part's color
-  can be changed on the Files and Design tabs; adding a saved part asks which kit parts to
-  mark "Not printing"; one Edit form per saved part and the switch reads "Add to every new
-  build automatically"; `moveBuild` and `promoteDraft` decide on the build as re-read under
-  its lock. Gate on e2988b4: check, lint, 2419 unit tests, build, empty-database start
-  twice, 68 e2e tests in 12 specs; security review with no high or medium finding;
-  `public-ci` green on the head. Not done: the real-kit tests. Decided while the maintainer
-  was away, theirs to overrule: new Studio drafts start as the plain kit (automatic saved
-  parts only for wizard builds); an unused filament leaves the grams but not the print
-  time; a part with print logs can still be recolored; the confirm step shows only when the
-  saved part replaces something in this build; the demo still takes no file. Open, small:
-  `mutateBuild` checks `draftAllows` on the kind read before the lock. When the maintainer
-  has pulled the image: ask what they saw, then log the deploy with #45.
-- Live: the code of `main` 28aa7aa (seventh deploy, confirmed 2026-11-22, #27 to #37,
-  migration `0002_piece_prints` applied). Rollback image `sha-828df84`. Not yet asked: what
-  the maintainer saw of the new plate and piece features.
-- **#38 and #39 merged (916fcb8), published as `sha-916fcb8`, not yet confirmed as
-  deployed.** #38 is the color picker fix reported from the live site on a phone; #39 its two
-  review follow-ups (a `finally` around the save, the touch flag cleared on any key press).
-  No migration. When the maintainer has pulled it: ask whether a tap on a swatch now always
-  recolors and saves on the iPhone (the lost tap was not reproduced in Chromium; if it still
-  happens, look for 429 responses on the filament update and the error line next to the
-  picker), then log the eighth deploy.
-- **#41 "Share a picture of a build's colors" merged 2026-11-22 (a999ad6), not yet confirmed
-  as deployed.** Port of the sibling's #101, #102 and #104 (opened from the self-hosted
-  project's session; merged on the maintainer's go-ahead after they tested it on a phone on
-  the sibling's `edge` image). Browser only: no migration, no server, CSP or dependency
-  change. Decided by the maintainer: the button stays visible in the demo. Not checked: the
-  system share sheet on Android; the retry after a failed draw has no e2e assertion. When
-  the maintainer has pulled the image, log the deploy with #38 and #39.
+- **Live: the code of `main` a84c7bf** (ninth deploy, confirmed by the maintainer
+  2026-11-29: "deployed and looking great"). It holds #38 to #46: the color picker fix and
+  its follow-ups, "Share a picture", the two filament brands, custom parts (#45, migration
+  `0003_custom_parts` applied on 2026-11-24) and custom parts round 2 (#46, no migration).
+  Rollback image `sha-5f2d54c` (same schema). Still to ask: whether a tap on a swatch now
+  always recolors and saves on the iPhone (#38; if not, look for 429 responses on the
+  filament update and the error line next to the picker), and what the maintainer saw of
+  the plate and piece features. Custom parts decisions taken while the maintainer was away,
+  theirs to overrule: new Studio drafts start as the plain kit (automatic saved parts only
+  for wizard builds); an unused filament leaves the grams but not the print time; a part
+  with print logs can still be recolored; the confirm step shows only when the saved part
+  replaces something in this build; the demo still takes no file. Open, small:
+  `mutateBuild` checks `draftAllows` on the kind read before the lock. Not checked for
+  "Share a picture": the system share sheet on Android.
 - Sibling: the same fix with both follow-ups is its #98 into `edge` (branch
   `claude/elegant-fermi-ea7mci`; agent checks and `verifier` passed; its developer merges).
 - **Open here, from the self-hosted project's session: "Add Space Coast 3D and Dancyn 3D
@@ -83,7 +60,7 @@ _Updated 2026-11-24. Rewrite in place; see "Handoff doc" in `CLAUDE.md`. Durable
 
 ## Next step
 
-1. Wait for the maintainer's word on #38 and #39 (above), then log the deploy.
+1. Ask the maintainer about the swatch tap on the iPhone (#38, above).
 2. Offer the sibling's developer, as pull requests into its `edge` (its developer merges):
    the keep-alive default and e2e read retry (#32) and the test temp cleanup (#35).
 3. Small follow-ups in STATUS, each its own pull request: `printer-match.ts` uses the
