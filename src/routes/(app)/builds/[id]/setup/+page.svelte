@@ -8,6 +8,7 @@
 	import { getBuildCtx } from '#lib/components/build-context.svelte.ts';
 	import DesignWorkspace from '#lib/components/build/DesignWorkspace.svelte';
 	import PlatesPanel from '#lib/components/build/PlatesPanel.svelte';
+	import SetupCustomParts from './SetupCustomParts.svelte';
 	import TemplateStep from '#lib/components/build/TemplateStep.svelte';
 	import StartedApplyDialog from '#lib/components/design/share/StartedApplyDialog.svelte';
 	import ExportCard from '#lib/components/ExportCard.svelte';
@@ -146,7 +147,11 @@
 	}
 	const nextTo = $derived(step + 1);
 	const backTo = $derived(step - 1);
-	const partNames = $derived(Object.fromEntries(ctx.view.allParts.map((p) => [p.slug, p.name])));
+	const partNames = $derived(
+		Object.fromEntries(
+			[...ctx.view.allParts, ...ctx.view.parts.filter((p) => p.custom)].map((p) => [p.slug, p.name])
+		)
+	);
 </script>
 
 <svelte:head><title>Set up · {ctx.view.build.name} · TMT Build Tracker</title></svelte:head>
@@ -234,6 +239,7 @@
 				<p class="muted">This kit has no options. Carry on.</p>
 			{/if}
 		</section>
+		<SetupCustomParts saved={data.savedParts} />
 	{:else if step === 3}
 		<div class="colorbar">
 			<h2 id="col-h">Colors</h2>

@@ -14,6 +14,15 @@ repository was split off on 2026-11-19) is in the sibling repository,
 
 ## 2026-11
 
+- **Tenth deploy, confirmed 2026-11-29.** Image `latest` with the code of `main` a84c7bf
+  (#46: custom parts in the setup wizard and Studio drafts, "Not used in this build" for a
+  file's filament, changing a custom part's color, a confirm step when adding a saved part,
+  one Edit form per saved part, move and promote decide under the build lock). No migration.
+  Maintainer: "deployed and looking great".
+- **2026-11-24, ninth deploy.** Image `sha-5f2d54c` (`main` 5f2d54c: #45 custom parts: "Not
+  printing", your own parts from a .3mf, saved parts). Migration: `0003_custom_parts`
+  applied on start (additive), after the maintainer's backup. The maintainer used custom
+  parts on the live site the same day; their feedback became #46.
 - **Eighth deploy, confirmed 2026-11-23.** Image `latest` = `sha-26aba73` (`main` 26aba73:
   #38 and #39 color picker fixes, #40 Space Coast 3D and Dancyn 3D Prints in the filament
   catalog, #41 Share a picture). No migration. The maintainer checked on an iPhone: swatch

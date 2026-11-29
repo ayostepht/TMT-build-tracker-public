@@ -29,13 +29,13 @@ the sibling repository [ayostepht/TMT-Build-Tracker](https://github.com/ayosteph
 - **Real users since 2026-11-20:** the site was shared with a first few makers. Updates
   must keep their data: additive, backward-compatible migrations only, a backup and a
   rehearsal before any migration reaches `main` (rules in `docs/dev/HANDOFF.md`).
-- **Live (eighth deploy, confirmed 2026-11-23):** the code of `main` 26aba73, everything
-  through #41, with migration `0002_piece_prints` applied since the seventh deploy (three
-  nullable jsonb columns). The eighth deploy added #38 and #39 (color picker: a picked color
-  no longer hides the saved one, a refused save shows next to the picker, swatches ignore
-  touch hover), #40 (two filament brands) and #41 (Share a picture); no migration. The
-  maintainer confirmed swatch taps and Share a picture on an iPhone. Rollback: the image of
-  28aa7aa.
+- **Live (tenth deploy, confirmed 2026-11-29):** the code of `main` a84c7bf, everything
+  through #46, with migrations `0002_piece_prints` and `0003_custom_parts` applied (both
+  additive). Since the seventh deploy: #38 and #39 (color picker), #40 (two filament
+  brands), #41 (Share a picture), #45 and #46 (custom parts: "Not printing", your own parts
+  from a .3mf, saved parts, the wizard card, Studio drafts, unused filaments, colors). The
+  maintainer confirmed swatch taps and Share a picture on an iPhone. Rollback: image
+  `sha-5f2d54c` (same schema).
 - **Speed (2026-11-20):** pages were slow because of sequential database round trips (the app
   and the database are a network hop apart). Measured through a latency proxy at 40 ms per
   round trip, before → after #18/#19: build page 2.3 s → 0.6 s, builds list 3.0 → 1.1 s, team
