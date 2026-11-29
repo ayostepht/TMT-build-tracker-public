@@ -46,6 +46,17 @@ the sibling repository [ayostepht/TMT-Build-Tracker](https://github.com/ayosteph
   `DATABASE_PREPARE=on` (opt-in, untested against Supabase) removes a second round trip per
   parameterised query (about 2× on warm requests). Moving the container next to the database
   would cut the remaining wait by about 95%.
+- **Sponsor page (#44), proposed by an outside contributor, not started.** Points to settle
+  in the pull request: it is the first user-written content shown to signed-out people (the
+  gallery is signed-in only), so it needs a report link and site-admin takedown; the fixed
+  line should say progress is self-reported and fundraisers are not verified, and credit
+  MakeGood without implying endorsement; the publish form warns against naming a child or
+  hospital; `noindex` header (`static/robots.txt` allows everything); `no-referrer` and a
+  clean analytics path for the page address; fundraiser link `https`, host matched exactly
+  or on a dot boundary, no userinfo or port; unpublish also when the build or team is
+  deleted, the publisher stops being an owner, and on hand-off (to decide); rate limit on
+  the public read; plain-text rendering and length limits; the page in the account export;
+  one additive migration (`0004`); `/privacy` and `/terms`.
 - **Migrations:** one baseline, `drizzle/0000_baseline.sql`, applied to the live database on
   2026-11-19. **Frozen from now on:** schema changes add new migrations; never edit or
   regenerate the baseline. `0001_drop_duplicate_org_slug_index` merged and applied 2026-11-19 (#3). Team creation now retries on a slug conflict.
@@ -213,5 +224,9 @@ the sibling repository [ayostepht/TMT-Build-Tracker](https://github.com/ayosteph
   workspace and teams the user solely owns.
 - **Repository:** hosted edition in its own repository (split 2026-11-19), `main` deployed
   directly, topic branches and pull requests; shared fixes cherry-picked with the sibling.
+- **Sponsor pages (#44, maintainer 2026-11-29):** allowed. An owner may publish one public,
+  link-only page per build that links to a fundraiser on an allowlisted host; the app never
+  handles money and shows no totals. On by default, with a site-wide setting to turn it off.
+  The self-hosted edition gets it as an internal port after it runs here.
 - Never re-orient parts in 3D; printers are read-only; MakeGood files are CC0 and never in
   git (see `CLAUDE.md` Ground rules).
