@@ -15,6 +15,9 @@ updates:
       # is scheduled.
       - dependency-name: 'typescript'
         update-types: ['version-update:semver-major']
+      # 4.2.0 reformats 112 .svelte files; the code stays byte-compatible with the sibling repository.
+      - dependency-name: 'prettier-plugin-svelte'
+        versions: ['>=4.2.0']
     groups:
       npm-minor-patch:
         update-types: [minor, patch]
