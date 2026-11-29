@@ -82,11 +82,11 @@ _Updated 2026-11-29. Rewrite in place; see "Handoff doc" in `CLAUDE.md`. Durable
 - **Issue #44, "Sponsor this build" page (outside contributor, proposal only, no code yet).**
   An optional public page per build with a typed title, story and "by" line, build progress
   and a link to the builder's fundraiser on an allowlisted host; no money in the app.
-  Maintainer, 2026-11-29: allowed; the feature is switched on by default on the live site
-  (the site-wide off setting stays); the self-hosted edition gets it too, ported from this
-  project once it runs here, not by the contributor. Review notes to pass on before work
-  starts are in STATUS "Sponsor page (#44)". Not yet answered on the issue: a reply is
-  drafted in the session and waits for the maintainer's OK to post. When the pull request
+  Maintainer, 2026-11-29: allowed; switched on by default on the live site (the site-wide
+  off setting stays); the allowlist starts with `supportnow.org` and `3d-mobility.org` only;
+  the self-hosted edition gets it too, ported from this project once it runs here, not by
+  the contributor. The reply with these decisions and the review points is posted on the
+  issue (the points are also in STATUS "Sponsor page (#44)"). When the pull request
   arrives: outside contribution (read the diff first, `security-reviewer`, CI runs need
   approval), migration `0004` (backup and rehearsal), `/privacy` and `/terms` in the same
   pull request, merged only on the maintainer's go-ahead.

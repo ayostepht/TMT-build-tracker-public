@@ -226,7 +226,8 @@ the sibling repository [ayostepht/TMT-Build-Tracker](https://github.com/ayosteph
   directly, topic branches and pull requests; shared fixes cherry-picked with the sibling.
 - **Sponsor pages (#44, maintainer 2026-11-29):** allowed. An owner may publish one public,
   link-only page per build that links to a fundraiser on an allowlisted host; the app never
-  handles money and shows no totals. On by default, with a site-wide setting to turn it off.
+  handles money and shows no totals. The allowlist starts with `supportnow.org` and
+  `3d-mobility.org` only. On by default, with a site-wide setting to turn it off.
   The self-hosted edition gets it as an internal port after it runs here.
 - Never re-orient parts in 3D; printers are read-only; MakeGood files are CC0 and never in
   git (see `CLAUDE.md` Ground rules).
