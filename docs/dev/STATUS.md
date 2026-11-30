@@ -187,8 +187,10 @@ the sibling repository [ayostepht/TMT-Build-Tracker](https://github.com/ayosteph
   command, Spoolman, the Unraid template, password reset, generic OIDC.
 - **Printers:** OctoEverywhere shared links only (Elegoo, Klipper, OctoPrint), read-only,
   strict outbound guard; "not connected" printers for manual logging.
-- **Limits:** 10 teams per user, 50 active builds per team, 95 MB per 3MF, 1 GB uploads per
-  team; all env-configurable. Kit admin and print-geometry import: site admins only.
+- **Limits:** 10 teams per user, 50 active builds per team, 95 MB per 3MF (a larger sliced
+  3MF is slimmed in the browser first: G-code measured on the device, only configs,
+  thumbnails and the measurements sent; projects over 4 GB, zip64, cannot be slimmed), 1 GB
+  uploads per team; all env-configurable. The e2e server runs with `MAX_3MF_MB=4`. Kit admin and print-geometry import: site admins only.
 - **Demo:** anonymous throwaway workspace, server-created `isDemo` user, 24 h, per-IP,
   global and live caps, no uploads, printers, teams, invitations, sharing or export.
 - **Gallery:** sharing a design = listing it in the site-wide gallery (no per-design public

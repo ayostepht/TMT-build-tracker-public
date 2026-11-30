@@ -60,6 +60,8 @@ The hosted edition starts from the self-hosted 0.9.2 release and turns it into a
 
 ### Fixed
 
+- **Big sliced 3MF files upload again, with measured numbers.** A project exported with G-code for every plate is often several times the 95 MB a 3MF may be here, and such an upload froze a few percent in without a message. A file over the limit is now read on your device first: each plate's G-code is measured in the browser, and only the small part the site needs (settings, plate previews and the measurements) is sent, so the review shows the same plate times, grams and per-part figures as a full upload. A file that cannot be read this way gets a sentence that names its size and the limit, and an upload that stops making progress now ends with a message instead of hanging.
+
 - A sliced file's filament left on "Not tracked" was dropped from the per-color grams but still counted in the plate's total. The plate's grams now leave it out too.
 - Color picker: picking a color always shows the saved color afterwards (a pick could keep showing after its save was refused, and hide later changes to that color), a refused save now says so next to the picker, and a tap on a swatch on a phone is no longer treated as a hover.
 - Replacing or re-arranging the plates of a build that has started no longer turns a "some pieces" print log into a log of the whole part: the log keeps its pieces, its place in the history and its link to the printer's job.

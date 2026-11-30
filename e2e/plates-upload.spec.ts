@@ -1,6 +1,7 @@
 import { expect, test } from './fixtures';
 import { ownerWithBuild } from './helpers';
 import { makeProjectThreeMf } from '../src/lib/server/threemf/fixtures';
+import { syntheticGcode, withEntries } from '../src/lib/server/threemf/gcode-fixtures';
 
 test.use({ viewport: { width: 390, height: 844 } });
 
@@ -137,4 +138,86 @@ test('a rim object stands for both rim pairs, with an override to a single part'
 	const plate = page.getByRole('region', { name: 'Plate 1', exact: true });
 	await expect(plate).toContainText('Wheel Rims 1 and 4');
 	await expect(plate).toContainText('Wheel Rims 2 and 3');
+});
+
+// The e2e server runs with MAX_3MF_MB=4 (playwright.config.ts), so a 5 MB sliced file takes the slim path.
+const slicedBig = () => {
+	const base = makeProjectThreeMf({
+		sliced: true,
+		app: 'ElegooSlicer-1.0.0',
+		printerModel: 'Elegoo Centauri Carbon',
+		filamentTypes: ['PETG'],
+		plates: [
+			{
+				name: 'HANDLES',
+				prediction: 7200,
+				weight: 150,
+				filaments: { 1: 150 },
+				objects: [{ name: '3DTMT A1 HANDLE LEFT REV A.STEP' }, { name: 'Mystery gadget' }]
+			}
+		]
+	});
+	const gcode = syntheticGcode({
+		objects: ['3DTMT A1 HANDLE LEFT REV A.STEP', 'Mystery gadget'],
+		layers: 4000,
+		moves: 20
+	});
+	return withEntries(base, {
+		'Metadata/plate_1.gcode': { data: new TextEncoder().encode(gcode), level: 0 }
+	});
+};
+
+test('a sliced file over the server limit is read on this device and still gets measured numbers', async ({
+	page
+}) => {
+	await ownerWithBuild(page, 'slim');
+	await page.getByRole('link', { name: 'Files', exact: true }).click();
+	await page.getByTestId('plate-layout').selectOption({ label: 'Use my own sliced file…' });
+	const panel = page.getByRole('region', { name: 'Upload a 3MF' });
+	const file = slicedBig();
+	expect(file.length).toBeGreaterThan(4 * 1024 * 1024);
+	const sent = page.waitForRequest(
+		(r) => r.method() === 'POST' && r.url().includes('/plates/upload')
+	);
+	await panel.getByTestId('3mf-file').setInputFiles({
+		name: 'big chair.gcode.3mf',
+		mimeType: 'model/3mf',
+		buffer: Buffer.from(file)
+	});
+	await expect(panel.getByText('Elegoo Centauri Carbon')).toBeVisible();
+	// Only the small slim file went out, under the original name.
+	const req = await sent;
+	await req.response();
+	expect((await req.sizes()).requestBodySize).toBeLessThan(200 * 1024);
+	expect(decodeURIComponent(new URL(req.url()).searchParams.get('name')!)).toBe(
+		'big chair.gcode.3mf'
+	);
+	await panel.getByTestId('outcome-template').check();
+	await expect(panel.getByTestId('template-note')).toContainText(
+		'measured from the G-code of 1 plate;'
+	);
+	await expect(
+		panel.locator('li', { hasText: '3DTMT A1 HANDLE LEFT' }).locator('select')
+	).toHaveValue('handle-left');
+});
+
+test('a file the browser cannot slim says so in a sentence and sends nothing', async ({ page }) => {
+	await ownerWithBuild(page, 'noslim');
+	await page.getByRole('link', { name: 'Files', exact: true }).click();
+	await page.getByTestId('plate-layout').selectOption({ label: 'Use my own sliced file…' });
+	const panel = page.getByRole('region', { name: 'Upload a 3MF' });
+	let posted = false;
+	page.on('request', (r) => {
+		if (r.method() === 'POST' && r.url().includes('/plates/upload')) posted = true;
+	});
+	await panel.getByTestId('3mf-file').setInputFiles({
+		name: 'broken.gcode.3mf',
+		mimeType: 'model/3mf',
+		buffer: Buffer.alloc(5 * 1024 * 1024, 7)
+	});
+	const alert = panel.getByRole('alert');
+	await expect(alert).toContainText('over the 4 MB this site accepts');
+	await expect(alert).toContainText('without G-code');
+	expect(posted).toBe(false);
+	await expect(panel.getByTestId('3mf-file')).toBeAttached(); // back at the picker
 });

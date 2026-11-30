@@ -2,6 +2,7 @@
 	import '../app.css';
 	import { onMount } from 'svelte';
 	import { initPwa } from '#lib/client/pwa.ts';
+	import { setThreeMfLimit } from '#lib/client/threemf-slim.ts';
 	import Analytics from '#lib/components/Analytics.svelte';
 	import type { LayoutProps } from './$types';
 
@@ -15,6 +16,9 @@
 		main.focus();
 		main.scrollIntoView({ block: 'start' });
 	}
+
+	// The server's 3MF size limit, for the pre-check before an upload (browser only: effects never run in SSR).
+	$effect.pre(() => setThreeMfLimit(data.maxThreeMfBytes));
 
 	// Update prompt for the service worker (no-op where there is none, e.g. plain-http LAN).
 	onMount(initPwa);

@@ -16,6 +16,7 @@ import type { BuildPhase, BuildView, PartStatus, PrintRunInput } from '#lib/doma
 import type { ThreeMfPlate, ThreeMfSummary } from '#lib/domain/threemf.ts';
 import type { PartSnapshot } from '#lib/domain/logrun.ts';
 import { clearPrivateCaches } from './private-caches.ts';
+import { prepareThreeMfBody } from './threemf-slim.ts';
 
 /**
  * A failed API call. `message` is the server's `error` text (so `catch (e) { e.message }` keeps
@@ -390,38 +391,24 @@ export interface UploadResult {
 	suggestions: UploadSuggestionsDto;
 }
 
-/** Streams the file to the server (raw body, so large files and progress work). */
-export function uploadThreeMf(
+/**
+ * Streams the file to the server (raw body, so large files and progress work). A file over the
+ * server's limit is first slimmed and measured on this device (`prepareThreeMfBody`, `onReading`
+ * reports that phase); only the slim file is sent, with the original name.
+ */
+export async function uploadThreeMf(
 	buildId: string,
 	file: File,
-	onProgress?: (fraction: number) => void
+	onProgress?: (fraction: number) => void,
+	onReading?: (fraction: number) => void
 ): Promise<UploadResult> {
-	return new Promise((resolve, reject) => {
-		const xhr = new XMLHttpRequest();
-		xhr.open('POST', `${b(buildId)}/plates/upload?name=${encodeURIComponent(file.name)}`);
-		xhr.setRequestHeader('content-type', 'application/octet-stream');
-		xhr.upload.onprogress = (e) => {
-			if (e.lengthComputable) onProgress?.(e.loaded / e.total);
-		};
-		xhr.onerror = () => reject(new Error('Upload failed. Check the connection and try again.'));
-		xhr.onload = () => {
-			let data: Record<string, unknown> = {};
-			try {
-				data = JSON.parse(xhr.responseText);
-			} catch {
-				/* non-JSON error body */
-			}
-			if (xhr.status >= 200 && xhr.status < 300) resolve(data as unknown as UploadResult);
-			else
-				reject(
-					new Error(
-						xhr.status === 413
-							? ((data.error as string) ?? 'The file is too large for this server')
-							: ((data.error as string) ?? `Upload failed (${xhr.status})`)
-					)
-				);
-		};
-		xhr.send(file);
+	const body = await prepareThreeMfBody(file, { measure: true, onReading });
+	return sendRaw<UploadResult>({
+		url: `${b(buildId)}/plates/upload?name=${encodeURIComponent(file.name)}`,
+		body,
+		contentType: 'application/octet-stream',
+		onProgress,
+		tooLarge: 'The file is too large for this server'
 	});
 }
 export const applyPlateUpload = (
@@ -602,41 +589,24 @@ export interface InspectedFile {
 		}[];
 	}[];
 }
-/** Reads a 3MF for the add-a-saved-part form; the file is not kept. Raw body, with progress. */
-export function inspectCustomPartFile(
+/**
+ * Reads a 3MF for the add-a-saved-part form; the file is not kept. Raw body, with progress. A file
+ * over the server's limit is slimmed on this device first (only plate totals are needed here, so the
+ * G-code is not measured).
+ */
+export async function inspectCustomPartFile(
 	organizationId: string,
 	file: File,
-	onProgress?: (fraction: number) => void
+	onProgress?: (fraction: number) => void,
+	onReading?: (fraction: number) => void
 ): Promise<InspectedFile> {
-	return new Promise((resolve, reject) => {
-		const xhr = new XMLHttpRequest();
-		xhr.open(
-			'POST',
-			`/api/custom-library/inspect?organizationId=${encodeURIComponent(organizationId)}&name=${encodeURIComponent(file.name)}`
-		);
-		xhr.setRequestHeader('content-type', 'application/octet-stream');
-		xhr.upload.onprogress = (e) => {
-			if (e.lengthComputable) onProgress?.(e.loaded / e.total);
-		};
-		xhr.onerror = () => reject(new Error('Upload failed. Check the connection and try again.'));
-		xhr.onload = () => {
-			let data: Record<string, unknown> = {};
-			try {
-				data = JSON.parse(xhr.responseText);
-			} catch {
-				/* non-JSON error body */
-			}
-			if (xhr.status >= 200 && xhr.status < 300) resolve(data as unknown as InspectedFile);
-			else
-				reject(
-					new Error(
-						xhr.status === 413
-							? ((data.error as string) ?? 'The file is too large for this server')
-							: ((data.error as string) ?? `Upload failed (${xhr.status})`)
-					)
-				);
-		};
-		xhr.send(file);
+	const body = await prepareThreeMfBody(file, { measure: false, onReading });
+	return sendRaw<InspectedFile>({
+		url: `/api/custom-library/inspect?organizationId=${encodeURIComponent(organizationId)}&name=${encodeURIComponent(file.name)}`,
+		body,
+		contentType: 'application/octet-stream',
+		onProgress,
+		tooLarge: 'The file is too large for this server'
 	});
 }
 /** What a saved part is made of, by hand: see `POST /api/custom-library`. */
@@ -725,37 +695,99 @@ export interface ModelJobInfo {
 const tpl = (id: string) => `/api/templates/${encodeURIComponent(id)}`;
 
 /** Upload a raw file as the request body with upload progress (fetch cannot report it). */
-function uploadFile<T>(
+const uploadFile = <T>(
 	url: string,
 	file: File,
 	contentType: string,
 	onProgress?: (fraction: number) => void
-): Promise<T> {
-	return new Promise((resolve, reject) => {
+) =>
+	sendRaw<T>({
+		url,
+		body: file,
+		contentType,
+		onProgress,
+		tooLarge: 'The file is too large for the server (see BODY_SIZE_LIMIT in the README)'
+	});
+
+/** No byte sent for this long: the upload is cancelled with a message (a refused body can leave the browser stuck). */
+export const UPLOAD_STALL_MS = 90_000;
+/** After the last byte went out, the server may scan G-code for minutes; give up after this. */
+export const UPLOAD_ANSWER_MS = 6 * 60_000;
+
+/**
+ * POST a raw body with progress. Never hangs silently: no progress for `UPLOAD_STALL_MS`, no answer
+ * for `UPLOAD_ANSWER_MS` after the last byte, a network error, an abort or a timeout each reject with
+ * a sentence. The server's own message is used for any error response.
+ */
+export function sendRaw<T>(o: {
+	url: string;
+	body: Blob;
+	contentType: string;
+	onProgress?: (fraction: number) => void;
+	/** Message for a 413 without a server message. */
+	tooLarge: string;
+	stallMs?: number;
+	answerMs?: number;
+}): Promise<T> {
+	const stallMs = o.stallMs ?? UPLOAD_STALL_MS;
+	const answerMs = o.answerMs ?? UPLOAD_ANSWER_MS;
+	return new Promise<T>((resolve, reject) => {
 		const xhr = new XMLHttpRequest();
-		xhr.open('POST', url);
-		xhr.setRequestHeader('content-type', contentType);
-		xhr.upload.onprogress = (e) => e.lengthComputable && onProgress?.(e.loaded / e.total);
-		xhr.onerror = () => reject(new Error('The upload failed (network error)'));
-		xhr.onload = () => {
-			let data: { error?: string } & Record<string, unknown> = {};
-			try {
-				data = JSON.parse(xhr.responseText);
-			} catch {
-				/* non-JSON body, e.g. a proxy error page */
-			}
-			if (xhr.status >= 200 && xhr.status < 300) resolve(data as T);
-			else
-				reject(
-					new Error(
-						data.error ??
-							(xhr.status === 413
-								? 'The file is too large for the server (see BODY_SIZE_LIMIT in the README)'
-								: `Upload failed (${xhr.status})`)
-					)
-				);
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		let over = false;
+		const finish = (fn: () => void) => {
+			if (over) return;
+			over = true;
+			clearTimeout(timer);
+			fn();
 		};
-		xhr.send(file);
+		const arm = (ms: number, msg: string) => {
+			clearTimeout(timer);
+			timer = setTimeout(() => {
+				finish(() => reject(new Error(msg)));
+				try {
+					xhr.abort();
+				} catch {
+					/* already done */
+				}
+			}, ms);
+		};
+		const armStall = () =>
+			arm(
+				stallMs,
+				`The upload stopped moving: no data went out for ${Math.round(stallMs / 1000)} seconds, so it was cancelled. Check the connection and try again.`
+			);
+		xhr.open('POST', o.url);
+		xhr.setRequestHeader('content-type', o.contentType);
+		xhr.upload.onprogress = (e) => {
+			armStall();
+			if (e.lengthComputable) o.onProgress?.(e.loaded / e.total);
+		};
+		xhr.upload.onload = () =>
+			arm(answerMs, 'The server took too long to answer. Try again in a few minutes.');
+		xhr.onerror = () =>
+			finish(() => reject(new Error('Upload failed. Check the connection and try again.')));
+		xhr.onabort = () => finish(() => reject(new Error('The upload was cancelled.')));
+		xhr.ontimeout = () =>
+			finish(() => reject(new Error('The upload timed out. Check the connection and try again.')));
+		xhr.onload = () =>
+			finish(() => {
+				let data: { error?: string } & Record<string, unknown> = {};
+				try {
+					data = JSON.parse(xhr.responseText);
+				} catch {
+					/* non-JSON body, e.g. a proxy error page */
+				}
+				if (xhr.status >= 200 && xhr.status < 300) resolve(data as T);
+				else
+					reject(
+						new Error(
+							data.error ?? (xhr.status === 413 ? o.tooLarge : `Upload failed (${xhr.status})`)
+						)
+					);
+			});
+		armStall();
+		xhr.send(o.body);
 	});
 }
 

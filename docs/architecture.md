@@ -294,6 +294,21 @@ skip)` (inside another mutation, no activity row). A Printing or live part is re
   normalises). Limits: `maxThreeMfBytes()` (`MAX_3MF_MB`, default 1024), STEP zips 200 MB,
   `BODY_SIZE_LIMIT=1100M`. The browser sniffs big files with `File.slice` (`openBlobZip` in
   `client/kit-probe.ts`).
+- **Files over the limit are slimmed in the browser:** `client/threemf-slim.ts`
+  (`prepareThreeMfBody`, used by `uploadThreeMf` and `inspectCustomPartFile`) hands a file over
+  `maxThreeMfBytes` (root layout data, `setThreeMfLimit`) to `threemf-slim.worker.ts` /
+  `threemf-slim-core.ts`: the zip is read with `File.slice`, each `Metadata/plate_N.gcode` is
+  stream-inflated and measured with the server's own code (`exactFromScan` in
+  `domain/gcode-exact.ts`), and a slim zip (raw copies of every entry except the G-code and
+  `3D/Objects/*`, plus one stored `Metadata/tmt_gcode_stats.json`, version 1) is uploaded
+  through the usual route. `threemf/gcode-stats.ts` takes a plate's `exact` data from that
+  entry only when the plate has no G-code (G-code wins) and validates it as untrusted input
+  (`parseGcodeStats`: entry at most 1 MB, 128 plates, 1000 objects per plate, filament keys
+  1 to 99, names cleaned and capped at 200 characters, any violation drops the whole entry).
+  `exact` is only ever a relative weight: `learnPartProfiles` scales it by the plate's own
+  seconds and grams. A file that cannot be slimmed (zip64, unreadable zip, no
+  `DecompressionStream` or worker) gets a sentence and no upload. Raw uploads share `sendRaw`
+  in `client/api.ts`: it rejects after 90 s without progress and after 6 min without an answer.
 - **Matching and apply:** matcher `domain/plates-match.ts`; apply in `builds/plates.ts`
   (`applyUpload`). Plate-attached runs must be converted to per-part runs (`convertRuns`).
   Upload review offers "Use these plates" or "Use as print template" (default template when
