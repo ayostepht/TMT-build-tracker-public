@@ -444,28 +444,31 @@ export async function loadBuildView(
 		])
 	);
 	const arrangedRows = rawPlates.filter((p) => p.source === 'arranged');
-	// MakeGood layout plates whose every part was learned also take the learned time (not uploaded plates:
-	// those are the slicer's own numbers; not per-part-run plates, whose unit is a single part).
-	const learnedRows = learned.size
-		? rawPlates.filter(
-				(p) =>
-					p.source !== 'arranged' &&
-					!p.source?.startsWith('upload:') &&
-					!isCustomSource(p.source) &&
-					!p.perPartRuns
-			)
-		: [];
+	// MakeGood layout plates whose every part was learned also take the learned time, and so do uploaded plates
+	// that carry no slicer time of their own (an unsliced project, with a sliced file learned afterwards). An
+	// uploaded plate WITH slicer seconds keeps them: those are the slicer's own numbers. Plates printed in runs
+	// of their own (twins) are handled below: their unit is a single part.
+	const timeless = (p: (typeof rawPlates)[number]) => !p.estSeconds || p.estSeconds <= 0;
+	const learnable = (p: (typeof rawPlates)[number]) =>
+		p.source !== 'arranged' &&
+		!isCustomSource(p.source) &&
+		(!p.source?.startsWith('upload:') || timeless(p));
+	const learnedRows = learned.size ? rawPlates.filter((p) => learnable(p) && !p.perPartRuns) : [];
+	// The same model `loadTimeModel` reads, built from rows this view already has.
+	const timeModel =
+		arrangedRows.length || learnedRows.length || learned.size
+			? buildTimeModel(
+					partRows,
+					(layoutRows.find((l) => l.key === 'xpa') ?? layoutRows.find((l) => l.isDefault))
+						?.plates ?? tplPlateRows,
+					tpl.variantGroups ?? [],
+					learned
+				)
+			: null;
 	const arrangedEst =
-		arrangedRows.length || learnedRows.length
+		timeModel && (arrangedRows.length || learnedRows.length)
 			? estimateArrangedPlates(
-					// The same model `loadTimeModel` reads, built from rows this view already has.
-					buildTimeModel(
-						partRows,
-						(layoutRows.find((l) => l.key === 'xpa') ?? layoutRows.find((l) => l.isDefault))
-							?.plates ?? tplPlateRows,
-						tpl.variantGroups ?? [],
-						learned
-					),
+					timeModel,
 					[...arrangedRows, ...learnedRows].map((p) => ({
 						number: p.number,
 						runs: p.runs,
@@ -474,32 +477,46 @@ export async function loadBuildView(
 					}))
 				)
 			: new Map<number, PlateTimeEstimate>();
+	// A timeless uploaded twin plate: one print is one part's print, so the plate's time is the parts'
+	// learned time per print (their total over the runs each prints), averaged. Only when every part is learned.
+	const twinLearned = new Map<number, number>();
+	if (timeModel)
+		for (const p of rawPlates) {
+			if (!(learnable(p) && p.perPartRuns && p.source?.startsWith('upload:'))) continue;
+			const parts = p.parts.filter((s) => !inactive.has(s));
+			const ts = parts.map((s) => timeModel.byPart.get(s));
+			if (!parts.length || ts.some((t) => !t?.learned)) continue;
+			const per = ts.reduce((a, t) => a + t!.totalSec, 0) / parts.length / Math.max(1, p.runs);
+			twinLearned.set(p.number, Math.round(per));
+		}
 	const learnedPlate = (p: { number: number; source: string | null }) =>
 		p.source !== 'arranged' &&
-		arrangedEst.get(p.number)?.learned &&
-		learnedRows.some((r) => r.number === p.number);
+		((arrangedEst.get(p.number)?.learned && learnedRows.some((r) => r.number === p.number)) ||
+			twinLearned.has(p.number));
 	// Time before a manual entry overrides it.
 	const baseTime = (p: (typeof rawPlates)[number]) =>
 		({
-			...(p.source === 'arranged' || learnedPlate(p)
-				? {
-						estSeconds: arrangedEst.get(p.number)?.estSeconds ?? null,
-						estSource: arrangedEst.get(p.number)?.estSeconds
-							? arrangedEst.get(p.number)?.learned
-								? ('learned' as const)
-								: ('estimate' as const)
-							: null,
-						estRough: !!arrangedEst.get(p.number)?.rough
-					}
-				: {
-						estSeconds: p.estSeconds,
-						estSource: p.estSeconds
-							? p.source?.startsWith('upload:') || isCustomSource(p.source)
-								? ('slicer' as const)
-								: ('profile' as const)
-							: null,
-						estRough: false
-					})
+			...(twinLearned.has(p.number)
+				? { estSeconds: twinLearned.get(p.number)!, estSource: 'learned' as const, estRough: false }
+				: p.source === 'arranged' || learnedPlate(p)
+					? {
+							estSeconds: arrangedEst.get(p.number)?.estSeconds ?? null,
+							estSource: arrangedEst.get(p.number)?.estSeconds
+								? arrangedEst.get(p.number)?.learned
+									? ('learned' as const)
+									: ('estimate' as const)
+								: null,
+							estRough: !!arrangedEst.get(p.number)?.rough
+						}
+					: {
+							estSeconds: p.estSeconds,
+							estSource: p.estSeconds
+								? p.source?.startsWith('upload:') || isCustomSource(p.source)
+									? ('slicer' as const)
+									: ('profile' as const)
+								: null,
+							estRough: false
+						})
 		}) as {
 			estSeconds: number | null;
 			estSource: 'slicer' | 'learned' | 'profile' | 'estimate' | null;

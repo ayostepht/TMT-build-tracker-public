@@ -14,6 +14,8 @@
 	import { planPlateParts, type PlatePartsPlan } from '#lib/domain/twins.ts';
 	import { inactiveSlugs, resolveChoices } from '#lib/domain/variants.ts';
 	import { fmt, fmtH } from '#lib/domain/index.ts';
+	import { startedSummary } from '#lib/domain/started.ts';
+	import { coverageText, uploadCoverage, type PlateUse } from '#lib/domain/upload-coverage.ts';
 	import type { BuildView, PartDef } from '#lib/domain/types.ts';
 
 	/**
@@ -45,6 +47,8 @@
 	let phase = $state<Phase>('pick');
 	let fileName = $state('');
 	let progress = $state(0);
+	/** 0..1 while a file over the server's limit is read on this device first; null when it is not. */
+	let reading = $state<number | null>(null);
 	let error = $state<string | null>(null);
 	let up = $state<UploadResult | null>(null);
 	let mapping = $state<Record<string, string | null>>({});
@@ -58,9 +62,8 @@
 	const locked = $derived(blocked && (outcome === 'plates' || arrangeNow) ? blocked : null);
 	/** Object keys the user keeps to the one mapped part instead of all its twins. */
 	let single = $state<Record<string, boolean>>({});
-	const hasArranged = $derived(view.plates.some((p) => p.source === 'arranged'));
-	const defaultOutcome = (sliced: boolean): 'plates' | 'template' =>
-		sliced && (hasArranged || view.printer) ? 'template' : 'plates';
+	/** Taking the file's plates is the usual choice for every file, whatever the build already has. */
+	const DEFAULT_OUTCOME = 'plates' as const;
 
 	const sections = $derived.by(() => {
 		const out: { section: string; parts: PartDef[] }[] = [];
@@ -71,11 +74,15 @@
 		}
 		return out;
 	});
+	/** Applying renumbers the plates: "Use these plates", or the template with "Re-arrange now". */
+	const renumbers = $derived(outcome === 'plates' || arrangeNow);
 	const attachedRuns = $derived(
-		outcome === 'template' && !arrangeNow
-			? 0
-			: view.runs.filter((r) => r.plateNumber != null).length
+		renumbers ? view.runs.filter((r) => r.plateNumber != null).length : 0
 	);
+	// The same "started" the server's `build-started` 409 uses (BuildView.started); a live printer job
+	// shows the block below instead, so the two notes never stack.
+	const startedWarn = $derived(view.started.started && renumbers && !blocked);
+	const startedSum = $derived(startedSummary(view.started));
 	const groupName = (k: string) => view.variantGroups.find((g) => g.key === k)?.name ?? k;
 	const optionName = (g: string, o: string) =>
 		view.variantGroups.find((x) => x.key === g)?.options.find((x) => x.key === o)?.name ?? o;
@@ -130,6 +137,27 @@
 	const objectTotal = $derived(
 		up ? up.summary.plates.reduce((a, p) => a + p.objects.length, 0) : 0
 	);
+	/** What "Use these plates" keeps of the file: plates with no matched part are skipped, plates of unused options are left out. */
+	const plateUse = (pl: {
+		index: number;
+		objects: { id: string }[];
+		runsHint: number;
+	}): PlateUse => {
+		const parts = planFor(pl, single).parts;
+		if (!parts.length) return 'skipped';
+		return parts.every((s) => inactiveNow.has(s)) ? 'hidden' : 'used';
+	};
+	const coverage = $derived(
+		up && outcome === 'plates' && up.summary.sliced
+			? uploadCoverage(
+					up.summary.plates.map((pl) => ({
+						index: pl.index,
+						estSeconds: pl.estSeconds,
+						use: plateUse(pl)
+					}))
+				)
+			: null
+	);
 	const mappedTotal = $derived(
 		up
 			? up.summary.plates.reduce(
@@ -145,11 +173,17 @@
 		fileName = file.name;
 		progress = 0;
 		phase = 'uploading';
+		reading = null;
 		try {
-			up = await uploadThreeMf(view.build.id, file, (f) => (progress = f));
+			up = await uploadThreeMf(
+				view.build.id,
+				file,
+				(f) => (progress = f),
+				(f) => (reading = f)
+			);
 			mapping = { ...up.suggestions.mapping };
 			filamentMap = { ...up.suggestions.filamentMap };
-			outcome = defaultOutcome(up.summary.sliced);
+			outcome = DEFAULT_OUTCOME;
 			arrangeNow = false;
 			single = {};
 			accept = Object.fromEntries(variantChanges.map(([g]) => [g, true]));
@@ -210,12 +244,14 @@
 				? ` Shared source objects were split between their parts on plate${r.twinPlates.length === 1 ? '' : 's'} ${r.twinPlates.map((t) => t.plate).join(', ')}.`
 				: '';
 			const warnNote = r.warnings.length ? ` Check: ${r.warnings.join(' ')}` : '';
+			const lostNote = coverage?.lossy ? ` ${coverageText(coverage, true)}` : '';
 			ondone(
 				(r.mode === 'template'
 					? `Print template learned from ${fileName}: print time and grams for ${r.learned} part${r.learned === 1 ? '' : 's'}${r.arranged ? '; plates re-arranged with it' : '; your plates are unchanged'}.`
 					: `Plates organized from ${fileName}: ${r.plates} plate${r.plates === 1 ? '' : 's'}${r.skipped ? `, ${r.skipped} without mapped parts skipped` : ''}.`) +
 					twinNote +
-					warnNote
+					warnNote +
+					lostNote
 			);
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not apply the plates.';
@@ -254,8 +290,9 @@
 		<p class="muted">
 			Choose the 3MF project from Bambu Studio, OrcaSlicer, Elegoo Slicer or similar. Your plates,
 			print times and grams per filament are read from it; the file itself is not kept. A file that
-			is only saved, not sliced, has plates and objects but no times or grams. Large files (up to 1
-			GB, such as a project sliced with G-code for every plate) are fine.
+			is only saved, not sliced, has plates and objects but no times or grams. A big sliced file (a
+			project with G-code for every plate) is read on this device first, and only the small part the
+			site needs is sent.
 		</p>
 		{#if phase === 'pick'}
 			<label
@@ -282,12 +319,19 @@
 			</label>
 		{:else}
 			<div class="progress" role="status">
-				<div class="up-bar"><span style="width:{Math.round(progress * 100)}%"></span></div>
-				<span class="meta"
-					>{progress < 1
-						? `Uploading ${fileName}… ${Math.round(progress * 100)}%`
-						: `Reading ${fileName}…`}</span
-				>
+				{#if reading !== null && reading < 1}
+					<div class="up-bar"><span style="width:{Math.round(reading * 100)}%"></span></div>
+					<span class="meta" data-testid="reading-local"
+						>Reading {fileName} on this device… {Math.round(reading * 100)}%</span
+					>
+				{:else}
+					<div class="up-bar"><span style="width:{Math.round(progress * 100)}%"></span></div>
+					<span class="meta"
+						>{progress < 1
+							? `Uploading ${fileName}… ${Math.round(progress * 100)}%`
+							: `Reading ${fileName}…`}</span
+					>
+				{/if}
 			</div>
 		{/if}
 	{:else if up}
@@ -320,8 +364,14 @@
 					data-testid="outcome-plates"
 				/>
 				<span>
-					<b>Use these plates</b>
-					<span class="meta">Your file's plates become this build's plates, exactly as sliced.</span
+					<span class="opt-title"
+						><b>Use these plates</b><span class="ds-badge ds-badge--sm ds-badge--accent"
+							>Usual choice</span
+						></span
+					>
+					<span class="meta"
+						>Replace this build's plates with the plates in your file, exactly as sliced, with their
+						times and grams.</span
 					>
 				</span>
 			</label>
@@ -339,10 +389,10 @@
 					data-testid="outcome-template"
 				/>
 				<span>
-					<b>Use as print template</b>
+					<span class="opt-title"><b>Keep my plates, only learn times and grams</b></span>
 					<span class="meta"
-						>Keep your own plates (or arrange new ones); learn print times, grams, orientations and
-						supports from your file for every part.{#if !s.sliced}
+						>Your plates stay as they are. Print times, grams, orientations and supports are read
+						from your file for every part and kept as your print template.{#if !s.sliced}
 							Needs a sliced file.{/if}</span
 					>
 				</span>
@@ -402,6 +452,9 @@
 			{mappedTotal} of {objectTotal} objects matched to parts. Objects left on “No match” are ignored;
 			plates with no matched part are skipped.
 		</p>
+		{#if coverage?.lossy}
+			<p class="note" data-testid="upload-coverage">{coverageText(coverage)}</p>
+		{/if}
 		<div class="plates">
 			{#each s.plates as pl (pl.index)}
 				<article class="ds-card ds-card--compact rp">
@@ -421,6 +474,14 @@
 								{#if pl.runsHint > 1}<b class="warn">Print {pl.runsHint} times</b>{/if}
 								{#if pl.estSeconds}~{fmtH(pl.estSeconds)}{/if}
 								{#if pl.grams}· {fmt(pl.grams)} g{/if}
+								{#if outcome === 'plates' && s.sliced}
+									{@const use = plateUse(pl)}
+									{#if use !== 'used'}<b class="warn" data-testid="plate-not-used"
+											>· {use === 'skipped'
+												? 'skipped: no part matched'
+												: 'not listed: option not in use'}</b
+										>{/if}
+								{/if}
 							</div>
 						</div>
 					</div>
@@ -481,7 +542,19 @@
 			{/each}
 		</div>
 
-		{#if attachedRuns > 0}
+		{#if startedWarn}
+			<div class="note started" role="alert" data-testid="upload-started-warning">
+				<b>Printing has started on this build{startedSum ? ` (${startedSum})` : ''}.</b>
+				{outcome === 'plates' ? 'Using these plates' : 'Re-arranging'} replaces this build's plates and
+				renumbers them.
+				{#if attachedRuns > 0}
+					{attachedRuns} print log{attachedRuns === 1 ? ' is' : 's are'} attached to the current plates
+					and {attachedRuns === 1 ? 'becomes a part log' : 'become part logs'}.
+				{/if}
+				Part statuses stay as they are. To leave your plates alone, choose “Keep my plates, only learn
+				times and grams”.
+			</div>
+		{:else if attachedRuns > 0}
 			<p class="note">
 				{attachedRuns} print log{attachedRuns === 1 ? ' is' : 's are'} attached to the current plates.
 				They are converted to part logs when you apply; part statuses stay as they are.
@@ -501,7 +574,7 @@
 				>{phase === 'applying'
 					? 'Applying…'
 					: outcome === 'template'
-						? 'Use as print template'
+						? 'Keep my plates, learn times and grams'
 						: 'Use these plates'}</button
 			>
 		</div>
@@ -598,6 +671,17 @@
 	.opt.on {
 		border-color: var(--accent);
 		background: var(--accent-soft);
+		box-shadow: 0 0 0 1px var(--accent);
+	}
+	.opt-title {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--sp-3);
+	}
+	.note.started {
+		border: 1px solid var(--warn);
+		overflow-wrap: anywhere;
 	}
 	.opt.off {
 		opacity: 0.6;

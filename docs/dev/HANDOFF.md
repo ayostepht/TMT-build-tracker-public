@@ -1,6 +1,6 @@
 # Orchestrator handoff
 
-_Updated 2026-11-24. Rewrite in place; see "Handoff doc" in `CLAUDE.md`. Durable facts go to
+_Updated 2026-11-30. Rewrite in place; see "Handoff doc" in `CLAUDE.md`. Durable facts go to
 `docs/dev/STATUS.md`._
 
 ## Rules in force right now
@@ -28,29 +28,55 @@ _Updated 2026-11-24. Rewrite in place; see "Handoff doc" in `CLAUDE.md`. Durable
 
 ## State
 
-- **Live: the code of `main` a84c7bf** (ninth deploy, confirmed by the maintainer
-  2026-11-29: "deployed and looking great"). It holds #38 to #46: the color picker fix and
-  its follow-ups, "Share a picture", the two filament brands, custom parts (#45, migration
-  `0003_custom_parts` applied on 2026-11-24) and custom parts round 2 (#46, no migration).
-  Rollback image `sha-5f2d54c` (same schema). Still to ask: whether a tap on a swatch now
-  always recolors and saves on the iPhone (#38; if not, look for 429 responses on the
-  filament update and the error line next to the picker), and what the maintainer saw of
-  the plate and piece features. Custom parts decisions taken while the maintainer was away,
-  theirs to overrule: new Studio drafts start as the plain kit (automatic saved parts only
-  for wizard builds); an unused filament leaves the grams but not the print time; a part
-  with print logs can still be recolored; the confirm step shows only when the saved part
-  replaces something in this build; the demo still takes no file. Open, small:
-  `mutateBuild` checks `draftAllows` on the kind read before the lock. Not checked for
-  "Share a picture": the system share sheet on Android.
-- Sibling: the same fix with both follow-ups is its #98 into `edge` (branch
-  `claude/elegant-fermi-ea7mci`; agent checks and `verifier` passed; its developer merges).
-- **Open here, from the self-hosted project's session: "Add Space Coast 3D and Dancyn 3D
-  Prints to the filament catalog"** (branch `feat/filaments-space-coast-dancyn`; its
-  counterpart there is #100). Data and picker order only, no migration; the seven filament
-  files are byte-identical to the sibling's. Checks passed (check, lint, full unit, build,
-  the filament and picker e2e specs). This session finishes and merges it (merging is
-  deploying).
-- No other pull requests open here, and none open in the sibling from this project (its #92, #94
+- **Live: the code of `main` a84c7bf** (tenth deploy, confirmed by the maintainer
+  2026-11-29: "deployed and looking great"). It holds everything through #46: the color
+  picker fixes, the two filament brands and "Share a picture" (eighth deploy, 2026-11-23;
+  swatch taps and Share a picture checked on an iPhone: all good), custom parts (#45,
+  ninth deploy, migration `0003_custom_parts` applied on 2026-11-24) and custom parts
+  round 2 (#46, no migration). Rollback image `sha-5f2d54c` (same schema). The Share a
+  picture button stays visible in the demo (maintainer). Custom parts decisions taken while
+  the maintainer was away, theirs to overrule: new Studio drafts start as the plain kit
+  (automatic saved parts only for wizard builds); an unused filament leaves the grams but
+  not the print time; a part with print logs can still be recolored; the confirm step shows
+  only when the saved part replaces something in this build; the demo still takes no file.
+  Open, small: `mutateBuild` checks `draftAllows` on the kind read before the lock. Not
+  checked: the share sheet on Android; the retry after a failed draw has no e2e assertion.
+  Not yet asked: what the maintainer saw of the plate and piece features.
+- **Merged, not yet on the live site: #50 (7cf4c06, 2026-11-30), big sliced 3MF uploads.**
+  A maker's sliced export (286 MB zipped, 23 plates of G-code) froze at 4% with no message:
+  the file was over the 95 MB limit and the browser never showed the refusal. A file over
+  the limit is now read in the browser (G-code measured on the device with the server's own
+  code, only configs, thumbnails and the measurements uploaded), a file that cannot be read
+  that way gets a sentence, and every raw upload ends with a message when it stalls. No
+  migration. Checked with synthetic files in Chromium only. **After the next image pull,
+  the maintainer tries the real 286 MB file** (expected: "Reading … on this device" for some
+  tens of seconds, then the review with measured per-part figures) and confirms the worker
+  starts under the live response headers; Safari and Firefox are unchecked. The maintainer
+  said (2026-11-30) that this pull request could merge without a further check with them,
+  because the live site only changes when they pull the image. Details in `docs/architecture.md`
+  ("Files over the limit are slimmed in the browser") and STATUS "Limits".
+- **Merged, not yet on the live site: #51 (2026-11-30), the upload review's default.** A
+  sliced file used to preselect "Use as print template" on a build with a printer or
+  arranged plates, so the upload brought in times and grams and left the plates alone.
+  "Use these plates" is now always preselected (badge "Usual choice"), the other option
+  reads "Keep my plates, only learn times and grams", and a started build shows a warning
+  before its plates are replaced and renumbered. UI only, no migration. The same change
+  with the same wording is on the sibling's branch `claude/festive-tesla-w697tp` (verified
+  there, no pull request yet: open one into its `edge` when the maintainer says so).
+- **Merged, not yet on the live site: #52 (2026-11-30), plate times after a print template.**
+  The maintainer's build showed about 75 h instead of the 321.8 h of their sliced file:
+  plates from an unsliced project took the learned grams but not the learned time when the
+  sliced file was used as a print template (`learnedRows` in `builds/view.ts` left out every
+  uploaded plate). An uploaded plate without slicer seconds now takes the learned time; the
+  upload review also says how many hours skipped plates cost. No migration. Pinned by
+  `builds/plate-times*.test.ts`, including the browser slim path. The reproduction gives 0 h,
+  not 75 h, before the fix: after the pull, ask the maintainer whether their build's total is
+  about 322 h. The sibling has the same fix (its #130, on `edge`) and the upload review
+  default (its #129).
+- Sibling: the picker fix (its #98), the filament brands (#100) and Share a picture (#101,
+  #102, #104) are merged there and released as its 0.9.4; custom parts are on its `edge`
+  (#114, #117, #122, #124, #126).
+- No pull requests open here, and none open in the sibling from this project (its #92, #94
   and #96 are merged). Worktrees and screenshots are session-local.
 - Sibling repository: the arranger is merged there (its #92 and #94) and it has the piece
   prints (#93); its resource-limit back-port branch `fix/resource-limits` is still open.
@@ -60,7 +86,10 @@ _Updated 2026-11-24. Rewrite in place; see "Handoff doc" in `CLAUDE.md`. Durable
 
 ## Next step
 
-1. Ask the maintainer about the swatch tap on the iPhone (#38, above).
+1. `main` with #50, #51 and #52 waits for the maintainer's image pull (eleventh deploy); then the
+   check with the real file above and a `docs/dev/CHANGELOG.md` entry. #50 applies to the
+   sibling as is (there the limit is 1024 MB, so only the size pre-check and the stall
+   handling matter): offer it as a pull request into its `edge` once the maintainer says so.
 2. Offer the sibling's developer, as pull requests into its `edge` (its developer merges):
    the keep-alive default and e2e read retry (#32) and the test temp cleanup (#35).
 3. Small follow-ups in STATUS, each its own pull request: `printer-match.ts` uses the

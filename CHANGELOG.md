@@ -40,6 +40,7 @@ The hosted edition starts from the self-hosted 0.9.2 release and turns it into a
 
 ### Changed
 
+- **Uploading a sliced 3MF now replaces the plates unless you say otherwise.** The upload review preselects "Use these plates", so the file's plates, times and grams replace the build's plates, and marks it as the usual choice. The other choice now reads "Keep my plates, only learn times and grams" (it used to be the preselected one for a sliced file on a build with a printer, which brought in times and grams and left the plates as they were). A build that has already started printing shows a warning before its plates are replaced and renumbered.
 - Data is stored in Postgres (Supabase in production) instead of SQLite. A 0.9.x database cannot be moved over automatically.
 - Printers connect only through OctoEverywhere shared links (Elegoo, Klipper with Moonraker, OctoPrint), or are added as "not connected" to log prints by hand. The server never connects to your home network.
 - Chapters are called teams everywhere.
@@ -59,6 +60,9 @@ The hosted edition starts from the self-hosted 0.9.2 release and turns it into a
 - The client address used for rate limits comes from Cloudflare (`TRUST_CLOUDFLARE=1`) or from a header your own proxy sets; the server refuses to start in production without one.
 
 ### Fixed
+
+- **Plates from an unsliced project now get their print time from a print template.** If a build's plates came from a project saved without slicing and you then used the sliced file with "Keep my plates, only learn times and grams", the plates showed the learned grams but no time and dropped out of the build's total print time. They now take the learned time. The upload review also says how much of a sliced file's time the build will count when plates are skipped because no part matched.
+- **Big sliced 3MF files upload again, with measured numbers.** A project exported with G-code for every plate is often several times the 95 MB a 3MF may be here, and such an upload froze a few percent in without a message. A file over the limit is now read on your device first: each plate's G-code is measured in the browser, and only the small part the site needs (settings, plate previews and the measurements) is sent, so the review shows the same plate times, grams and per-part figures as a full upload. A file that cannot be read this way gets a sentence that names its size and the limit, and an upload that stops making progress now ends with a message instead of hanging.
 
 - A sliced file's filament left on "Not tracked" was dropped from the per-color grams but still counted in the plate's total. The plate's grams now leave it out too.
 - Color picker: picking a color always shows the saved color afterwards (a pick could keep showing after its save was refused, and hide later changes to that color), a refused save now says so next to the picker, and a tap on a swatch on a phone is no longer treated as a hover.

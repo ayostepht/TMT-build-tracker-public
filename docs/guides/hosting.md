@@ -295,5 +295,5 @@ All three are cookieless. Only the chosen provider's script is loaded and only i
 - **"Cannot connect to database":** check the Session pooler string, `sslmode=require`, the password encoding, and that the Supabase project is not paused.
 - **Sign-in returns to an error page:** the callback URL registered at the provider must match `PUBLIC_URL` character for character.
 - **Every sign-in attempt returns 400:** `TRUST_CLOUDFLARE=1` is set but requests arrive without `CF-Connecting-IP` (not through Cloudflare), or `ADDRESS_HEADER` names a header your proxy does not send.
-- **A big 3MF upload fails with 413 or a Cloudflare error:** the file is over the 95 MB limit.
+- **A big 3MF upload fails with 413 or a Cloudflare error:** the file is over the 95 MB limit. The app's own upload forms read a larger sliced file in the browser and send only a small part of it, so this is seen only from other clients (curl, scripts).
 - **Occasional 502 from the proxy (or a Cloudflare error) that goes away on reload:** the proxy reused an idle connection the app had just closed. Keep the app's `KEEP_ALIVE_TIMEOUT` (the image sets 120 seconds) above the proxy's upstream idle timeout, and keep `HEADERS_TIMEOUT` above it. The default is safe for the tunnel and for Nginx's defaults; lower the proxy's setting if you raised it.

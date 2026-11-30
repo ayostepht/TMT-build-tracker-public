@@ -7,22 +7,57 @@
  * time budget; a plate that is not reached keeps no `exact` data and falls back to volume shares later.
  */
 import { GcodeObjectScanner } from '#lib/domain/gcode-objects.ts';
-import type { ExactObject, ThreeMfSummary } from '#lib/domain/threemf.ts';
-import { EntryTooLargeError, entryChunks, readZipDirectory } from './zipfile';
+import {
+	GCODE_ENTRY_MAX_BYTES,
+	GCODE_STATS_ENTRY,
+	GCODE_STATS_MAX_BYTES,
+	GCODE_TOTAL_MAX_BYTES,
+	exactFromScan,
+	parseGcodeStats,
+	stripCopyTail,
+	type GcodeStatsPlates
+} from '#lib/domain/gcode-exact.ts';
+import type { ThreeMfSummary } from '#lib/domain/threemf.ts';
+import { EntryTooLargeError, entryChunks, readZipDirectory, type ZipFileEntry } from './zipfile';
 
-/** Max inflated bytes scanned from one plate's G-code. */
-export const GCODE_ENTRY_MAX_BYTES = 1024 * 1024 * 1024;
-/** Max inflated G-code bytes scanned from one upload, over all plates. */
-export const GCODE_TOTAL_MAX_BYTES = 4 * 1024 * 1024 * 1024;
+export { GCODE_ENTRY_MAX_BYTES, GCODE_TOTAL_MAX_BYTES, stripCopyTail };
 
-const TAIL = /_id_\d+_copy_\d+$/i;
-export const stripCopyTail = (name: string) => name.replace(TAIL, '').trim();
+/**
+ * The measurements a browser wrote into a slimmed 3MF (`Metadata/tmt_gcode_stats.json`), or null when
+ * absent, too large or not valid. Untrusted input: see `parseGcodeStats`. Never throws.
+ */
+async function readStatsEntry(
+	path: string,
+	byName: Map<string, ZipFileEntry>
+): Promise<GcodeStatsPlates | null> {
+	const entry = byName.get(GCODE_STATS_ENTRY);
+	if (!entry || entry.usize > GCODE_STATS_MAX_BYTES) return null;
+	try {
+		const parts: Uint8Array[] = [];
+		let size = 0;
+		for await (const c of entryChunks(path, entry, GCODE_STATS_MAX_BYTES)) {
+			size += c.length;
+			parts.push(c);
+		}
+		const buf = new Uint8Array(size);
+		let o = 0;
+		for (const c of parts) {
+			buf.set(c, o);
+			o += c.length;
+		}
+		return parseGcodeStats(buf);
+	} catch {
+		return null;
+	}
+}
 
 export interface GcodeStatsReport {
 	/** Plates that got exact data. */
 	plates: number;
 	/** Plates in the file that have a G-code entry. */
 	withGcode: number;
+	/** Plates whose exact data came from a browser's measurements entry (no G-code in the file). */
+	fromEntry: number;
 	ms: number;
 	/** Why the work stopped early (budget), or null. */
 	note: string | null;
@@ -45,7 +80,7 @@ export async function attachGcodeObjectStats(
 	caps = { entry: GCODE_ENTRY_MAX_BYTES, total: GCODE_TOTAL_MAX_BYTES }
 ): Promise<GcodeStatsReport> {
 	const t0 = performance.now();
-	const rep: GcodeStatsReport = { plates: 0, withGcode: 0, ms: 0, note: null };
+	const rep: GcodeStatsReport = { plates: 0, withGcode: 0, fromEntry: 0, ms: 0, note: null };
 	let dir;
 	try {
 		dir = await readZipDirectory(path);
@@ -56,9 +91,20 @@ export async function attachGcodeObjectStats(
 	const timeNote = () =>
 		`Per-object measuring stopped after ${Math.round(budgetMs / 1000)} s; the remaining plates are shared by volume.`;
 	const byName = new Map(dir.map((e) => [e.name, e]));
+	let stats: GcodeStatsPlates | null = null;
 	for (const pl of summary.plates) {
 		const entry = byName.get(`Metadata/plate_${pl.index}.gcode`);
-		if (!entry) continue;
+		if (!entry) {
+			// A file slimmed in the browser has no G-code, only the measurements; the G-code of a plate wins.
+			stats ??= (await readStatsEntry(path, byName)) ?? new Map();
+			const fromBrowser = stats.get(pl.index);
+			if (fromBrowser) {
+				pl.exact = fromBrowser;
+				rep.plates++;
+				rep.fromEntry++;
+			}
+			continue;
+		}
 		rep.withGcode++;
 		if (performance.now() - t0 > budgetMs) {
 			rep.note = timeNote();
@@ -86,26 +132,9 @@ export async function attachGcodeObjectStats(
 					: 'The G-code is too large to measure per object; the remaining plates are shared by volume.';
 				break;
 			}
-			const res = scan.finish();
-			if (!res.hasMarkers) continue;
-			const merged = new Map<string, ExactObject>();
-			for (const [raw, cost] of res.objects) {
-				if (!raw) continue;
-				const name = stripCopyTail(raw);
-				const cur = merged.get(name) ?? { name, seconds: 0, mm: {} };
-				cur.seconds += cost.seconds;
-				for (const [tool, mm] of Object.entries(cost.mmByTool)) {
-					const idx = String(Number(tool) + 1); // G-code tools are 0-based, the 3MF's filaments 1-based
-					cur.mm[idx] = (cur.mm[idx] ?? 0) + mm;
-				}
-				merged.set(name, cur);
-			}
-			if (merged.size) {
-				pl.exact = [...merged.values()].map((o) => ({
-					name: o.name,
-					seconds: Math.round(o.seconds * 10) / 10,
-					mm: Object.fromEntries(Object.entries(o.mm).map(([k, v]) => [k, Math.round(v * 10) / 10]))
-				}));
+			const exact = exactFromScan(scan.finish());
+			if (exact) {
+				pl.exact = exact;
 				rep.plates++;
 			}
 		} catch (e) {

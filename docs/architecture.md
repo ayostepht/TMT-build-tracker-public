@@ -294,10 +294,30 @@ skip)` (inside another mutation, no activity row). A Printing or live part is re
   normalises). Limits: `maxThreeMfBytes()` (`MAX_3MF_MB`, default 1024), STEP zips 200 MB,
   `BODY_SIZE_LIMIT=1100M`. The browser sniffs big files with `File.slice` (`openBlobZip` in
   `client/kit-probe.ts`).
+- **Files over the limit are slimmed in the browser:** `client/threemf-slim.ts`
+  (`prepareThreeMfBody`, used by `uploadThreeMf` and `inspectCustomPartFile`) hands a file over
+  `maxThreeMfBytes` (root layout data, `setThreeMfLimit`) to `threemf-slim.worker.ts` /
+  `threemf-slim-core.ts`: the zip is read with `File.slice`, each `Metadata/plate_N.gcode` is
+  stream-inflated and measured with the server's own code (`exactFromScan` in
+  `domain/gcode-exact.ts`), and a slim zip (raw copies of every entry except the G-code and
+  `3D/Objects/*`, plus one stored `Metadata/tmt_gcode_stats.json`, version 1) is uploaded
+  through the usual route. `threemf/gcode-stats.ts` takes a plate's `exact` data from that
+  entry only when the plate has no G-code (G-code wins) and validates it as untrusted input
+  (`parseGcodeStats`: entry at most 1 MB, 128 plates, 1000 objects per plate, filament keys
+  1 to 99, names cleaned and capped at 200 characters, any violation drops the whole entry).
+  `exact` is only ever a relative weight: `learnPartProfiles` scales it by the plate's own
+  seconds and grams. A file that cannot be slimmed (zip64, unreadable zip, no
+  `DecompressionStream` or worker) gets a sentence and no upload. Raw uploads share `sendRaw`
+  in `client/api.ts`: it rejects after 90 s without progress and after 6 min without an answer.
 - **Matching and apply:** matcher `domain/plates-match.ts`; apply in `builds/plates.ts`
   (`applyUpload`). Plate-attached runs must be converted to per-part runs (`convertRuns`).
-  Upload review offers "Use these plates" or "Use as print template" (default template when
-  the build has a printer or arranged plates).
+  Upload review (`PlateUpload.svelte`) offers "Use these plates" (always preselected, badge
+  "Usual choice") or "Keep my plates, only learn times and grams" (the print template). While
+  the chosen outcome renumbers the plates ("Use these plates", or the template with
+  "Re-arrange my plates now") and `view.started.started` is true (the same `domain/started.ts`
+  data the server's `build-started` guard reads), it shows a `role="alert"` warning
+  (`upload-started-warning`) that also carries the count of plate-attached print logs; the
+  server guard and `withStartedConfirm` are unchanged.
 - **Twin parts** (`domain/twins.ts`): parts sharing a source file (rims `rims-1-4` accent,
   `rims-2-3` primary). An object mapped to a twin puts all active twins on the plate,
   `perPartRuns` true, runs = ceil(runsHint / twins) (warning when not divisible),
@@ -309,6 +329,14 @@ skip)` (inside another mutation, no activity row). A Printing or live part is re
   **volume-split**. A part's grams count under its current role, so a recolor moves grams.
   Files tab "Print template" card; `DELETE /api/builds/[id]/print-template`. Not wired yet:
   "printer" and "manual" profile sources.
+- **Uploaded plates without a slicer time are learnable:** a plate from an unsliced project
+  (`source` `upload:…`, no `estSeconds`) takes the learned print-template time like a layout
+  plate (`learnable` / `learnedRows` in `builds/view.ts`, `estSource: 'learned'`); a timeless
+  uploaded twin plate shows the mean per-print learned time (`twinLearned`). An uploaded plate
+  with its own slicer seconds keeps them. Pinned by `builds/plate-times*.test.ts` (a 24-plate
+  sliced export, also sent through the browser slim path). The upload review's note on skipped
+  or unlisted plates and their hours comes from `domain/upload-coverage.ts` ("Use these plates"
+  mode only).
 - **Plate time precedence:** manual (user) > slicer > learned > MakeGood profile > estimate
   (`domain/time-estimate.ts` splits MakeGood plate times by BOM grams; `estRough` for
   variant guesses). Manual times: `build_plates.manual_est_seconds` + `manual_est_source`

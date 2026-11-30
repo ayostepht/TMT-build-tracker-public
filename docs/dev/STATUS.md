@@ -29,15 +29,13 @@ the sibling repository [ayostepht/TMT-Build-Tracker](https://github.com/ayosteph
 - **Real users since 2026-11-20:** the site was shared with a first few makers. Updates
   must keep their data: additive, backward-compatible migrations only, a backup and a
   rehearsal before any migration reaches `main` (rules in `docs/dev/HANDOFF.md`).
-- **Live (seventh deploy, confirmed 2026-11-22):** the code of `main` 28aa7aa, everything
-  through #37, with migration `0002_piece_prints` applied (three nullable jsonb columns).
-  Rollback image: `sha-828df84` (runs against the migrated database).
-- **Merged, not yet deployed (2026-11-22):** #38 color picker: a picked color no longer
-  hides the saved one, a refused save shows next to the picker, swatches ignore touch hover;
-  #39 its follow-ups (cleanup in a `finally`, focus preview back after any key press). Image
-  `sha-916fcb8`, no migration. Open: the tap that did nothing on an iPhone was not
-  reproduced in Chromium; to be confirmed on the phone. If it still happens, look for 429
-  responses on the filament update (write-rate limit).
+- **Live (tenth deploy, confirmed 2026-11-29):** the code of `main` a84c7bf, everything
+  through #46, with migrations `0002_piece_prints` and `0003_custom_parts` applied (both
+  additive). Since the seventh deploy: #38 and #39 (color picker), #40 (two filament
+  brands), #41 (Share a picture), #45 and #46 (custom parts: "Not printing", your own parts
+  from a .3mf, saved parts, the wizard card, Studio drafts, unused filaments, colors). The
+  maintainer confirmed swatch taps and Share a picture on an iPhone. Rollback: image
+  `sha-5f2d54c` (same schema).
 - **Speed (2026-11-20):** pages were slow because of sequential database round trips (the app
   and the database are a network hop apart). Measured through a latency proxy at 40 ms per
   round trip, before → after #18/#19: build page 2.3 s → 0.6 s, builds list 3.0 → 1.1 s, team
@@ -189,8 +187,10 @@ the sibling repository [ayostepht/TMT-Build-Tracker](https://github.com/ayosteph
   command, Spoolman, the Unraid template, password reset, generic OIDC.
 - **Printers:** OctoEverywhere shared links only (Elegoo, Klipper, OctoPrint), read-only,
   strict outbound guard; "not connected" printers for manual logging.
-- **Limits:** 10 teams per user, 50 active builds per team, 95 MB per 3MF, 1 GB uploads per
-  team; all env-configurable. Kit admin and print-geometry import: site admins only.
+- **Limits:** 10 teams per user, 50 active builds per team, 95 MB per 3MF (a larger sliced
+  3MF is slimmed in the browser first: G-code measured on the device, only configs,
+  thumbnails and the measurements sent; projects over 4 GB, zip64, cannot be slimmed), 1 GB
+  uploads per team; all env-configurable. The e2e server runs with `MAX_3MF_MB=4`. Kit admin and print-geometry import: site admins only.
 - **Demo:** anonymous throwaway workspace, server-created `isDemo` user, 24 h, per-IP,
   global and live caps, no uploads, printers, teams, invitations, sharing or export.
 - **Gallery:** sharing a design = listing it in the site-wide gallery (no per-design public
