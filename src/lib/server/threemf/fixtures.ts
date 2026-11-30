@@ -3,7 +3,7 @@
  * OrcaSlicer-family projects, sliced or not, and plain 3MF. Depends on fflate only,
  * so the e2e suite can import it too.
  */
-import { strToU8, zipSync, type Zippable } from 'fflate';
+import { strToU8, unzipSync, zipSync, type Zippable } from 'fflate';
 
 /** A valid 1x1 PNG. */
 export const TINY_PNG = Uint8Array.from(
@@ -149,4 +149,65 @@ export function makePlainThreeMf(o: PlainOptions): Uint8Array {
 			''
 		)}</resources>${o.padBytes ? `<!--${'x'.repeat(o.padBytes)}-->` : ''}<build>${items.map((i) => `<item objectid="${i}"/>`).join('')}</build></model>`;
 	return zipSync({ '3D/3dmodel.model': strToU8(xml), '[Content_Types].xml': strToU8('<Types/>') });
+}
+
+export interface ElegooPlate {
+	name?: string;
+	/** Seconds, as `slice_info.config` `prediction`. */
+	prediction: number;
+	/** Grams, as `slice_info.config` `weight`. */
+	weight: number;
+	/** Object names as the slicer writes them (underscores allowed; `_id_N_copy_N` is appended). */
+	objects: string[];
+	/** Grams per filament slot (default: all of `weight` on slot 1). */
+	filaments?: Record<number, number>;
+}
+
+/**
+ * An Elegoo/Orca 2.4 "export all sliced file": plates in `model_settings.config` without model
+ * instances, objects, times and weights only in `slice_info.config`.
+ */
+export function makeElegooSlicedThreeMf(
+	plates: ElegooPlate[],
+	o: { filamentTypes?: string[]; extra?: Record<string, Uint8Array> } = {}
+): Uint8Array {
+	const base = makeProjectThreeMf({
+		plates: [{ name: 'A', objects: [{ name: 'x' }] }],
+		filamentTypes: o.filamentTypes ?? ['PETG'],
+		printerModel: 'Elegoo Centauri Carbon',
+		printerSettingsId: 'Elegoo Centauri Carbon 0.4 nozzle',
+		app: 'OrcaSlicer-2.4.2'
+	});
+	const files: Zippable = unzipSync(base);
+	const ms: string[] = [];
+	const si: string[] = [];
+	plates.forEach((p, k) => {
+		const i = k + 1;
+		ms.push(
+			`<plate><metadata key="plater_id" value="${i}"/><metadata key="plater_name" value="${esc(p.name ?? '')}"/><metadata key="gcode_file" value="Metadata/plate_${i}.gcode"/><metadata key="thumbnail_file" value="Metadata/plate_${i}.png"/></plate>`
+		);
+		const fil = Object.entries(p.filaments ?? { 1: p.weight })
+			.map(
+				([id, g]) => `<filament id="${id}" type="PETG" color="#0A005B" used_m="1" used_g="${g}"/>`
+			)
+			.join('');
+		const objs = p.objects
+			.map(
+				(n, j) =>
+					`<object identify_id="${100 * i + j}" name="${esc(n)}_id_${j}_copy_${j}" skipped="false" />`
+			)
+			.join('');
+		si.push(
+			`<plate><metadata key="index" value="${i}"/><metadata key="prediction" value="${p.prediction}"/><metadata key="weight" value="${p.weight}"/>${objs}${fil}</plate>`
+		);
+		files[`Metadata/plate_${i}.png`] = TINY_PNG;
+	});
+	files['Metadata/model_settings.config'] = strToU8(
+		`<?xml version="1.0"?><config>${ms.join('')}</config>`
+	);
+	files['Metadata/slice_info.config'] = strToU8(
+		`<?xml version="1.0"?><config><header><header_item key="X-BBL-Client-Type" value="slicer"/></header>${si.join('')}</config>`
+	);
+	for (const [k, v] of Object.entries(o.extra ?? {})) files[k] = v;
+	return zipSync(files);
 }

@@ -329,6 +329,14 @@ skip)` (inside another mutation, no activity row). A Printing or live part is re
   **volume-split**. A part's grams count under its current role, so a recolor moves grams.
   Files tab "Print template" card; `DELETE /api/builds/[id]/print-template`. Not wired yet:
   "printer" and "manual" profile sources.
+- **Uploaded plates without a slicer time are learnable:** a plate from an unsliced project
+  (`source` `upload:…`, no `estSeconds`) takes the learned print-template time like a layout
+  plate (`learnable` / `learnedRows` in `builds/view.ts`, `estSource: 'learned'`); a timeless
+  uploaded twin plate shows the mean per-print learned time (`twinLearned`). An uploaded plate
+  with its own slicer seconds keeps them. Pinned by `builds/plate-times*.test.ts` (a 24-plate
+  sliced export, also sent through the browser slim path). The upload review's note on skipped
+  or unlisted plates and their hours comes from `domain/upload-coverage.ts` ("Use these plates"
+  mode only).
 - **Plate time precedence:** manual (user) > slicer > learned > MakeGood profile > estimate
   (`domain/time-estimate.ts` splits MakeGood plate times by BOM grams; `estRough` for
   variant guesses). Manual times: `build_plates.manual_est_seconds` + `manual_est_source`
