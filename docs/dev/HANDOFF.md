@@ -63,6 +63,16 @@ _Updated 2026-11-30. Rewrite in place; see "Handoff doc" in `CLAUDE.md`. Durable
   before its plates are replaced and renumbered. UI only, no migration. The same change
   with the same wording is on the sibling's branch `claude/festive-tesla-w697tp` (verified
   there, no pull request yet: open one into its `edge` when the maintainer says so).
+- **Merged, not yet on the live site: #52 (2026-11-30), plate times after a print template.**
+  The maintainer's build showed about 75 h instead of the 321.8 h of their sliced file:
+  plates from an unsliced project took the learned grams but not the learned time when the
+  sliced file was used as a print template (`learnedRows` in `builds/view.ts` left out every
+  uploaded plate). An uploaded plate without slicer seconds now takes the learned time; the
+  upload review also says how many hours skipped plates cost. No migration. Pinned by
+  `builds/plate-times*.test.ts`, including the browser slim path. The reproduction gives 0 h,
+  not 75 h, before the fix: after the pull, ask the maintainer whether their build's total is
+  about 322 h. The sibling has the same fix (its #130, on `edge`) and the upload review
+  default (its #129).
 - Sibling: the picker fix (its #98), the filament brands (#100) and Share a picture (#101,
   #102, #104) are merged there and released as its 0.9.4; custom parts are on its `edge`
   (#114, #117, #122, #124, #126).
@@ -76,7 +86,7 @@ _Updated 2026-11-30. Rewrite in place; see "Handoff doc" in `CLAUDE.md`. Durable
 
 ## Next step
 
-1. `main` with #50 and #51 waits for the maintainer's image pull (eleventh deploy); then the
+1. `main` with #50, #51 and #52 waits for the maintainer's image pull (eleventh deploy); then the
    check with the real file above and a `docs/dev/CHANGELOG.md` entry. #50 applies to the
    sibling as is (there the limit is 1024 MB, so only the size pre-check and the stall
    handling matter): offer it as a pull request into its `edge` once the maintainer says so.
