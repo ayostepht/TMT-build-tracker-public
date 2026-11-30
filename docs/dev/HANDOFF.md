@@ -80,6 +80,14 @@ _Updated 2026-11-30. Rewrite in place; see "Handoff doc" in `CLAUDE.md`. Durable
   both repos") after CI passed on the branch updated with `main`. It changes the framework
   versions, so after the pull watch sign-in and the origin handling first. No pull requests
   are open here now.
+- **Merged, not yet on the live site: #53 (2026-11-30), Dependabot's next npm group**, opened
+  right after #48: patch updates (better-auth 1.7.28, kit 3.4.1, svelte 5.59.2, adapter-node
+  6.0.6, ws 8.23.1, vitest 5.1.2 and lint tooling) and vite 8.4.0. Only `package.json` and
+  the lockfile; CI was green on current `main`; merged on the same word from the maintainer.
+  The sibling's test `printers.spec.ts:245` failed in its CI on the #48-level versions from a
+  test race (blind clicks on the wizard's Next); this edition has no such loop. Open, small,
+  both editions: the wizard's Continue stays enabled while a step change is in flight, and
+  the 6 minute answer timeout of `sendRaw` also covers the print-geometry import.
 - Sibling: the picker fix (its #98), the filament brands (#100) and Share a picture (#101,
   #102, #104) are merged there and released as its 0.9.4; custom parts are on its `edge`
   (#114, #117, #122, #124, #126).
@@ -93,7 +101,7 @@ _Updated 2026-11-30. Rewrite in place; see "Handoff doc" in `CLAUDE.md`. Durable
 
 ## Next step
 
-1. `main` with #50, #51, #52 and #48 waits for the maintainer's image pull (eleventh deploy); then the
+1. `main` with #50, #51, #52, #48 and #53 waits for the maintainer's image pull (eleventh deploy); then the
    check with the real file above and a `docs/dev/CHANGELOG.md` entry. #50 applies to the
    sibling as is (there the limit is 1024 MB, so only the size pre-check and the stall
    handling matter): offer it as a pull request into its `edge` once the maintainer says so.
