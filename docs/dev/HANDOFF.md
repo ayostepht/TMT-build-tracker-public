@@ -55,6 +55,14 @@ _Updated 2026-11-30. Rewrite in place; see "Handoff doc" in `CLAUDE.md`. Durable
   said (2026-11-30) that this pull request could merge without a further check with them,
   because the live site only changes when they pull the image. Details in `docs/architecture.md`
   ("Files over the limit are slimmed in the browser") and STATUS "Limits".
+- **Merged, not yet on the live site: #51 (2026-11-30), the upload review's default.** A
+  sliced file used to preselect "Use as print template" on a build with a printer or
+  arranged plates, so the upload brought in times and grams and left the plates alone.
+  "Use these plates" is now always preselected (badge "Usual choice"), the other option
+  reads "Keep my plates, only learn times and grams", and a started build shows a warning
+  before its plates are replaced and renumbered. UI only, no migration. The same change
+  with the same wording is on the sibling's branch `claude/festive-tesla-w697tp` (verified
+  there, no pull request yet: open one into its `edge` when the maintainer says so).
 - Sibling: the picker fix (its #98), the filament brands (#100) and Share a picture (#101,
   #102, #104) are merged there and released as its 0.9.4; custom parts are on its `edge`
   (#114, #117, #122, #124, #126).
@@ -68,7 +76,7 @@ _Updated 2026-11-30. Rewrite in place; see "Handoff doc" in `CLAUDE.md`. Durable
 
 ## Next step
 
-1. `main` 7cf4c06 (#50) waits for the maintainer's image pull (eleventh deploy); then the
+1. `main` with #50 and #51 waits for the maintainer's image pull (eleventh deploy); then the
    check with the real file above and a `docs/dev/CHANGELOG.md` entry. #50 applies to the
    sibling as is (there the limit is 1024 MB, so only the size pre-check and the stall
    handling matter): offer it as a pull request into its `edge` once the maintainer says so.
