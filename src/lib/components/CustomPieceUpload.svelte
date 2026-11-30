@@ -38,6 +38,8 @@
 	let phase = $state<Phase>('pick');
 	let fileName = $state('');
 	let progress = $state(0);
+	/** 0..1 while a file over the server's limit is read on this device first; null otherwise. */
+	let reading = $state<number | null>(null);
 	let error = $state<string | null>(null);
 	let up = $state<UploadResult | null>(null);
 	let drag = $state(false);
@@ -191,9 +193,15 @@
 		error = null;
 		fileName = file.name;
 		progress = 0;
+		reading = null;
 		phase = 'uploading';
 		try {
-			const r = await uploadThreeMf(view.build.id, file, (f) => (progress = f));
+			const r = await uploadThreeMf(
+				view.build.id,
+				file,
+				(f) => (progress = f),
+				(f) => (reading = f)
+			);
 			up = r;
 			name = baseName(file.name);
 			include = Object.fromEntries(
@@ -459,11 +467,19 @@
 			</label>
 		{:else if phase === 'uploading'}
 			<div class="cpu-progress" role="status">
-				<div class="cpu-bar"><span style="width:{Math.round(progress * 100)}%"></span></div>
+				<div class="cpu-bar">
+					<span
+						style="width:{Math.round(
+							(reading !== null && reading < 1 ? reading : progress) * 100
+						)}%"
+					></span>
+				</div>
 				<span class="meta"
-					>{progress < 1
-						? `Uploading ${fileName}… ${Math.round(progress * 100)}%`
-						: `Reading ${fileName}…`}</span
+					>{reading !== null && reading < 1
+						? `Reading ${fileName} on this device… ${Math.round(reading * 100)}%`
+						: progress < 1
+							? `Uploading ${fileName}… ${Math.round(progress * 100)}%`
+							: `Reading ${fileName}…`}</span
 				>
 			</div>
 		{/if}

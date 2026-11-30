@@ -45,6 +45,8 @@
 	let phase = $state<Phase>('pick');
 	let fileName = $state('');
 	let progress = $state(0);
+	/** 0..1 while a file over the server's limit is read on this device first; null when it is not. */
+	let reading = $state<number | null>(null);
 	let error = $state<string | null>(null);
 	let up = $state<UploadResult | null>(null);
 	let mapping = $state<Record<string, string | null>>({});
@@ -144,9 +146,15 @@
 		error = null;
 		fileName = file.name;
 		progress = 0;
+		reading = null;
 		phase = 'uploading';
 		try {
-			up = await uploadThreeMf(view.build.id, file, (f) => (progress = f));
+			up = await uploadThreeMf(
+				view.build.id,
+				file,
+				(f) => (progress = f),
+				(f) => (reading = f)
+			);
 			mapping = { ...up.suggestions.mapping };
 			filamentMap = { ...up.suggestions.filamentMap };
 			outcome = defaultOutcome(up.summary.sliced);
@@ -254,8 +262,9 @@
 		<p class="muted">
 			Choose the 3MF project from Bambu Studio, OrcaSlicer, Elegoo Slicer or similar. Your plates,
 			print times and grams per filament are read from it; the file itself is not kept. A file that
-			is only saved, not sliced, has plates and objects but no times or grams. Large files (up to 1
-			GB, such as a project sliced with G-code for every plate) are fine.
+			is only saved, not sliced, has plates and objects but no times or grams. A big sliced file (a
+			project with G-code for every plate) is read on this device first, and only the small part the
+			site needs is sent.
 		</p>
 		{#if phase === 'pick'}
 			<label
@@ -282,12 +291,19 @@
 			</label>
 		{:else}
 			<div class="progress" role="status">
-				<div class="up-bar"><span style="width:{Math.round(progress * 100)}%"></span></div>
-				<span class="meta"
-					>{progress < 1
-						? `Uploading ${fileName}… ${Math.round(progress * 100)}%`
-						: `Reading ${fileName}…`}</span
-				>
+				{#if reading !== null && reading < 1}
+					<div class="up-bar"><span style="width:{Math.round(reading * 100)}%"></span></div>
+					<span class="meta" data-testid="reading-local"
+						>Reading {fileName} on this device… {Math.round(reading * 100)}%</span
+					>
+				{:else}
+					<div class="up-bar"><span style="width:{Math.round(progress * 100)}%"></span></div>
+					<span class="meta"
+						>{progress < 1
+							? `Uploading ${fileName}… ${Math.round(progress * 100)}%`
+							: `Reading ${fileName}…`}</span
+					>
+				{/if}
 			</div>
 		{/if}
 	{:else if up}
