@@ -15,7 +15,7 @@ import {
 	setThreeMfLimit,
 	tooLargeMessage
 } from './threemf-slim.ts';
-import { sendRaw } from './api.ts';
+import { GEOMETRY_IMPORT_ANSWER_MS, sendRaw, UPLOAD_ANSWER_MS } from './api.ts';
 
 // ---- a zip writer with the shapes real slicers write: stored, deflated and data-descriptor entries
 const crcTable = Array.from({ length: 256 }, (_, n) => {
@@ -410,6 +410,26 @@ describe('sendRaw never hangs silently', () => {
 			expect(FakeXhr.last.aborted).toBe(false);
 			await vi.advanceTimersByTimeAsync(1500);
 			expect((await caught).message).toMatch(/too long to answer/);
+		} finally {
+			vi.useRealTimers();
+			vi.unstubAllGlobals();
+		}
+	});
+
+	it('takes the answer time and message per call', async () => {
+		vi.useFakeTimers();
+		vi.stubGlobal('XMLHttpRequest', FakeXhr);
+		try {
+			const caught = failure(
+				sendRaw({ ...opts, answerMs: 20_000, answerMessage: 'The import may still be finishing.' })
+			);
+			FakeXhr.last.upload.onload!();
+			await vi.advanceTimersByTimeAsync(19_000);
+			expect(FakeXhr.last.aborted).toBe(false);
+			await vi.advanceTimersByTimeAsync(1500);
+			expect((await caught).message).toBe('The import may still be finishing.');
+			expect(GEOMETRY_IMPORT_ANSWER_MS).toBeGreaterThan(UPLOAD_ANSWER_MS);
+			expect(GEOMETRY_IMPORT_ANSWER_MS).toBe(30 * 60_000);
 		} finally {
 			vi.useRealTimers();
 			vi.unstubAllGlobals();
