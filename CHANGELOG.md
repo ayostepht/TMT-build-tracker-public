@@ -40,6 +40,7 @@ The hosted edition starts from the self-hosted 0.9.2 release and turns it into a
 
 ### Changed
 
+- **Uploading a sliced 3MF now replaces the plates unless you say otherwise.** The upload review preselects "Use these plates", so the file's plates, times and grams replace the build's plates, and marks it as the usual choice. The other choice now reads "Keep my plates, only learn times and grams" (it used to be the preselected one for a sliced file on a build with a printer, which brought in times and grams and left the plates as they were). A build that has already started printing shows a warning before its plates are replaced and renumbered.
 - Data is stored in Postgres (Supabase in production) instead of SQLite. A 0.9.x database cannot be moved over automatically.
 - Printers connect only through OctoEverywhere shared links (Elegoo, Klipper with Moonraker, OctoPrint), or are added as "not connected" to log prints by hand. The server never connects to your home network.
 - Chapters are called teams everywhere.
