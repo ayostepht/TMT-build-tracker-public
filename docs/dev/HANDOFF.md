@@ -73,6 +73,13 @@ _Updated 2026-11-30. Rewrite in place; see "Handoff doc" in `CLAUDE.md`. Durable
   not 75 h, before the fix: after the pull, ask the maintainer whether their build's total is
   about 322 h. The sibling has the same fix (its #130, on `edge`) and the upload review
   default (its #129).
+- **Merged, not yet on the live site: #48 (c566e29, 2026-11-30), Dependabot's npm group**
+  (better-auth 1.7.27, adapter-node 6.0.5, kit 3.4.0, svelte 5.59.1, vitest 5.1.1;
+  `prettier-plugin-svelte` held at 4.1.1 with a Dependabot ignore, because 4.2.0 reformats
+  over a hundred `.svelte` files). Merged on the maintainer's word ("all PRs merged/closed on
+  both repos") after CI passed on the branch updated with `main`. It changes the framework
+  versions, so after the pull watch sign-in and the origin handling first. No pull requests
+  are open here now.
 - Sibling: the picker fix (its #98), the filament brands (#100) and Share a picture (#101,
   #102, #104) are merged there and released as its 0.9.4; custom parts are on its `edge`
   (#114, #117, #122, #124, #126).
@@ -86,7 +93,7 @@ _Updated 2026-11-30. Rewrite in place; see "Handoff doc" in `CLAUDE.md`. Durable
 
 ## Next step
 
-1. `main` with #50, #51 and #52 waits for the maintainer's image pull (eleventh deploy); then the
+1. `main` with #50, #51, #52 and #48 waits for the maintainer's image pull (eleventh deploy); then the
    check with the real file above and a `docs/dev/CHANGELOG.md` entry. #50 applies to the
    sibling as is (there the limit is 1024 MB, so only the size pre-check and the stall
    handling matter): offer it as a pull request into its `edge` once the maintainer says so.
