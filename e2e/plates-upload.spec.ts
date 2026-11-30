@@ -221,3 +221,86 @@ test('a file the browser cannot slim says so in a sentence and sends nothing', a
 	expect(posted).toBe(false);
 	await expect(panel.getByTestId('3mf-file')).toBeAttached(); // back at the picker
 });
+
+test('Use these plates is preselected; a started build shows the warning, the template choice hides it', async ({
+	page
+}) => {
+	const shots = process.env.SHOTS_DIR;
+	const shoot = async (name: string, focus = 'apply-upload') => {
+		if (!shots) return;
+		for (const [w, h] of [
+			[390, 844],
+			[1440, 900]
+		]) {
+			for (const scheme of ['light', 'dark'] as const) {
+				await page.setViewportSize({ width: w, height: h });
+				await page.emulateMedia({ colorScheme: scheme });
+				await page.getByTestId(focus).scrollIntoViewIfNeeded();
+				await page.screenshot({ path: `${shots}/${name}-${w}-${scheme}.png` });
+			}
+		}
+		await page.setViewportSize({ width: 390, height: 844 });
+		await page.emulateMedia({ colorScheme: 'light' });
+	};
+	const file = () =>
+		makeProjectThreeMf({
+			sliced: true,
+			app: 'ElegooSlicer-1.0.0',
+			printerModel: 'Elegoo Centauri Carbon',
+			filamentTypes: ['PETG'],
+			plates: [
+				{
+					name: 'HANDLES',
+					prediction: 7200,
+					weight: 150,
+					filaments: { 1: 150 },
+					objects: [{ name: '3DTMT A1 HANDLE LEFT REV A.STEP' }]
+				}
+			]
+		});
+	const open = async () => {
+		await page.getByRole('link', { name: 'Files', exact: true }).click();
+		await page.getByTestId('plate-layout').selectOption({ label: 'Use my own sliced file…' });
+		const panel = page.getByRole('region', { name: 'Upload a 3MF' });
+		await panel.getByTestId('3mf-file').setInputFiles({
+			name: 'started.gcode.3mf',
+			mimeType: 'model/3mf',
+			buffer: Buffer.from(file())
+		});
+		await expect(panel.getByText('What should this file do?')).toBeVisible();
+		return panel;
+	};
+
+	const { buildId } = await ownerWithBuild(page, 'defstart');
+	// A fresh build: the plates are preselected, there is no warning.
+	let panel = await open();
+	await expect(panel.getByTestId('outcome-plates')).toBeChecked();
+	await expect(panel.getByTestId('apply-upload')).toHaveText('Use these plates');
+	await expect(panel.getByTestId('upload-started-warning')).toHaveCount(0);
+	await shoot('fresh');
+
+	// Start the build (a part is marked Printing): the warning shows while plates are replaced.
+	const view = await (await page.request.get(`/api/builds/${buildId}/view`)).json();
+	const slug = view.plates[0].parts[0] as string;
+	const r = await page.request.post(`/api/builds/${buildId}/parts/${slug}/status`, {
+		data: { status: 'Printing' }
+	});
+	expect(r.ok()).toBe(true);
+	await page.reload();
+	panel = await open();
+	await expect(panel.getByTestId('outcome-plates')).toBeChecked();
+	const warn = panel.getByTestId('upload-started-warning');
+	await expect(warn).toBeVisible();
+	await expect(warn).toHaveAttribute('role', 'alert');
+	await expect(warn).toContainText('Printing has started on this build');
+	await expect(warn).toContainText(
+		"Using these plates replaces this build's plates and renumbers them"
+	);
+	await expect(warn).toContainText('Part statuses stay as they are');
+	await expect(warn).toContainText('Keep my plates, only learn times and grams');
+	await shoot('started', 'upload-started-warning');
+	await panel.getByTestId('outcome-template').check();
+	await expect(warn).toHaveCount(0);
+	await panel.getByTestId('outcome-plates').check();
+	await expect(warn).toBeVisible();
+});

@@ -75,7 +75,7 @@ test('use a sliced file as a print template, recolor, re-arrange with its times'
 	const wingPlate = page.locator('section.plate-card', { hasText: 'Wing Left' }).first();
 	await expect(wingPlate).not.toContainText('from your slice');
 
-	// Upload: with a printer set the print template is the default choice.
+	// Upload: "Use these plates" is the preselected choice even with a printer and arranged plates.
 	await page.getByTestId('use-own-sliced').click();
 	const dlg = page.getByRole('dialog', { name: 'Use my own sliced file' });
 	await dlg.getByTestId('3mf-file').setInputFiles({
@@ -84,17 +84,21 @@ test('use a sliced file as a print template, recolor, re-arrange with its times'
 		buffer: Buffer.from(sliced())
 	});
 	await expect(dlg.getByText('What should this file do?')).toBeVisible();
-	await expect(dlg.getByTestId('outcome-template')).toBeChecked();
+	await expect(dlg.getByTestId('outcome-plates')).toBeChecked();
+	await expect(dlg.getByText('Usual choice')).toBeVisible();
 	await expect(
-		dlg.getByText("Your file's plates become this build's plates, exactly as sliced.")
+		dlg.getByText(/Replace this build's plates with the plates in your file/)
 	).toBeVisible();
-	await expect(dlg.getByText(/Keep your own plates \(or arrange new ones\)/)).toBeVisible();
-	await expect(dlg.getByTestId('apply-upload')).toHaveText('Use as print template');
-	await shoot(page, 'review-choice', dlg.locator('section.upload'));
-	// the other choice renames the button; switch back
-	await dlg.getByTestId('outcome-plates').check();
+	await expect(dlg.getByText('Keep my plates, only learn times and grams')).toBeVisible();
+	await expect(dlg.getByText(/Your plates stay as they are\./)).toBeVisible();
+	await expect(dlg.getByText(/kept as your print template/)).toBeVisible();
 	await expect(dlg.getByTestId('apply-upload')).toHaveText('Use these plates');
+	// a fresh build has not started printing: no warning
+	await expect(dlg.getByTestId('upload-started-warning')).toHaveCount(0);
+	await shoot(page, 'review-choice', dlg.locator('section.upload'));
+	// the other choice renames the button
 	await dlg.getByTestId('outcome-template').check();
+	await expect(dlg.getByTestId('apply-upload')).toHaveText('Keep my plates, learn times and grams');
 	await dlg.getByTestId('apply-upload').click();
 
 	// The plates stay; the wing plate now carries the slicer's time, and the Files tab shows the template.
@@ -167,7 +171,7 @@ test('"Use these plates" keeps today\'s behaviour and still learns', async ({ pa
 		mimeType: 'model/3mf',
 		buffer: Buffer.from(sliced())
 	});
-	// No printer and no arranged plates: the file's plates are the default.
+	// The file's plates are the default.
 	await expect(dlg.getByTestId('outcome-plates')).toBeChecked();
 	await dlg.getByTestId('apply-upload').click();
 	await expect(
