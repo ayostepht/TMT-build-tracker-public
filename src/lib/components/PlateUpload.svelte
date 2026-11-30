@@ -15,6 +15,7 @@
 	import { inactiveSlugs, resolveChoices } from '#lib/domain/variants.ts';
 	import { fmt, fmtH } from '#lib/domain/index.ts';
 	import { startedSummary } from '#lib/domain/started.ts';
+	import { coverageText, uploadCoverage, type PlateUse } from '#lib/domain/upload-coverage.ts';
 	import type { BuildView, PartDef } from '#lib/domain/types.ts';
 
 	/**
@@ -136,6 +137,27 @@
 	const objectTotal = $derived(
 		up ? up.summary.plates.reduce((a, p) => a + p.objects.length, 0) : 0
 	);
+	/** What "Use these plates" keeps of the file: plates with no matched part are skipped, plates of unused options are left out. */
+	const plateUse = (pl: {
+		index: number;
+		objects: { id: string }[];
+		runsHint: number;
+	}): PlateUse => {
+		const parts = planFor(pl, single).parts;
+		if (!parts.length) return 'skipped';
+		return parts.every((s) => inactiveNow.has(s)) ? 'hidden' : 'used';
+	};
+	const coverage = $derived(
+		up && outcome === 'plates' && up.summary.sliced
+			? uploadCoverage(
+					up.summary.plates.map((pl) => ({
+						index: pl.index,
+						estSeconds: pl.estSeconds,
+						use: plateUse(pl)
+					}))
+				)
+			: null
+	);
 	const mappedTotal = $derived(
 		up
 			? up.summary.plates.reduce(
@@ -222,12 +244,14 @@
 				? ` Shared source objects were split between their parts on plate${r.twinPlates.length === 1 ? '' : 's'} ${r.twinPlates.map((t) => t.plate).join(', ')}.`
 				: '';
 			const warnNote = r.warnings.length ? ` Check: ${r.warnings.join(' ')}` : '';
+			const lostNote = coverage?.lossy ? ` ${coverageText(coverage, true)}` : '';
 			ondone(
 				(r.mode === 'template'
 					? `Print template learned from ${fileName}: print time and grams for ${r.learned} part${r.learned === 1 ? '' : 's'}${r.arranged ? '; plates re-arranged with it' : '; your plates are unchanged'}.`
 					: `Plates organized from ${fileName}: ${r.plates} plate${r.plates === 1 ? '' : 's'}${r.skipped ? `, ${r.skipped} without mapped parts skipped` : ''}.`) +
 					twinNote +
-					warnNote
+					warnNote +
+					lostNote
 			);
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not apply the plates.';
@@ -428,6 +452,9 @@
 			{mappedTotal} of {objectTotal} objects matched to parts. Objects left on “No match” are ignored;
 			plates with no matched part are skipped.
 		</p>
+		{#if coverage?.lossy}
+			<p class="note" data-testid="upload-coverage">{coverageText(coverage)}</p>
+		{/if}
 		<div class="plates">
 			{#each s.plates as pl (pl.index)}
 				<article class="ds-card ds-card--compact rp">
@@ -447,6 +474,14 @@
 								{#if pl.runsHint > 1}<b class="warn">Print {pl.runsHint} times</b>{/if}
 								{#if pl.estSeconds}~{fmtH(pl.estSeconds)}{/if}
 								{#if pl.grams}· {fmt(pl.grams)} g{/if}
+								{#if outcome === 'plates' && s.sliced}
+									{@const use = plateUse(pl)}
+									{#if use !== 'used'}<b class="warn" data-testid="plate-not-used"
+											>· {use === 'skipped'
+												? 'skipped: no part matched'
+												: 'not listed: option not in use'}</b
+										>{/if}
+								{/if}
 							</div>
 						</div>
 					</div>
