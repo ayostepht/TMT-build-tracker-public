@@ -98,6 +98,28 @@ _Updated 2026-11-30. Rewrite in place; see "Handoff doc" in `CLAUDE.md`. Durable
   server finishes; the real fix is to run the import as a job and poll it, like the STEP zip
   (not started, the maintainer has not asked for it). The sibling has the same changes (its
   #134 and #135).
+- **Merged, not yet on the live site: #55 (6f87359, 2026-12-01), "Upload review: a plate of
+  the file can go on a custom part; check names and numbers read from a 3MF"** (no
+  migration). The maintainer asked for the mapping, chose the placement (the custom plate
+  sits at its position in the file, not after the kit plates) and left the decisions to the
+  session overnight. Decided, theirs to overrule: a plate carries one custom part and nothing
+  else; a custom part has one plate (the first file plate keeps it); "Use these plates" with
+  only custom parts mapped is refused while kit plates exist; skipped custom parts are not
+  offered; a custom part is suggested only on an exact name match; the custom plate takes
+  the file's plate name and its runs hint, capped at 20. Later layout changes and
+  re-arranging still put custom plates after the kit plates. Security reviews found nothing
+  blocking and asked for hardening, done in the same pull request: every text read from a
+  3MF and the upload's file name are cleaned (`domain/file-text.ts`; a NUL or a lone
+  surrogate used to fail the insert with a 500), seconds and grams are clamped, bad plate
+  numbers are refused, `applyUpload` does its file work after the commit, apply and discard
+  are conditional on `parsed`, and the apply route refuses demo users. Also in it:
+  `design-started-shots.spec.ts` retries until the page is hydrated (it timed out twice in a
+  local full run). The sibling has the same change (its #136). Follow-ups, none started: kit
+  plate thumbnails are still written inside the transaction; nozzle and layer-height values
+  from a file are unclamped; no sweeper for leftover `uploads/3mf/<id>` folders (a crash
+  between commit and clean-up leaves one); the kit plates' runs hint is uncapped (99); a
+  hydration marker plus an e2e helper and an `actionTimeout` would end the "click before
+  hydration" test races; the demo guard on the apply route has no test.
 - Sibling: the picker fix (its #98), the filament brands (#100) and Share a picture (#101,
   #102, #104) are merged there and released as its 0.9.4; custom parts are on its `edge`
   (#114, #117, #122, #124, #126).
@@ -111,7 +133,7 @@ _Updated 2026-11-30. Rewrite in place; see "Handoff doc" in `CLAUDE.md`. Durable
 
 ## Next step
 
-1. `main` with #50, #51, #52, #48, #53 and #54 waits for the maintainer's image pull (eleventh deploy); then the
+1. `main` with #50, #51, #52, #48, #53, #54 and #55 waits for the maintainer's image pull (eleventh deploy); then the
    check with the real file above and a `docs/dev/CHANGELOG.md` entry. #50 applies to the
    sibling as is (there the limit is 1024 MB, so only the size pre-check and the stall
    handling matter): offer it as a pull request into its `edge` once the maintainer says so.
