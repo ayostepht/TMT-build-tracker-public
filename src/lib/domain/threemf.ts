@@ -4,6 +4,9 @@
  * matcher and the UI, so it has no Node imports.
  */
 
+/** Most grams the reader keeps for one plate or one filament of a file (100 kg); anything else is not a print weight. */
+export const MAX_FILE_GRAMS = 100_000;
+
 export interface ThreeMfObject {
 	/** Id of the first object with this name in the file. */
 	id: string;

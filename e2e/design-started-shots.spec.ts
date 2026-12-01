@@ -60,9 +60,19 @@ async function shots(page: Page, name: string) {
 
 async function openDialog(page: Page, id: string) {
 	await page.goto(`/builds/${id}/design`);
-	await page.getByTestId('open-apply').click();
-	await page.getByTestId('apply-design-select').selectOption({ label: 'Shots design (mine)' });
-	await page.getByRole('button', { name: 'Apply this design…' }).click();
+	// Nothing but a few retries tells when the page has hydrated: a click or a choice made
+	// before that is lost, and the next step would then wait for the whole test timeout.
+	const select = page.getByTestId('apply-design-select');
+	const apply = page.getByRole('button', { name: 'Apply this design…' });
+	await expect(async () => {
+		if (!(await select.isVisible())) await page.getByTestId('open-apply').click();
+		await expect(select).toBeVisible({ timeout: 1500 });
+	}).toPass();
+	await expect(async () => {
+		await select.selectOption({ label: 'Shots design (mine)' }, { timeout: 1500 });
+		await expect(apply).toBeEnabled({ timeout: 1500 });
+	}).toPass();
+	await apply.click();
 	await page.getByTestId('started-apply-dialog').waitFor();
 	await page.getByTestId('started-apply-summary').waitFor();
 }
@@ -148,8 +158,15 @@ test('applying a design to a started build asks first', async ({ page }) => {
 	const wiz = await startedBuild(page, chapterUrl, 'Wizard build', 'Reprint');
 	expect((await api(page, 'PATCH', `/api/builds/${wiz}/setup`, { step: 3 })).status).toBe(200);
 	await page.goto(`/builds/${wiz}/setup?step=colors`);
-	await page.getByTestId('design-start-select').selectOption({ label: 'Shots design (mine)' });
-	await page.getByRole('button', { name: 'Use design' }).click();
+	// A choice made before hydration is lost (the button stays disabled): choose again until it takes.
+	const useDesign = page.getByRole('button', { name: 'Use design' });
+	await expect(async () => {
+		await page
+			.getByTestId('design-start-select')
+			.selectOption({ label: 'Shots design (mine)' }, { timeout: 1500 });
+		await expect(useDesign).toBeEnabled({ timeout: 1500 });
+	}).toPass();
+	await useDesign.click();
 	await dlg.waitFor();
 	await dlg.getByTestId('started-apply-summary').waitFor();
 	await expect(dlg.getByTestId('started-apply-colors')).toBeVisible();

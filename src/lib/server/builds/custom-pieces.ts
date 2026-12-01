@@ -44,13 +44,7 @@ const MAX_TYPED = 1000;
 /** Trimmed, control and bidi characters dropped, at most `CUSTOM_NAME_MAX` characters. */
 export function cleanPieceName(v: unknown): string {
 	if (typeof v !== 'string') return bad('name is required');
-	const name = v
-		// eslint-disable-next-line no-control-regex
-		.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2066-\u2069]+/g, ' ')
-		.replace(/\s+/g, ' ')
-		.trim()
-		.slice(0, CUSTOM_NAME_MAX)
-		.trim();
+	const name = cleanText(v, CUSTOM_NAME_MAX);
 	if (!name) bad('name is required');
 	return name;
 }

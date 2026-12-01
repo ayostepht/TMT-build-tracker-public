@@ -15,9 +15,11 @@
 import { Unzip, UnzipInflate, UnzipPassThrough, strFromU8 } from 'fflate';
 import { XMLParser } from 'fast-xml-parser';
 import { BAD_ZIP_MESSAGE, MAX_UNWANTED_BUFFER, entryChunks, readZipDirectory } from './zipfile';
-import { cleanText, PLATE_NAME_MAX } from '#lib/domain/file-text.ts';
+import { cleanText, OBJECT_NAME_MAX, PLATE_NAME_MAX } from '#lib/domain/file-text.ts';
+import { MAX_PRINT_SECONDS } from '#lib/domain/format.ts';
 import {
 	decodeEntities,
+	MAX_FILE_GRAMS,
 	runsHintFromName,
 	type ThreeMfFilament,
 	type ThreeMfObject,
@@ -371,19 +373,38 @@ function normColor(c: unknown): string | null {
 
 function filamentName(settingsId: unknown): string | undefined {
 	if (typeof settingsId !== 'string' || !settingsId) return undefined;
-	return settingsId.split('@')[0].trim() || undefined;
+	return cleanText(settingsId.split('@')[0], OBJECT_NAME_MAX) || undefined;
 }
 
-/** Collapses objects with the same name and filament into one with a count. */
+/**
+ * Seconds a file states for a plate, whole and from 1 second to 30 days; anything else (negative, zero,
+ * fractions that round to 0, huge) is not a print time and becomes null, never an error.
+ */
+export function fileSeconds(v: number | null): number | null {
+	if (v === null || !Number.isFinite(v)) return null;
+	const r = Math.round(v);
+	return r >= 1 && r <= MAX_PRINT_SECONDS ? r : null;
+}
+
+/** Grams a file states for a plate or a filament: finite, from 0 to `MAX_FILE_GRAMS`; anything else is null. */
+export function fileGrams(v: number | null): number | null {
+	return v !== null && Number.isFinite(v) && v >= 0 && v <= MAX_FILE_GRAMS ? v : null;
+}
+
+/**
+ * Collapses objects with the same name and filament into one with a count. Names are cleaned here, once, for
+ * every kind of file (control and invisible characters out, `OBJECT_NAME_MAX` characters at most).
+ */
 function mergeObjects(
 	list: { id: string; name: string; filamentIndex: number | null }[]
 ): ThreeMfObject[] {
 	const byKey = new Map<string, ThreeMfObject>();
 	for (const o of list) {
-		const key = `${o.name}\u0000${o.filamentIndex ?? ''}`;
+		const name = cleanText(o.name, OBJECT_NAME_MAX) || `Object ${cleanText(o.id, 40)}`.trim();
+		const key = `${name}\u0000${o.filamentIndex ?? ''}`;
 		const cur = byKey.get(key);
 		if (cur) cur.count += 1;
-		else byKey.set(key, { id: o.id, name: o.name, filamentIndex: o.filamentIndex, count: 1 });
+		else byKey.set(key, { id: o.id, name, filamentIndex: o.filamentIndex, count: 1 });
 	}
 	return [...byKey.values()];
 }
@@ -408,7 +429,7 @@ function buildProject(raw: Raw): ThreeMfSummary {
 	const ids = asArr(ps.filament_settings_id as string | string[]);
 	const filaments: ThreeMfFilament[] = types.map((type, i) => ({
 		index: i + 1,
-		type: String(type),
+		type: cleanText(String(type), OBJECT_NAME_MAX),
 		color: normColor(colours[i]),
 		...(filamentName(ids[i]) ? { name: filamentName(ids[i]) } : {})
 	}));
@@ -437,7 +458,7 @@ function buildProject(raw: Raw): ThreeMfSummary {
 		const m = meta(p);
 		const fg: Record<string, number> = {};
 		for (const f of asArr<XNode>(p.filament as XNode[])) {
-			const g = num(f['@used_g']);
+			const g = fileGrams(num(f['@used_g']));
 			if (f['@id'] !== undefined && g !== null && g > 0) fg[String(f['@id'])] = g;
 		}
 		const sum = Object.values(fg).reduce((a, b) => a + b, 0);
@@ -454,8 +475,8 @@ function buildProject(raw: Raw): ThreeMfSummary {
 			}))
 			.filter((o) => o.name);
 		sliced.set(String(m.index), {
-			estSeconds: num(m.prediction),
-			grams: num(m.weight) ?? (sum > 0 ? Math.round(sum * 100) / 100 : null),
+			estSeconds: fileSeconds(num(m.prediction)),
+			grams: fileGrams(num(m.weight)) ?? fileGrams(sum > 0 ? Math.round(sum * 100) / 100 : null),
 			fg,
 			objects
 		});
@@ -493,7 +514,7 @@ function buildProject(raw: Raw): ThreeMfSummary {
 				index,
 				name,
 				runsHint: runsHintFromName(name),
-				estSeconds: s?.estSeconds && s.estSeconds > 0 ? Math.round(s.estSeconds) : null,
+				estSeconds: s?.estSeconds ?? null,
 				grams: s?.grams ?? null,
 				filamentGrams: s?.fg ?? {},
 				...(thumb ? { thumbnail: thumb } : {}),

@@ -328,3 +328,157 @@ describe('plate names and numbers from the file', () => {
 		);
 	});
 });
+
+describe('numbers from the file are clamped, never an error', () => {
+	const sliced = (
+		...plates: { prediction: number; weight?: number; filaments?: Record<number, number> }[]
+	) =>
+		parseThreeMfBytes(
+			makeProjectThreeMf({
+				sliced: true,
+				plates: plates.map((p) => ({ ...p, objects: [{ name: 'Part' }] }))
+			})
+		);
+	const DAY30 = 30 * 86400;
+
+	it('keeps seconds from 1 to 30 days and drops the rest', async () => {
+		const s = await sliced(
+			{ prediction: 3600.4 },
+			{ prediction: DAY30 },
+			{ prediction: DAY30 + 1 },
+			{ prediction: 1e12 },
+			{ prediction: -5 },
+			{ prediction: 0.4 },
+			{ prediction: NaN },
+			{ prediction: Infinity },
+			{ prediction: Number.MAX_VALUE * 2 }
+		);
+		expect(s.plates.map((p) => p.estSeconds)).toEqual([
+			3600,
+			DAY30,
+			null,
+			null,
+			null,
+			null,
+			null,
+			null,
+			null
+		]);
+	});
+
+	it('keeps grams from 0 to 100 kg and drops the rest, per plate and per filament', async () => {
+		const s = await sliced(
+			{ prediction: 60, weight: 100000, filaments: { 1: 100000 } },
+			{ prediction: 60, weight: 100000.01, filaments: { 1: 100000.01, 2: 12.5 } },
+			{ prediction: 60, weight: -3, filaments: { 1: -3, 2: 7 } },
+			{ prediction: 60, weight: NaN, filaments: { 1: Infinity } },
+			{ prediction: 60, weight: 1e300, filaments: { 1: Number.MAX_VALUE * 2 } },
+			{ prediction: 60, weight: 0 }
+		);
+		expect(s.plates[0]).toMatchObject({ grams: 100000, filamentGrams: { '1': 100000 } });
+		// a plate total over the cap falls back to what its in-range filaments add up to
+		expect(s.plates[1]).toMatchObject({ grams: 12.5, filamentGrams: { '2': 12.5 } });
+		expect(s.plates[2]).toMatchObject({ grams: 7, filamentGrams: { '2': 7 } });
+		expect(s.plates[3]).toMatchObject({ grams: null, filamentGrams: {} });
+		expect(s.plates[4]).toMatchObject({ grams: null, filamentGrams: {} });
+		expect(s.plates[5].grams).toBe(0);
+	});
+
+	it('a file whose numbers are all out of range parses and is not sliced', async () => {
+		const s = await sliced({ prediction: -1, weight: -1, filaments: { 1: -1 } });
+		expect(s.sliced).toBe(false);
+		expect(s.plates[0]).toMatchObject({ estSeconds: null, grams: null });
+	});
+});
+
+describe('object and filament names from the file', () => {
+	const RLO = String.fromCodePoint(0x202e);
+
+	it('keeps ordinary names byte for byte', async () => {
+		const names = [
+			'3DTMT A1 HANDLE LEFT REV A.STEP',
+			'WING_LEFT_REV_B',
+			'Part (x4) [v2] - "final" & more',
+			'Ünïcode naïve 部品',
+			'a'.repeat(120)
+		];
+		const s = await parseThreeMfBytes(
+			makeProjectThreeMf({
+				filamentTypes: ['PETG'],
+				plates: [{ name: 'P', objects: names.map((name) => ({ name })) }]
+			})
+		);
+		expect(s.plates[0].objects.map((o) => o.name)).toEqual(names);
+	});
+
+	it('cleans control characters, collapses spaces and caps at 120', async () => {
+		const s = await parseThreeMfBytes(
+			makeProjectThreeMf({
+				plates: [
+					{
+						name: 'P',
+						objects: [
+							{ name: `${RLO}Bad${'\u0000'}  name` },
+							{ name: 'z'.repeat(300) },
+							{ name: RLO }
+						]
+					}
+				]
+			})
+		);
+		const names = s.plates[0].objects.map((o) => o.name);
+		expect(names[0]).toBe('Bad name');
+		expect(names[1]).toBe('z'.repeat(120));
+		expect(names[2]).toMatch(/^Object /);
+	});
+
+	it('a sliced file still gets its matches and its measured objects', async () => {
+		const { matchObject } = await import('#lib/domain/plates-match.ts');
+		const { makeView } = await import('#lib/domain/fixtures.ts');
+		const { syntheticGcode, withEntries } = await import('./gcode-fixtures');
+		const { attachGcodeObjectStats } = await import('./gcode-stats');
+		const { mkdtempSync, writeFileSync } = await import('node:fs');
+		const { tmpdir } = await import('node:os');
+		const { join } = await import('node:path');
+		const names = ['3DTMT A1 HANDLE LEFT REV A.STEP', '3DTMT A1 HANDLE RIGHT REV A.STEP'];
+		const base = makeProjectThreeMf({
+			sliced: true,
+			filamentTypes: ['PETG'],
+			plates: [
+				{
+					name: 'HANDLES',
+					prediction: 7200,
+					weight: 60,
+					filaments: { 1: 60 },
+					objects: names.map((name) => ({ name }))
+				}
+			]
+		});
+		const zip = withEntries(base, {
+			'Metadata/plate_1.gcode': {
+				data: new TextEncoder().encode(
+					syntheticGcode({
+						// the slicer writes the object names into G-code with underscores for spaces
+						objects: names.map((n) => n.replace(/ /g, '_')),
+						layers: 20
+					})
+				),
+				level: 0
+			}
+		});
+		const path = join(mkdtempSync(join(tmpdir(), 'tmt-names-')), 'f.3mf');
+		writeFileSync(path, zip);
+		const s = await parseThreeMfBytes(zip);
+		await attachGcodeObjectStats(path, s);
+		// the cleaned names are the file's own, the matcher takes them, and every object has its measurement
+		expect(s.plates[0].objects.map((o) => o.name)).toEqual(names);
+		expect(s.plates[0].objects.map((o) => matchObject(o.name, makeView().allParts).slug)).toEqual([
+			'handle-left',
+			'handle-right'
+		]);
+		// the print template pairs them by the letters and digits of the name (`norm` in part-profile.ts)
+		const norm = (x: string) => x.toLowerCase().replace(/[^a-z0-9]+/g, '');
+		expect(s.plates[0].exact?.map((e) => norm(e.name))).toEqual(names.map(norm));
+		expect(s.plates[0].exact?.every((e) => e.seconds > 0)).toBe(true);
+	});
+});
