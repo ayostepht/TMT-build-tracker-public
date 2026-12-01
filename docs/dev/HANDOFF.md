@@ -85,9 +85,19 @@ _Updated 2026-11-30. Rewrite in place; see "Handoff doc" in `CLAUDE.md`. Durable
   6.0.6, ws 8.23.1, vitest 5.1.2 and lint tooling) and vite 8.4.0. Only `package.json` and
   the lockfile; CI was green on current `main`; merged on the same word from the maintainer.
   The sibling's test `printers.spec.ts:245` failed in its CI on the #48-level versions from a
-  test race (blind clicks on the wizard's Next); this edition has no such loop. Open, small,
-  both editions: the wizard's Continue stays enabled while a step change is in flight, and
-  the 6 minute answer timeout of `sendRaw` also covers the print-geometry import.
+  test race (blind clicks on the wizard's Next); this edition has no such loop.
+- **Merged, not yet on the live site: #54 (7aeca9e, 2026-12-01), three small follow-ups.** The
+  setup wizard's step changes are single-flight (`busy` in `setup/+page.svelte`: Continue,
+  Back, Finish setup and the step buttons are disabled while one runs), so a double tap no
+  longer repeats a step. `uploadPrintGeometry` waits `GEOMETRY_IMPORT_ANSWER_MS` (30 minutes)
+  with its own timeout message through `sendRaw`'s `answerMessage`. `confirmOnPrinter` in
+  `e2e/status-helpers.ts` waits for the expectation's response and the next printer-jobs
+  fetch instead of `networkidle` (no spec calls it here yet; in the sibling it raced). Open:
+  behind Cloudflare a request that sends nothing for long may be cut off well before 30
+  minutes, so a long kit import on the live site can still fail in the browser while the
+  server finishes; the real fix is to run the import as a job and poll it, like the STEP zip
+  (not started, the maintainer has not asked for it). The sibling has the same changes (its
+  #134 and #135).
 - Sibling: the picker fix (its #98), the filament brands (#100) and Share a picture (#101,
   #102, #104) are merged there and released as its 0.9.4; custom parts are on its `edge`
   (#114, #117, #122, #124, #126).
@@ -101,7 +111,7 @@ _Updated 2026-11-30. Rewrite in place; see "Handoff doc" in `CLAUDE.md`. Durable
 
 ## Next step
 
-1. `main` with #50, #51, #52, #48 and #53 waits for the maintainer's image pull (eleventh deploy); then the
+1. `main` with #50, #51, #52, #48, #53 and #54 waits for the maintainer's image pull (eleventh deploy); then the
    check with the real file above and a `docs/dev/CHANGELOG.md` entry. #50 applies to the
    sibling as is (there the limit is 1024 MB, so only the size pre-check and the stall
    handling matter): offer it as a pull request into its `edge` once the maintainer says so.
