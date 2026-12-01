@@ -30,9 +30,10 @@ import {
 	type ObjectMatch
 } from '#lib/domain/plates-match.ts';
 import { planPlateParts, twinGroups } from '#lib/domain/twins.ts';
+import { customMapProblems } from '#lib/domain/custom-map.ts';
 import { toStoredSummary, type StoredSummary, type ThreeMfSummary } from '#lib/domain/threemf.ts';
 import type { BuildView } from '#lib/domain/types.ts';
-import { isCustomSource } from '#lib/domain/custom.ts';
+import { isCustomPlate, isCustomSource } from '#lib/domain/custom.ts';
 import { deltaE } from '#lib/domain/color.ts';
 import { inactiveSlugs, resolveChoices, validateChoices } from '#lib/domain/variants.ts';
 import type { ArrangedPlate, ArrangementInfo, ArrangeWarning } from '#lib/domain/arrange.ts';
@@ -43,6 +44,7 @@ import { diskHasRoom, uploadsDir } from '../config';
 import { assertRunTotal, assertUploadRoom, parsedUploadBytes } from '../quota';
 import { advisoryLock, first, one, type Db, type DbOrTx } from '../db';
 import {
+	buildCustomPieces,
 	buildPlates,
 	builds,
 	buildUploads,
@@ -66,10 +68,19 @@ import {
 	signature,
 	carryManuals,
 	manualTimes,
+	type PlateManuals,
 	writePlan
 } from './arrange-plan';
-import { loadBuildView } from './view';
-import { clearKitThumbs, customThumbRel, CUSTOM_SLUG, detachCustomPlates } from './custom-plates';
+import { gramsSourceOf, loadBuildView } from './view';
+import {
+	clearKitThumbs,
+	customThumbRel,
+	CUSTOM_SLUG,
+	detachCustomPlates,
+	removeCustomThumb,
+	takeCustomPlates,
+	type CustomPlateRow
+} from './custom-plates';
 import { clearProfiles, learnFromSummary, storeProfiles } from './part-profiles';
 import { ensureSilhouettes } from '../print-geometry/store';
 

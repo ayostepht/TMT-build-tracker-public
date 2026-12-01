@@ -226,6 +226,66 @@ export function matchObject(name: string, parts: MatchPart[], ctx: MatchContext 
 	return { slug: top.slug, confidence: top.score, reason: top.reason, ...twin };
 }
 
+/** A custom part of the build as the matcher sees it: its name (a label like "Piece - Plate name" for multi-plate pieces). */
+export interface CustomMatchPart {
+	slug: string;
+	name: string;
+}
+
+/** Names a custom part can be known by: its own, and each tail after " - " (the file plate name a multi-plate piece was made from). */
+function customNames(p: CustomMatchPart): string[] {
+	const out = [p.name];
+	let i = p.name.indexOf(' - ');
+	while (i >= 0) {
+		out.push(p.name.slice(i + 3));
+		i = p.name.indexOf(' - ', i + 3);
+	}
+	return out;
+}
+
+/**
+ * A custom part for one object of a file, or null. Deliberately strict, because a custom part has no source
+ * file to compare: only a name that is the same once decoration is removed (case, `REV x`, extension, `MG_`,
+ * punctuation) counts, 0.9 ("Match"), or an object with a generic name on a plate named exactly like the part,
+ * 0.7 ("Check"). A partial overlap is never a suggestion, so a kit-looking object is not pulled onto a custom
+ * part by a shared word. Left vs right must agree when both names state one.
+ */
+export function matchCustomObject(
+	name: string,
+	customParts: CustomMatchPart[],
+	ctx: MatchContext = {}
+): ObjectMatch | null {
+	const o = normalizeName(name);
+	if (!o.tokens.length || !customParts.length) return null;
+	const plate = ctx.plateName ? normalizeName(ctx.plateName) : null;
+	const cands: { slug: string; score: number; reason: string }[] = [];
+	for (const p of customParts) {
+		let top = 0;
+		let reason = '';
+		for (const n of customNames(p)) {
+			const c = normalizeName(n);
+			if (!c.core || (o.side && c.side && o.side !== c.side)) continue;
+			if (c.core === o.core && top < 0.9) {
+				top = 0.9;
+				reason = `Same name as your custom part ${p.name}`;
+			} else if (
+				top < 0.7 &&
+				plate &&
+				plate.core === c.core &&
+				o.tokens.every((t) => c.tokens.includes(t))
+			) {
+				top = 0.7;
+				reason = `Plate "${ctx.plateName}" is named like your custom part ${p.name}`;
+			}
+		}
+		if (top) cands.push({ slug: p.slug, score: top, reason });
+	}
+	cands.sort((a, b) => b.score - a.score);
+	// two custom parts that fit equally well are no suggestion: the maker picks
+	if (!cands.length || (cands[1] && cands[1].score === cands[0].score)) return null;
+	return { slug: cands[0].slug, confidence: cands[0].score, reason: cands[0].reason };
+}
+
 export interface MatchPlateInput {
 	index: number;
 	name?: string;
@@ -235,19 +295,32 @@ export interface MatchPlateInput {
 /** Key used for object mappings: `<plate index>:<object id>`. */
 export const objectKey = (plateIndex: number, objectId: string) => `${plateIndex}:${objectId}`;
 
+/**
+ * The matcher's verdict for every object of the file. With `customParts` (the build's custom parts), an object
+ * whose name is exactly a custom part's goes to that part unless the kit part it also matches is at least as
+ * sure (a same-file match, 0.9 and up, stays with the kit): the maker added the custom part for it. A custom
+ * part that is only named like the plate is a suggestion just for objects the kit does not match.
+ */
 export function matchPlates(
 	plates: MatchPlateInput[],
 	parts: MatchPart[],
-	filaments: { index: number; type: string }[]
+	filaments: { index: number; type: string }[],
+	customParts: CustomMatchPart[] = []
 ): Record<string, ObjectMatch> {
 	const typeOf = new Map(filaments.map((f) => [f.index, f.type]));
 	const out: Record<string, ObjectMatch> = {};
 	for (const pl of plates)
-		for (const o of pl.objects)
-			out[objectKey(pl.index, o.id)] = matchObject(o.name, parts, {
+		for (const o of pl.objects) {
+			const ctx = {
 				filamentType: o.filamentIndex ? typeOf.get(o.filamentIndex) : null,
 				plateName: pl.name
-			});
+			};
+			const kit = matchObject(o.name, parts, ctx);
+			const own = matchCustomObject(o.name, customParts, ctx);
+			const kitSure = !!kit.slug && kit.confidence >= MATCH_THRESHOLD;
+			out[objectKey(pl.index, o.id)] =
+				own && (!kitSure || (own.confidence >= 0.9 && own.confidence > kit.confidence)) ? own : kit;
+		}
 	return out;
 }
 

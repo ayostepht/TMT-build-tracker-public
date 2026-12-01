@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { makeView } from './fixtures';
 import {
+	matchCustomObject,
 	matchObject,
 	matchPlates,
 	normalizeName,
@@ -200,5 +201,64 @@ describe('Elegoo Slicer names (underscores for spaces)', () => {
 		expect(slugOf('3DTMT_A1_HANDLE_LEFT_REV_A.STEP')).toBe(
 			slugOf('3DTMT A1 HANDLE LEFT REV A.STEP')
 		);
+	});
+});
+
+describe('custom parts', () => {
+	const custom = [
+		{ slug: 'custom-aaaaaaaa', name: 'Beta Handle Bar' },
+		{ slug: 'custom-bbbbbbbb', name: 'Seat pad - LEFT' },
+		{ slug: 'custom-cccccccc', name: 'Seat pad - RIGHT' }
+	];
+	it('takes a name that is the same once decoration is removed', () => {
+		const m = matchCustomObject('MG_Beta_handle_bar REV B.STEP', custom);
+		expect(m).toMatchObject({ slug: 'custom-aaaaaaaa', confidence: 0.9 });
+		// the file plate name a multi-plate piece was made from
+		expect(matchCustomObject('Seat pad LEFT', custom)?.slug).toBe('custom-bbbbbbbb');
+	});
+	it('never takes a partial overlap, other sides, or a tie', () => {
+		expect(matchCustomObject('Beta handle', custom)).toBeNull();
+		expect(matchCustomObject('3DTMT A1 HANDLE LEFT REV A.STEP', custom)).toBeNull();
+		expect(matchCustomObject('Seat pad', custom)).toBeNull();
+		expect(matchCustomObject('Beta handle bar', [])).toBeNull();
+		const twins = [
+			{ slug: 'custom-11111111', name: 'Clip' },
+			{ slug: 'custom-22222222', name: 'clip' }
+		];
+		expect(matchCustomObject('CLIP', twins)).toBeNull();
+	});
+	it('takes a generic object on a plate named exactly like the part, as a check', () => {
+		const m = matchCustomObject('Body', [{ slug: 'custom-aaaaaaaa', name: 'Body Plug' }], {
+			plateName: 'body plug'
+		});
+		expect(m).toMatchObject({ slug: 'custom-aaaaaaaa', confidence: 0.7 });
+		expect(
+			matchCustomObject('Cap', [{ slug: 'custom-aaaaaaaa', name: 'Body Plug' }], {
+				plateName: 'body plug'
+			})
+		).toBeNull();
+	});
+	it('matchPlates keeps a kit object on the kit unless the custom name is exact and the kit is not as sure', () => {
+		const plates = [
+			{
+				index: 1,
+				name: 'X',
+				objects: [
+					{ id: 'a', name: '3DTMT A1 HANDLE LEFT REV A.STEP', filamentIndex: 1 },
+					{ id: 'b', name: 'Beta handle bar', filamentIndex: 1 }
+				]
+			}
+		];
+		const out = matchPlates(plates, parts, [{ index: 1, type: 'PETG' }], custom);
+		expect(out[objectKey(1, 'a')].slug).toBe('handle-left');
+		expect(out[objectKey(1, 'b')]).toMatchObject({ slug: 'custom-aaaaaaaa', confidence: 0.9 });
+		// a custom part named like a kit part's file does not steal it from a same-file match
+		const steal = matchPlates(
+			plates,
+			parts,
+			[{ index: 1, type: 'PETG' }],
+			[{ slug: 'custom-dddddddd', name: '3DTMT A1 HANDLE LEFT' }]
+		);
+		expect(steal[objectKey(1, 'a')].slug).toBe('handle-left');
 	});
 });

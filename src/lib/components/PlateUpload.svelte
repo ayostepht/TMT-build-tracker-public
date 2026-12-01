@@ -11,6 +11,7 @@
 	import AskDialog from './AskDialog.svelte';
 	import { createAsk } from '#lib/client/ask.svelte.ts';
 	import { objectKey } from '#lib/domain/plates-match.ts';
+	import { customMapProblems, soleCustomPart } from '#lib/domain/custom-map.ts';
 	import { planPlateParts, type PlatePartsPlan } from '#lib/domain/twins.ts';
 	import { inactiveSlugs, resolveChoices } from '#lib/domain/variants.ts';
 	import { fmt, fmtH } from '#lib/domain/index.ts';
@@ -103,9 +104,14 @@
 		if (outcome === 'plates') for (const [g, o] of variantChanges) if (accept[g]) choices[g] = o;
 		return inactiveSlugs(view.variantGroups, resolveChoices(view.variantGroups, choices));
 	});
-	const partName = (slug: string) => view.allParts.find((p) => p.slug === slug)?.name ?? slug;
+	/** The build's custom parts: they are not in `allParts` (the template's parts) and get their own group below. */
+	const customParts = $derived(view.parts.filter((p) => p.custom));
+	const customNames = $derived(new Map(customParts.map((p) => [p.slug, p.name])));
+	const findPart = (slug: string) =>
+		view.allParts.find((p) => p.slug === slug) ?? customParts.find((p) => p.slug === slug);
+	const partName = (slug: string) => findPart(slug)?.name ?? slug;
 	const roleLabel = (slug: string) => {
-		const r = view.allParts.find((p) => p.slug === slug)?.role ?? '';
+		const r = findPart(slug)?.role ?? '';
 		return r ? r.charAt(0).toUpperCase() + r.slice(1) : '';
 	};
 	/** "3DTMT O WHEEL RIM REV B.STEP" -> "Wheel Rim" */
@@ -147,13 +153,37 @@
 		if (!parts.length) return 'skipped';
 		return parts.every((s) => inactiveNow.has(s)) ? 'hidden' : 'used';
 	};
+	/**
+	 * Plate number → why the plates cannot be applied: a plate that mixes a custom part with other parts, or a
+	 * custom part taken by two plates (see `custom-map.ts`; the server checks the same rules).
+	 */
+	const customProblems = $derived(
+		up
+			? customMapProblems(
+					up.summary.plates
+						.map((pl) => ({ index: pl.index, parts: planFor(pl, single).parts }))
+						.filter((x) => x.parts.length),
+					customNames
+				)
+			: new Map<number, string>()
+	);
+	/** "Use these plates" with only custom parts mapped would remove the kit's plates: the server refuses it. */
+	const onlyCustom = $derived.by(() => {
+		if (!up || outcome !== 'plates' || !view.plates.some((p) => !p.source.startsWith('custom:')))
+			return false;
+		const used = up.summary.plates
+			.map((pl) => planFor(pl, single).parts)
+			.filter((parts) => parts.length);
+		return used.length > 0 && used.every((parts) => !!soleCustomPart(parts, customNames));
+	});
 	const coverage = $derived(
 		up && outcome === 'plates' && up.summary.sliced
 			? uploadCoverage(
 					up.summary.plates.map((pl) => ({
 						index: pl.index,
 						estSeconds: pl.estSeconds,
-						use: plateUse(pl)
+						use: plateUse(pl),
+						custom: !!soleCustomPart(planFor(pl, single).parts, customNames)
 					}))
 				)
 			: null
@@ -243,6 +273,9 @@
 			const twinNote = r.twinPlates.length
 				? ` Shared source objects were split between their parts on plate${r.twinPlates.length === 1 ? '' : 's'} ${r.twinPlates.map((t) => t.plate).join(', ')}.`
 				: '';
+			const customNote = r.customPlates
+				? ` ${r.customPlates} custom part${r.customPlates === 1 ? '' : 's'} ${r.mode === 'template' ? 'updated' : 'on their file plate numbers'}.`
+				: '';
 			const warnNote = r.warnings.length ? ` Check: ${r.warnings.join(' ')}` : '';
 			const lostNote = coverage?.lossy ? ` ${coverageText(coverage, true)}` : '';
 			ondone(
@@ -250,6 +283,7 @@
 					? `Print template learned from ${fileName}: print time and grams for ${r.learned} part${r.learned === 1 ? '' : 's'}${r.arranged ? '; plates re-arranged with it' : '; your plates are unchanged'}.`
 					: `Plates organized from ${fileName}: ${r.plates} plate${r.plates === 1 ? '' : 's'}${r.skipped ? `, ${r.skipped} without mapped parts skipped` : ''}.`) +
 					twinNote +
+					customNote +
 					warnNote +
 					lostNote
 			);
@@ -503,10 +537,34 @@
 											{/each}
 										</optgroup>
 									{/each}
+									{#if customParts.length}
+										<optgroup label="Custom parts" data-testid="custom-group">
+											{#each customParts as p (p.slug)}
+												<option value={p.slug}>{p.name}</option>
+											{/each}
+										</optgroup>
+									{/if}
 								</select>
 							</li>
 						{/each}
 					</ul>
+					{#if customProblems.get(pl.index)}
+						<p class="note" role="alert" data-testid="custom-problem">
+							{customProblems.get(pl.index)}
+						</p>
+					{:else if soleCustomPart(planFor(pl, single).parts, customNames)}
+						{@const cp = soleCustomPart(planFor(pl, single).parts, customNames)!}
+						<p class="meta" data-testid="custom-plan">
+							{#if outcome === 'plates'}
+								Becomes plate {pl.index} of your custom part <b>{partName(cp)}</b>, replacing its
+								current plate{#if s.sliced}; its time and grams come from this plate{/if}.
+							{:else}
+								Updates the time, grams and picture of the plate of your custom part <b
+									>{partName(cp)}</b
+								>; its number and name stay.
+							{/if}
+						</p>
+					{/if}
 					{#if outcome === 'plates'}
 						{@const base = planFor(pl, {})}
 						{#if base.perPartRuns}
@@ -560,6 +618,17 @@
 				They are converted to part logs when you apply; part statuses stay as they are.
 			</p>
 		{/if}
+		{#if customProblems.size}
+			<p class="blocked" role="alert" data-testid="custom-blocked">
+				Fix the custom parts marked above before applying.
+			</p>
+		{/if}
+		{#if onlyCustom}
+			<p class="blocked" role="alert" data-testid="custom-only">
+				Only custom parts are mapped. “Use these plates” would remove the kit's plates: map a kit
+				part too, or choose “Keep my plates, only learn times and grams” to update the custom parts.
+			</p>
+		{/if}
 		{#if locked}<p class="blocked" role="alert" data-testid="upload-blocked">{locked}</p>{/if}
 		<div class="actions">
 			<button class="btn" type="button" onclick={cancel} disabled={phase === 'applying'}
@@ -569,7 +638,11 @@
 				class="btn primary"
 				type="button"
 				onclick={apply}
-				disabled={phase === 'applying' || mappedTotal === 0 || !!locked}
+				disabled={phase === 'applying' ||
+					mappedTotal === 0 ||
+					!!locked ||
+					customProblems.size > 0 ||
+					onlyCustom}
 				data-testid="apply-upload"
 				>{phase === 'applying'
 					? 'Applying…'

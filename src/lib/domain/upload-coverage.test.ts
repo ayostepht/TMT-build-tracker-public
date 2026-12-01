@@ -35,4 +35,19 @@ describe('uploadCoverage', () => {
 		}));
 		expect(coverageText(uploadCoverage(plates))).toContain('(2, 3, 4, 5, 6, 7 and 3 more, 9.0 h)');
 	});
+
+	it('counts a plate that goes to a custom part as used, and says how many', () => {
+		const c = uploadCoverage([
+			{ index: 1, estSeconds: 3600, use: 'used' },
+			{ index: 2, estSeconds: 5400, use: 'used', custom: true },
+			{ index: 3, estSeconds: 1800, use: 'skipped' }
+		]);
+		expect(c.used).toEqual({ count: 2, sec: 9000, custom: 1 });
+		expect(c.skipped).toEqual({ plates: [3], sec: 1800 });
+		expect(coverageText(c)).toContain('will count 2 plates (1 for custom parts) and');
+		// nothing left out: no note, custom or not
+		expect(
+			coverageText(uploadCoverage([{ index: 1, estSeconds: 60, use: 'used', custom: true }]))
+		).toBe('');
+	});
 });

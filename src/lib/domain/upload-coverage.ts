@@ -14,12 +14,15 @@ export interface CoveragePlate {
 	/** The plate's slicer time (once, as the slicer's own total counts it); null when the file has none. */
 	estSeconds: number | null;
 	use: PlateUse;
+	/** The plate goes to one of the build's custom parts: it counts as used like any matched plate. */
+	custom?: boolean;
 }
 
 export interface UploadCoverage {
 	plates: number;
 	totalSec: number;
-	used: { count: number; sec: number };
+	/** `custom`: how many of the used plates belong to a custom part. */
+	used: { count: number; sec: number; custom: number };
 	/** No object of the plate is matched to a part. */
 	skipped: { plates: number[]; sec: number };
 	/** Every matched part is on an option that is not in use (they come back when the option is chosen). */
@@ -37,7 +40,11 @@ export function uploadCoverage(plates: CoveragePlate[]): UploadCoverage {
 	return {
 		plates: plates.length,
 		totalSec: plates.reduce((a, p) => a + (p.estSeconds ?? 0), 0),
-		used: { count: plates.filter((p) => p.use === 'used').length, sec: sum('used') },
+		used: {
+			count: plates.filter((p) => p.use === 'used').length,
+			sec: sum('used'),
+			custom: plates.filter((p) => p.use === 'used' && p.custom).length
+		},
 		skipped: { plates: skipped, sec: sum('skipped') },
 		hidden: { plates: hidden, sec: sum('hidden') },
 		lossy: skipped.length > 0 || hidden.length > 0
@@ -60,8 +67,9 @@ export function coverageText(c: UploadCoverage, done = false): string {
 		parts.push(
 			`${plural(c.hidden.plates.length, 'plate')} of options that are not in use (${list(c.hidden.plates)}${c.hidden.sec ? `, ${fmtH(c.hidden.sec)}` : ''})${done ? (c.hidden.plates.length === 1 ? ' is not' : ' are not') : ' will not be'} listed`
 		);
+	const own = c.used.custom ? ` (${c.used.custom} for custom parts)` : '';
 	const head = c.totalSec
-		? `The file's ${plural(c.plates, 'plate')} add up to ${fmtH(c.totalSec)}; the build ${done ? 'counts' : 'will count'} ${plural(c.used.count, 'plate')} and ${fmtH(c.used.sec)}.`
+		? `The file's ${plural(c.plates, 'plate')} add up to ${fmtH(c.totalSec)}; the build ${done ? 'counts' : 'will count'} ${plural(c.used.count, 'plate')}${own} and ${fmtH(c.used.sec)}.`
 		: `The build ${done ? 'uses' : 'will use'} ${c.used.count} of the file's ${plural(c.plates, 'plate')}.`;
 	return `${head} ${parts.join('; ')}.`.replace(/\s+/g, ' ');
 }
