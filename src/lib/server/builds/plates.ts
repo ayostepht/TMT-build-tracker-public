@@ -31,6 +31,7 @@ import {
 } from '#lib/domain/plates-match.ts';
 import { planPlateParts, twinGroups } from '#lib/domain/twins.ts';
 import { customMapProblems } from '#lib/domain/custom-map.ts';
+import { cleanText } from '#lib/domain/file-text.ts';
 import { toStoredSummary, type StoredSummary, type ThreeMfSummary } from '#lib/domain/threemf.ts';
 import type { BuildView } from '#lib/domain/types.ts';
 import { isCustomPlate, isCustomSource, MAX_RUNS } from '#lib/domain/custom.ts';
@@ -443,7 +444,8 @@ export async function createUpload(
 			.values({
 				buildId,
 				kind: UPLOAD_KIND,
-				fileName: file.name.slice(0, 255),
+				// the name comes from the query string: Postgres text rejects a NUL, so it is cleaned like file text
+				fileName: cleanText(file.name, 255),
 				size: file.size,
 				summary: summary as unknown as Obj,
 				status: 'parsed',
@@ -698,13 +700,18 @@ export async function applyUpload(
 						})
 					: 0;
 			const finishUpload = async () => {
-				await tx
+				// conditional on the upload still being `parsed`: a discard that landed after this transaction
+				// read the row must not be overwritten (the transaction rolls back with the 409)
+				const done = await tx
 					.update(buildUploads)
 					.set({
 						status: 'applied',
 						summary: { ...(up.summary as Obj), mapping, filamentMap, variantChoices: choices }
 					})
-					.where(eq(buildUploads.id, uploadId));
+					.where(and(eq(buildUploads.id, uploadId), eq(buildUploads.status, 'parsed')))
+					.returning({ id: buildUploads.id });
+				if (done.length === 0)
+					throw new ApiError(409, 'This upload was already applied or discarded');
 				removeUploadDir = true;
 			};
 
@@ -969,17 +976,23 @@ export async function applyUpload(
 		// The files follow the commit, whatever comes after it (the SSE publish can throw), and never a rollback.
 		// `callbackDone` says the callback reached its end; the upload row being `applied` says the commit
 		// happened (a failure between the callback and the commit rolls that status back).
-		if (callbackDone && (await uploadApplied(db, uploadId))) {
-			// A failed copy is logged and skipped (the plate row stays, its picture is missing), as for the kit
-			// thumbnails; the upload folder goes last because the copies read from it.
-			for (const f of customFiles) {
-				try {
-					f();
-				} catch (e) {
-					console.error('[tmt] custom plate thumbnail not written', e);
+		// Nothing thrown here may escape: it would replace the error of `mutateBuild` (or turn a committed
+		// apply into a failure), so the whole body is guarded and only logged.
+		try {
+			if (callbackDone && (await uploadApplied(db, uploadId))) {
+				// A failed copy is logged and skipped (the plate row stays, its picture is missing), as for the
+				// kit thumbnails; the upload folder goes last because the copies read from it.
+				for (const f of customFiles) {
+					try {
+						f();
+					} catch (e) {
+						console.error('[tmt] custom plate thumbnail not written', e);
+					}
 				}
+				if (removeUploadDir) rmSync(uploadDir(uploadId), { recursive: true, force: true });
 			}
-			if (removeUploadDir) rmSync(uploadDir(uploadId), { recursive: true, force: true });
+		} catch (e) {
+			console.error('[tmt] upload files not cleaned up after the apply', e);
 		}
 	}
 	return result;

@@ -2,6 +2,18 @@ import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { and, eq, sql } from 'drizzle-orm';
+// `rmSync` of an upload's folder can be made to fail (the flag), to prove a failed cleanup never fails an apply
+const rm = vi.hoisted(() => ({ fail: false }));
+vi.mock('node:fs', async (orig) => {
+	const m = await orig<typeof import('node:fs')>();
+	return {
+		...m,
+		rmSync: (p: Parameters<typeof m.rmSync>[0], o?: Parameters<typeof m.rmSync>[1]) => {
+			if (rm.fail && String(p).includes('/3mf/')) throw new Error('rm failed');
+			return m.rmSync(p, o);
+		}
+	};
+});
 import { subscribeBuildEvents } from '../events';
 import { timeStats } from '#lib/domain/accounting.ts';
 import { isCustomPlate, MAX_RUNS } from '#lib/domain/custom.ts';
@@ -795,6 +807,121 @@ describe('discarding an upload', () => {
 		const up = await upload(id, midFile());
 		expect(await status(() => discardUpload(db, id, 'viewer', up.uploadId))).toBe(403);
 		expect(await status(() => discardUpload(db, other, 'owner', up.uploadId))).toBe(404);
+		expect(existsSync(uploadDir(up.uploadId))).toBe(true);
+	});
+});
+
+describe('a summary read from a hostile file can be stored', () => {
+	it('createUpload stores it in the jsonb column (no NUL, no lone surrogate reaches it)', async () => {
+		const id = await mk();
+		// a NUL and a lone surrogate in every text the file controls (jsonb rejects both)
+		const BAD = '\u0000A&#xD83D;B';
+		const RAW = '\u0000A\ud83dB';
+		const up = await upload(
+			id,
+			{
+				sliced: true,
+				app: `Slicer${BAD}`,
+				printerModel: `Printer${RAW}`,
+				filamentTypes: [`PETG${RAW}`],
+				filamentIds: [`Brand ${RAW}@x`],
+				plates: [
+					{
+						name: `Plate${BAD}`,
+						prediction: 60,
+						weight: 5,
+						filaments: { 1: 5 },
+						objects: [{ name: `Obj${BAD}` }]
+					}
+				]
+			},
+			`file${RAW}.3mf`
+		);
+		const row = await first(
+			db
+				.select({ summary: buildUploads.summary })
+				.from(buildUploads)
+				.where(eq(buildUploads.id, up.uploadId))
+		);
+		const text = JSON.stringify(row!.summary);
+		expect(text).not.toContain('\\u0000');
+		expect(text).not.toMatch(/\\ud[89a-f][0-9a-f]{2}/i);
+		expect(text).toContain('Obj A B');
+	});
+});
+
+describe('the end of an apply', () => {
+	afterEach(() => {
+		rm.fail = false;
+		vi.restoreAllMocks();
+	});
+	const rowStatus = async (uploadId: string) =>
+		(
+			await first(
+				db
+					.select({ s: buildUploads.status })
+					.from(buildUploads)
+					.where(eq(buildUploads.id, uploadId))
+			)
+		)?.s;
+
+	it('a failed folder removal after a committed apply is logged, the apply still succeeds', async () => {
+		const id = await mk();
+		const { slug } = await withPart(id);
+		const up = await upload(id, midFile());
+		const [k1, k2] = keys(up);
+		const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+		rm.fail = true;
+		const res = await apply(id, up.uploadId, { mapping: { [k1]: 'handle-left', [k2]: slug } });
+		rm.fail = false;
+		expect(res.customPlates).toBe(1);
+		expect(await rowStatus(up.uploadId)).toBe('applied');
+		expect(log).toHaveBeenCalledWith(expect.stringContaining('not cleaned up'), expect.anything());
+		expect((await view(id)).plates.map((p) => p.number)).toContain(2);
+	});
+
+	it('the original error is what the caller sees, even when the cleanup would also fail', async () => {
+		const id = await mk();
+		const { slug } = await withPart(id);
+		const up = await upload(id, midFile());
+		const [k1, k2] = keys(up);
+		await db.execute(sql`
+			CREATE FUNCTION no_activity_fn() RETURNS trigger AS $$
+			BEGIN RAISE EXCEPTION 'no activity'; END $$ LANGUAGE plpgsql`);
+		await db.execute(
+			sql`CREATE TRIGGER no_activity BEFORE INSERT ON activity FOR EACH ROW EXECUTE FUNCTION no_activity_fn()`
+		);
+		rm.fail = true;
+		await expect(
+			apply(id, up.uploadId, { mapping: { [k1]: 'handle-left', [k2]: slug } })
+		).rejects.toThrow(/insert into "activity"/); // the driver's wrapper of the trigger's 'no activity'
+	});
+
+	it('an apply cannot overwrite a discard that landed after it read the upload (409, nothing changed)', async () => {
+		const id = await mk();
+		const { slug } = await withPart(id);
+		const before = JSON.stringify((await view(id)).plates);
+		const up = await upload(id, midFile());
+		const [k1, k2] = keys(up);
+		// The apply updates `builds` before it finishes the upload: a trigger on that update discards the upload
+		// right there, inside the apply's own transaction (the same state a discard committed by another
+		// connection after the apply read the row would leave). The test database is a private clone.
+		await db.execute(
+			sql.raw(`
+			CREATE FUNCTION late_discard_fn() RETURNS trigger AS $$
+			BEGIN UPDATE build_uploads SET status = 'discarded' WHERE id = '${up.uploadId}'; RETURN NEW; END
+			$$ LANGUAGE plpgsql`)
+		);
+		await db.execute(
+			sql`CREATE TRIGGER late_discard AFTER UPDATE ON builds FOR EACH ROW EXECUTE FUNCTION late_discard_fn()`
+		);
+		expect(
+			await status(() => apply(id, up.uploadId, { mapping: { [k1]: 'handle-left', [k2]: slug } }))
+		).toBe(409);
+		await db.execute(sql`DROP TRIGGER late_discard ON builds`);
+		// the whole apply rolled back, including the discard the trigger wrote: the upload is as it was
+		expect(await rowStatus(up.uploadId)).toBe('parsed');
+		expect(JSON.stringify((await view(id)).plates)).toBe(before);
 		expect(existsSync(uploadDir(up.uploadId))).toBe(true);
 	});
 });

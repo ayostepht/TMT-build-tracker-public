@@ -29,6 +29,14 @@ import {
 
 export class ThreeMfError extends Error {}
 
+/** Text taken from the file (a zip entry name, a library message) as it is quoted in a warning or an error. */
+const shown = (s: string) => cleanText(s, 120);
+/** Longest `app` (the slicer's name) and printer name kept. */
+const APP_NAME_MAX = 80;
+const PRINTER_NAME_MAX = 120;
+/** Longest object id kept (the id is part of the mapping key `<plate>:<id>`). */
+const OBJECT_ID_MAX = 40;
+
 /** Highest plate number a file may use (plate numbers are stored as small integers). */
 const MAX_PLATE_NUMBER = 9999;
 
@@ -108,7 +116,7 @@ function makeModelScanner(scan: ModelScan, maxBytes: number) {
 			/<(object|item)\b[^>]*>|<metadata\b[^>]*name="Application"[^>]*>([^<]*)</g
 		)) {
 			if (m[2] !== undefined) {
-				scan.app ??= decodeEntities(m[2]).trim() || null;
+				scan.app ??= cleanText(decodeEntities(m[2]), APP_NAME_MAX) || null;
 			} else if (m[1] === 'object') {
 				const a = attrs(m[0]);
 				if (a.id && a.type !== 'support' && a.type !== 'solidsupport')
@@ -183,7 +191,7 @@ function entrySink(
 	return (err, chunk, final) => {
 		if (dead) return undefined;
 		if (err) {
-			fail(new ThreeMfError(`Cannot read ${name}: ${err.message}`));
+			fail(new ThreeMfError(`Cannot read ${shown(name)}: ${shown(err.message)}`));
 			dead = true;
 			return 'stop';
 		}
@@ -196,7 +204,7 @@ function entrySink(
 		if (scanner) {
 			if (!scanner.push(chunk, final)) {
 				dead = true;
-				raw.warnings.push(`${name} is very large; only its start was read`);
+				raw.warnings.push(`${shown(name)} is very large; only its start was read`);
 				return 'stop';
 			}
 			return undefined;
@@ -204,8 +212,8 @@ function entrySink(
 		size += chunk.length;
 		if (size > cap) {
 			dead = true;
-			if (isConfig) fail(new ThreeMfError(`${name} is too large to read`));
-			else raw.warnings.push(`Skipped oversized thumbnail ${name}`);
+			if (isConfig) fail(new ThreeMfError(`${shown(name)} is too large to read`));
+			else raw.warnings.push(`Skipped oversized thumbnail ${shown(name)}`);
 			return 'stop';
 		}
 		if (raw.retained + size > limits.maxRetainedBytes) {
@@ -301,7 +309,9 @@ async function readRawFromFile(path: string, limits: ParseLimits): Promise<Raw> 
 			// the sinks need a final marker; an empty last chunk closes the entry
 			if (any || e.csize === 0) sink(null, new Uint8Array(0), true);
 		} catch (err) {
-			failure ??= new ThreeMfError(`Cannot read ${e.name}: ${(err as Error).message}`);
+			failure ??= new ThreeMfError(
+				`Cannot read ${shown(e.name)}: ${shown((err as Error).message)}`
+			);
 		}
 		if (failure) throw failure;
 	}
@@ -361,7 +371,7 @@ function parseXml(bytes: Uint8Array, what: string): XNode {
 	try {
 		return xml.parse(strFromU8(bytes)) as XNode;
 	} catch (e) {
-		throw new ThreeMfError(`Cannot parse ${what}: ${(e as Error).message}`);
+		throw new ThreeMfError(`Cannot parse ${what}: ${shown((e as Error).message)}`);
 	}
 }
 
@@ -399,12 +409,23 @@ function mergeObjects(
 	list: { id: string; name: string; filamentIndex: number | null }[]
 ): ThreeMfObject[] {
 	const byKey = new Map<string, ThreeMfObject>();
+	const ids = new Set<string>();
 	for (const o of list) {
-		const name = cleanText(o.name, OBJECT_NAME_MAX) || `Object ${cleanText(o.id, 40)}`.trim();
+		// the id becomes part of the mapping key (`<plate>:<id>`): cleaned, at most 40 characters, never empty,
+		// and unique on the plate even when two raw ids clean to the same text (numeric and name ids that were
+		// already clean are unchanged)
+		const base = cleanText(o.id, OBJECT_ID_MAX) || 'object';
+		const name = cleanText(o.name, OBJECT_NAME_MAX) || `Object ${base}`;
 		const key = `${name}\u0000${o.filamentIndex ?? ''}`;
 		const cur = byKey.get(key);
-		if (cur) cur.count += 1;
-		else byKey.set(key, { id: o.id, name, filamentIndex: o.filamentIndex, count: 1 });
+		if (cur) {
+			cur.count += 1;
+			continue;
+		}
+		let id = base;
+		for (let n = 2; ids.has(id); n++) id = `${base.slice(0, OBJECT_ID_MAX - 4)}~${n}`;
+		ids.add(id);
+		byKey.set(key, { id, name, filamentIndex: o.filamentIndex, count: 1 });
 	}
 	return [...byKey.values()];
 }
@@ -459,7 +480,9 @@ function buildProject(raw: Raw): ThreeMfSummary {
 		const fg: Record<string, number> = {};
 		for (const f of asArr<XNode>(p.filament as XNode[])) {
 			const g = fileGrams(num(f['@used_g']));
-			if (f['@id'] !== undefined && g !== null && g > 0) fg[String(f['@id'])] = g;
+			// the id is a filament slot number: anything else is not a slot and is skipped
+			const slot = String(f['@id'] ?? '');
+			if (/^\d{1,3}$/.test(slot) && g !== null && g > 0) fg[slot] = g;
 		}
 		const sum = Object.values(fg).reduce((a, b) => a + b, 0);
 		// Elegoo/Orca 2.4 sliced exports leave the plates in model_settings.config without model
@@ -538,7 +561,7 @@ function buildProject(raw: Raw): ThreeMfSummary {
 		app: raw.model.app,
 		kind: 'project',
 		sliced: plates.some((p) => p.estSeconds !== null || p.grams !== null),
-		printer: printer || null,
+		printer: cleanText(printer, PRINTER_NAME_MAX) || null,
 		nozzle: num(asArr(ps.nozzle_diameter as string | string[])[0]),
 		layerHeight: num(ps.layer_height),
 		filaments,

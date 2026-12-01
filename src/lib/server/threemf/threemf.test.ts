@@ -1,7 +1,8 @@
 import { existsSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { zipSync, strToU8 } from 'fflate';
+import { zipSync, strToU8, strFromU8, unzipSync } from 'fflate';
 import { parseThreeMf, parseThreeMfBytes, parseThreeMfFile, ThreeMfError } from './index';
+import { toStoredSummary } from '#lib/domain/threemf.ts';
 import { makePlainThreeMf, makeProjectThreeMf, TINY_PNG } from './fixtures';
 
 async function* chunks(bytes: Uint8Array, size: number) {
@@ -388,6 +389,147 @@ describe('numbers from the file are clamped, never an error', () => {
 		const s = await sliced({ prediction: -1, weight: -1, filaments: { 1: -1 } });
 		expect(s.sliced).toBe(false);
 		expect(s.plates[0]).toMatchObject({ estSeconds: null, grams: null });
+	});
+});
+
+describe('every text of a summary is clean', () => {
+	// raw NUL, a lone surrogate (as an entity, the way a file writes it), bidi override and isolate, a tag character
+	const BAD = '\u0000A&#xD83D;B&#x202E;C&#x2066;D&#xE0041;E';
+	const RAW = '\u0000A\ud83dB‮C⁦D\u{e0041}E';
+	const CLEAN = 'A B C D E';
+
+	/** Every string in the value, keys included. */
+	const strings = (v: unknown, out: string[] = []): string[] => {
+		if (typeof v === 'string') out.push(v);
+		else if (Array.isArray(v)) for (const x of v) strings(x, out);
+		else if (v && typeof v === 'object')
+			for (const [k, x] of Object.entries(v)) {
+				out.push(k);
+				strings(x, out);
+			}
+		return out;
+	};
+	/** The file with a text replaced in its XML configs (ids and values the fixture cannot set itself). */
+	const tamper = (bytes: Uint8Array, edit: (name: string, text: string) => string) => {
+		const files = unzipSync(bytes);
+		for (const [name, data] of Object.entries(files))
+			if (/\.config$/.test(name)) files[name] = strToU8(edit(name, strFromU8(data)));
+		return zipSync(files);
+	};
+
+	it('plate, object, filament, printer and app names come out clean and well formed', async () => {
+		const bytes = makeProjectThreeMf({
+			sliced: true,
+			app: `Slicer${BAD}`,
+			// the project settings are JSON: the characters are written as they are, not as entities
+			printerModel: `Printer${RAW}`,
+			filamentTypes: [`PETG${RAW}`],
+			filamentIds: [`Brand ${RAW} PETG@x`],
+			plates: [
+				{
+					name: `Plate${BAD}`,
+					prediction: 60,
+					weight: 5,
+					filaments: { 1: 5 },
+					objects: [{ name: `Obj${BAD}` }]
+				}
+			]
+		});
+		const s = await parseThreeMfBytes(bytes);
+		const all = strings(s);
+		for (const t of all) {
+			expect(t === t.toWellFormed()).toBe(true);
+			expect(t).not.toContain('\u0000');
+			expect(t).not.toMatch(/[‮⁦\u{e0041}]/u);
+		}
+		// what is stored of a summary survives JSON unchanged (the thumbnails are not part of it)
+		const stored = toStoredSummary(s);
+		expect(JSON.parse(JSON.stringify(stored))).toEqual(stored);
+		expect(JSON.stringify(stored)).not.toContain('\\u0000');
+		expect(s.plates[0].name).toBe(
+			`Plate${CLEAN}`.replace('Plate', 'Plate ').replace('  ', ' ').trim()
+		);
+		expect(s.plates[0].objects[0].name).toBe(`Obj ${CLEAN}`);
+		expect(s.printer).toBe(`Printer ${CLEAN}`);
+		expect(s.app).toBe(`Slicer ${CLEAN}`);
+		expect(s.filaments[0].type).toBe(`PETG ${CLEAN}`);
+		expect(s.filaments[0].name).toBe(`Brand ${CLEAN} PETG`);
+	});
+
+	it('ordinary printer, app and filament values are unchanged byte for byte', async () => {
+		const s = await parseThreeMfBytes(
+			makeProjectThreeMf({
+				sliced: true,
+				app: 'ElegooSlicer-1.0.0',
+				printerModel: 'Elegoo Centauri Carbon',
+				filamentTypes: ['PETG'],
+				filamentIds: ['Generic PETG @Elegoo'],
+				plates: [{ name: 'P', prediction: 60, weight: 5, objects: [{ name: 'Part' }] }]
+			})
+		);
+		expect(s.app).toBe('ElegooSlicer-1.0.0');
+		expect(s.printer).toBe('Elegoo Centauri Carbon');
+		expect(s.filaments[0]).toMatchObject({ type: 'PETG', name: 'Generic PETG' });
+	});
+
+	it('object ids are cleaned and stay unique on the plate; real ids are unchanged', async () => {
+		const plain = await parseThreeMfBytes(
+			makeProjectThreeMf({
+				plates: [{ name: 'P', objects: [{ name: 'One' }, { name: 'Two' }] }]
+			})
+		);
+		const realIds = plain.plates[0].objects.map((o) => o.id);
+		expect(realIds).toEqual(['2', '3']);
+		const bytes = tamper(
+			makeProjectThreeMf({ plates: [{ name: 'P', objects: [{ name: 'One' }, { name: 'Two' }] }] }),
+			(_n, t) =>
+				t
+					.replace(/(<object id=")2(")/g, '$1a&#x200B;&#xD83D;$2')
+					.replace(/(key="object_id" value=")2(")/g, '$1a&#x200B;&#xD83D;$2')
+					.replace(/(<object id=")3(")/g, '$1a$2')
+					.replace(/(key="object_id" value=")3(")/g, '$1a$2')
+		);
+		const s = await parseThreeMfBytes(bytes);
+		const ids = s.plates[0].objects.map((o) => o.id);
+		expect(ids).toEqual(['a', 'a~2']);
+		expect(new Set(ids).size).toBe(ids.length);
+		for (const t of strings(s)) expect(t === t.toWellFormed()).toBe(true);
+	});
+
+	it('a filament id that is not a slot number is skipped', async () => {
+		const bytes = tamper(
+			makeProjectThreeMf({
+				sliced: true,
+				plates: [
+					{
+						name: 'P',
+						prediction: 60,
+						weight: 9,
+						filaments: { 1: 4, 2: 5 },
+						objects: [{ name: 'X' }]
+					}
+				]
+			}),
+			(_n, t) => t.replace(/(<filament id=")2(")/, '$1__proto__$2')
+		);
+		const s = await parseThreeMfBytes(bytes);
+		expect(s.plates[0].filamentGrams).toEqual({ '1': 4 });
+		expect(Object.getPrototypeOf(s.plates[0].filamentGrams)).toBe(Object.prototype);
+	});
+
+	it('zip entry names quoted in an error are cleaned', async () => {
+		// only the reader's own entry names can be quoted (others are never read), so this checks the
+		// quoted form and that a library message with control characters is cleaned too
+		const err = await parseThreeMfBytes(
+			makeProjectThreeMf({ plates: [{ name: 'P', objects: [{ name: 'X' }] }] }),
+			{ maxConfigBytes: 10 }
+		).then(
+			() => new Error('parsed'),
+			(e: Error) => e
+		);
+		expect(err.message).toMatch(/^Metadata\/\S+ is too large to read$/);
+		expect(err.message).not.toContain('‮');
+		expect(err.message).not.toContain('\u0000');
 	});
 });
 
