@@ -220,6 +220,32 @@ test('setup wizard: ?step= accepts numbers and names, including the old "print"'
 	}
 });
 
+test('setup wizard: a double-tapped Continue advances once and the buttons look busy meanwhile', async ({
+	page
+}) => {
+	await signUp(page, 'Dora Tapper', uniqueEmail('double-tap'));
+	const buildId = await startBuild(page, 'Double tap chair');
+	await page.waitForLoadState('networkidle');
+	let saves = 0;
+	// A slow answer keeps the first step change in flight while the second tap arrives.
+	await page.route(`**/api/builds/${buildId}/setup`, async (route) => {
+		if (route.request().method() === 'PATCH') {
+			saves++;
+			await new Promise((r) => setTimeout(r, 1500));
+		}
+		await route.continue();
+	});
+	const next = page.getByTestId('wizard-next');
+	await next.click({ noWaitAfter: true });
+	await next.click({ noWaitAfter: true, force: true });
+	await expect(next).toBeDisabled();
+	await expect(page).toHaveURL(/step=2/);
+	await expect(heading(page, 'Options')).toBeVisible();
+	await expect(next).toBeEnabled();
+	await expect(page).toHaveURL(/step=2/);
+	expect(saves).toBe(1);
+});
+
 test('navigation: Builds menu, back to the build on phones, chapter tabs', async ({ page }) => {
 	const { chapterUrl, buildId } = await ownerWithBuild(page, 'nav');
 	await page.setViewportSize({ width: 390, height: 844 });

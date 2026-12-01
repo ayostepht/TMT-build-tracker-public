@@ -60,7 +60,9 @@
 	let busy = $state(false);
 	let error = $state('');
 
+	/** One step change at a time: a second tap while one is in flight would repeat it, not advance. */
 	async function go(to: number | 'done') {
+		if (busy) return;
 		error = '';
 		if (
 			to === 'done'
@@ -71,32 +73,38 @@
 				'Choose a MakeGood profile or your printer first: the export needs a bed size and filament slots.';
 			return;
 		}
-		if (to === 'done') {
-			// Finishing clears the setup state right away, however the maker leaves afterwards.
-			if (ctx.view.build.setupStep != null) {
+		busy = true;
+		try {
+			if (to === 'done') {
+				// Finishing clears the setup state right away, however the maker leaves afterwards.
+				if (ctx.view.build.setupStep != null) {
+					try {
+						await setSetupStep(ctx.id, null);
+						await ctx.refresh();
+					} catch (e) {
+						error = e instanceof Error ? e.message : 'Could not finish setup';
+						return;
+					}
+				}
+			} else if (to > (ctx.view.build.setupStep ?? 5)) {
 				try {
-					await setSetupStep(ctx.id, null);
+					await setSetupStep(ctx.id, to);
 					await ctx.refresh();
 				} catch (e) {
-					error = e instanceof Error ? e.message : 'Could not finish setup';
+					error = e instanceof Error ? e.message : 'Could not save your place';
 					return;
 				}
 			}
-		} else if (to > (ctx.view.build.setupStep ?? 5)) {
-			try {
-				await setSetupStep(ctx.id, to);
-				await ctx.refresh();
-			} catch (e) {
-				error = e instanceof Error ? e.message : 'Could not save your place';
-				return;
-			}
+			// eslint-disable-next-line svelte/no-navigation-without-resolve
+			await goto(`?step=${to}`);
+			window.scrollTo({ top: 0 });
+		} finally {
+			busy = false;
 		}
-		// eslint-disable-next-line svelte/no-navigation-without-resolve
-		await goto(`?step=${to}`);
-		window.scrollTo({ top: 0 });
 	}
 
 	async function finish(to: 'overview' | 'stay' = 'overview') {
+		if (busy) return;
 		busy = true;
 		try {
 			if (ctx.view.build.setupStep != null) {
@@ -303,8 +311,12 @@
 		{/if}
 		<div class="nav">
 			{#if step > 1}
-				<button type="button" class="btn" data-testid="wizard-back" onclick={() => go(backTo)}
-					>Back</button
+				<button
+					type="button"
+					class="btn"
+					data-testid="wizard-back"
+					disabled={busy}
+					onclick={() => go(backTo)}>Back</button
 				>
 			{/if}
 			<span class="sp"></span>
@@ -313,7 +325,7 @@
 					type="button"
 					class="btn primary"
 					data-testid="wizard-next"
-					disabled={!!blocker}
+					disabled={busy || !!blocker}
 					aria-describedby={blocker ? 'wizard-blocker' : undefined}
 					onclick={() => go(nextTo)}>Continue</button
 				>

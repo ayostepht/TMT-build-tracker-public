@@ -61,6 +61,8 @@ The hosted edition starts from the self-hosted 0.9.2 release and turns it into a
 
 ### Fixed
 
+- **Setup wizard: a quick double tap no longer repeats a step.** Tapping Continue or Back twice in a row could send the same step change twice and leave you on the step you were on. The buttons are now disabled until the step change has finished.
+- **Print-geometry import (site admins): a large kit import is no longer reported as failed after six minutes.** The browser now waits up to 30 minutes for the answer, and if it gives up it says the import may still be finishing on the server.
 - **Plates from an unsliced project now get their print time from a print template.** If a build's plates came from a project saved without slicing and you then used the sliced file with "Keep my plates, only learn times and grams", the plates showed the learned grams but no time and dropped out of the build's total print time. They now take the learned time. The upload review also says how much of a sliced file's time the build will count when plates are skipped because no part matched.
 - **Big sliced 3MF files upload again, with measured numbers.** A project exported with G-code for every plate is often several times the 95 MB a 3MF may be here, and such an upload froze a few percent in without a message. A file over the limit is now read on your device first: each plate's G-code is measured in the browser, and only the small part the site needs (settings, plate previews and the measurements) is sent, so the review shows the same plate times, grams and per-part figures as a full upload. A file that cannot be read this way gets a sentence that names its size and the limit, and an upload that stops making progress now ends with a message instead of hanging.
 

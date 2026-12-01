@@ -1,4 +1,4 @@
-import { expect, type Locator, type Page } from '@playwright/test';
+import { expect, type Locator, type Page, type Response } from '@playwright/test';
 
 /** Open a status badge (`plate-status` / `part-status`) and pick one of its menu items. */
 export async function chooseStatus(badge: Locator, status: string) {
@@ -47,10 +47,27 @@ export async function confirmWhere(page: Page, printer: 'none' | 'first' = 'none
  * its job before this returns.
  */
 export async function confirmOnPrinter(page: Page) {
-	const saved = page.waitForResponse(
-		(r) => /\/api\/printers\/[^/]+\/expect$/.test(r.url()) && r.request().method() === 'POST'
-	);
+	// `waitForLoadState('networkidle')` cannot be the signal: it is sticky once the document reached
+	// it, so it returns at once on a fast machine. The page's own follow-up is the job refetch that
+	// comes after the expectation is saved (it links a job that already runs), so wait for that.
+	let expectOk: boolean | null = null;
+	const reloaded = new Promise<void>((resolve) => {
+		const onResponse = (r: Response) => {
+			const path = new URL(r.url()).pathname;
+			if (r.request().method() === 'POST' && /^\/api\/printers\/[^/]+\/expect$/.test(path)) {
+				expectOk = r.ok();
+			} else if (
+				expectOk !== null &&
+				r.request().method() === 'GET' &&
+				/^\/api\/builds\/[^/]+\/printer-jobs$/.test(path)
+			) {
+				page.off('response', onResponse);
+				resolve();
+			}
+		};
+		page.on('response', onResponse);
+	});
 	await confirmWhere(page, 'first');
-	expect((await saved).ok()).toBe(true);
-	await page.waitForLoadState('networkidle');
+	await reloaded;
+	expect(expectOk).toBe(true);
 }
