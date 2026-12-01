@@ -8,6 +8,8 @@ import type { BuildView, PartDef, Plate } from './types.ts';
 export const CUSTOM_SECTION = 'Custom';
 export const MAX_CUSTOM_PIECES = 20;
 export const MAX_CUSTOM_PLATES = 30;
+/** Most times one custom plate is printed (typed or taken from a file's "x4" hint). */
+export const MAX_RUNS = 20;
 export const CUSTOM_NAME_MAX = 80;
 
 const PREFIX = 'custom:';

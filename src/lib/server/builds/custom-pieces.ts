@@ -12,7 +12,13 @@ import { randomBytes } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { and, asc, eq, max } from 'drizzle-orm';
-import { CUSTOM_NAME_MAX, MAX_CUSTOM_PIECES, MAX_CUSTOM_PLATES } from '#lib/domain/custom.ts';
+import {
+	CUSTOM_NAME_MAX,
+	MAX_CUSTOM_PIECES,
+	MAX_CUSTOM_PLATES,
+	MAX_RUNS
+} from '#lib/domain/custom.ts';
+import { cleanText, PLATE_NAME_MAX } from '#lib/domain/file-text.ts';
 import { isObj, type Obj } from '#lib/domain/guards.ts';
 import type { StoredSummary } from '#lib/domain/threemf.ts';
 import type { BuildView } from '#lib/domain/types.ts';
@@ -32,38 +38,21 @@ const bad = (m: string): never => {
 /** Most kit parts one piece can replace, and most filament slots a file can map. */
 const MAX_REPLACES = 60;
 const MAX_SLOTS = 32;
-export const MAX_RUNS = 20;
+export { MAX_RUNS };
 const MAX_TYPED = 1000;
 
 /** Trimmed, control and bidi characters dropped, at most `CUSTOM_NAME_MAX` characters. */
 export function cleanPieceName(v: unknown): string {
 	if (typeof v !== 'string') return bad('name is required');
-	const name = v
-		// eslint-disable-next-line no-control-regex
-		.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2066-\u2069]+/g, ' ')
-		.replace(/\s+/g, ' ')
-		.trim()
-		.slice(0, CUSTOM_NAME_MAX)
-		.trim();
+	const name = cleanText(v, CUSTOM_NAME_MAX);
 	if (!name) bad('name is required');
 	return name;
 }
 
-/** Text from a file or a form: control and bidi characters dropped, spaces collapsed, at most `max` characters. */
-export function cleanText(v: unknown, max: number): string {
-	return typeof v === 'string'
-		? v
-				// eslint-disable-next-line no-control-regex
-				.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2066-\u2069]+/g, ' ')
-				.replace(/\s+/g, ' ')
-				.trim()
-				.slice(0, max)
-				.trim()
-		: '';
-}
+// The text cleaner lives in the domain (the 3MF reader uses it too); re-exported for the code that imported it here.
+export { cleanText, PLATE_NAME_MAX };
 
-/** Longest own name of one plate inside a label, and longest file name kept. */
-export const PLATE_NAME_MAX = 80;
+/** Longest file name kept. */
 export const FILE_NAME_MAX = 255;
 
 /**

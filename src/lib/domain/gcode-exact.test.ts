@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { scanGcode } from './gcode-objects.ts';
+import { scanGcode, type GcodeObjectResult } from './gcode-objects.ts';
 import {
 	GCODE_STATS_MAX_BYTES,
 	encodeGcodeStats,
@@ -38,6 +38,52 @@ describe('exactFromScan', () => {
 	});
 	it('is null without object markers', () => {
 		expect(exactFromScan(scanGcode('G1 X1 Y1 E1 F6000'))).toBeNull();
+	});
+});
+
+describe('G-code object names are cleaned like the 3MF reader cleans object names', () => {
+	const bad = 'A\u0000B\ud83dC‮D⁦E';
+	const result = (names: string[]): GcodeObjectResult => ({
+		hasMarkers: true,
+		objects: new Map(names.map((n) => [n, { seconds: 10, mmByTool: { 0: 5 } }])),
+		totalSeconds: 10 * names.length,
+		footerMm: [],
+		footerGrams: [],
+		lines: 0
+	});
+
+	it('exactFromScan: control, bidi and lone surrogate characters are gone, the result is well formed', () => {
+		const e = exactFromScan(result([`${bad}_id_1_copy_0`, 'Plain_Name_id_0_copy_0'])!)!;
+		expect(e.map((o) => o.name)).toEqual(['A B C D E', 'Plain_Name']);
+		for (const o of e) expect(o.name === o.name.toWellFormed()).toBe(true);
+	});
+
+	it('parseGcodeStats cleans the same way and never splits a surrogate pair at the cap', () => {
+		const emoji = '\u{1f600}';
+		const r = parseGcodeStats(
+			enc(
+				good({
+					exact: [
+						{ name: `${bad}_id_1_copy_0`, seconds: 1, mm: {} },
+						{ name: `${'x'.repeat(119)}${emoji}tail`, seconds: 1, mm: {} }
+					]
+				})
+			)
+		)!;
+		const names = r.get(1)!.map((o) => o.name);
+		expect(names[0]).toBe('A B C D E');
+		expect(names[1]).toBe('x'.repeat(119));
+		for (const n of names) expect(n === n.toWellFormed()).toBe(true);
+	});
+
+	it('exactFromScan and parseGcodeStats cut a long name at the same place as the reader (120)', () => {
+		const long = `${'y'.repeat(150)}_id_0_copy_0`;
+		const a = exactFromScan(result([long])!)![0].name;
+		const b = parseGcodeStats(enc(good({ exact: [{ name: long, seconds: 1, mm: {} }] })))!.get(
+			1
+		)![0].name;
+		expect(a).toBe('y'.repeat(120));
+		expect(b).toBe(a);
 	});
 });
 
@@ -124,9 +170,10 @@ describe('parseGcodeStats', () => {
 			)
 		)!;
 		const names = r.get(1)!.map((o) => o.name);
-		expect(names).toContain('Bad  Name');
-		expect(names.find((n) => n.startsWith('xxx'))!.length).toBe(200);
-		const merged = r.get(1)!.find((o) => o.name === 'Bad  Name')!;
+		// cleaned like the 3MF reader cleans object names: spaces collapsed, 120 characters at most
+		expect(names).toContain('Bad Name');
+		expect(names.find((n) => n.startsWith('xxx'))!.length).toBe(120);
+		const merged = r.get(1)!.find((o) => o.name === 'Bad Name')!;
 		expect(merged.seconds).toBe(3);
 		expect(merged.mm).toEqual({ '1': 3 });
 		for (const n of names) expect([...n].some((c) => c.charCodeAt(0) < 32)).toBe(false);

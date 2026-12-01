@@ -438,6 +438,8 @@ export const applyPlateUpload = (
 		arranged: boolean;
 		twinPlates: { plate: number; parts: string[]; runsPerPart: number; totalRuns: number }[];
 		warnings: string[];
+		/** Plates of custom parts written at their file number ('plates') or updated in place ('template'). */
+		customPlates: number;
 	}>('POST', `${b(buildId)}/plates/upload/${encodeURIComponent(uploadId)}/apply`, body);
 /** Forget the per-part data learned from a sliced file (plates stay). */
 export const forgetPrintTemplate = (buildId: string) =>

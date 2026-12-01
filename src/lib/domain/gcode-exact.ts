@@ -7,6 +7,7 @@
  * numbers). Both go through `exactFromScan`, so the same G-code gives the same numbers on either
  * side. Pure: no Node, DB or Svelte imports.
  */
+import { cleanText, OBJECT_NAME_MAX } from './file-text.ts';
 import type { GcodeObjectResult } from './gcode-objects.ts';
 import type { ExactObject } from './threemf.ts';
 
@@ -17,6 +18,15 @@ export const GCODE_TOTAL_MAX_BYTES = 4 * 1024 * 1024 * 1024;
 
 const TAIL = /_id_\d+_copy_\d+$/i;
 export const stripCopyTail = (name: string) => name.replace(TAIL, '').trim();
+
+/**
+ * An object name of a plate's G-code as stored: cleaned like the 3MF reader cleans object names, with the
+ * same cap (`OBJECT_NAME_MAX`), so a long name is cut at the same place on both sides and still pairs with its
+ * object (the print template pairs by the letters and digits of the name). The copy tail goes before the cap,
+ * so a long name does not lose its tail by accident. Empty when nothing printable is left.
+ */
+export const exactName = (raw: string) =>
+	cleanText(stripCopyTail(cleanText(raw, 4096)), OBJECT_NAME_MAX);
 
 const round1 = (n: number) => Math.round(n * 10) / 10;
 
@@ -29,7 +39,8 @@ export function exactFromScan(res: GcodeObjectResult): ExactObject[] | null {
 	const merged = new Map<string, ExactObject>();
 	for (const [raw, cost] of res.objects) {
 		if (!raw) continue;
-		const name = stripCopyTail(raw);
+		const name = exactName(raw);
+		if (!name) continue;
 		const cur = merged.get(name) ?? { name, seconds: 0, mm: {} };
 		cur.seconds += cost.seconds;
 		for (const [tool, mm] of Object.entries(cost.mmByTool)) {
@@ -57,7 +68,6 @@ export const GCODE_STATS_MAX_BYTES = 1024 * 1024;
 const MAX_PLATES = 128;
 const MAX_OBJECTS = 1000;
 const MAX_FILAMENTS = 32;
-const MAX_NAME = 200;
 /** A plate runs for at most 30 days; a filament runs at most 10 km. Anything above is not a print. */
 const MAX_SECONDS = 30 * 86400;
 const MAX_MM = 10_000_000;
@@ -79,8 +89,6 @@ const isRecord = (v: unknown): v is Record<string, unknown> =>
 	typeof v === 'object' && v !== null && !Array.isArray(v);
 const num = (v: unknown, max: number): v is number =>
 	typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= max;
-// eslint-disable-next-line no-control-regex
-const CONTROL = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g;
 
 /**
  * Reads the measurements entry of a slimmed 3MF. Its bytes come from an upload, so they are as
@@ -107,7 +115,7 @@ export function parseGcodeStats(bytes: Uint8Array): GcodeStatsPlates | null {
 			for (const o of p.exact) {
 				if (!isRecord(o) || typeof o.name !== 'string' || !isRecord(o.mm)) return null;
 				if (!num(o.seconds, MAX_SECONDS)) return null;
-				const name = stripCopyTail(o.name.replace(CONTROL, ' ').trim()).slice(0, MAX_NAME).trim();
+				const name = exactName(o.name);
 				if (!name) return null;
 				const keys = Object.keys(o.mm);
 				if (keys.length > MAX_FILAMENTS) return null;

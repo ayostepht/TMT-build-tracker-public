@@ -26,38 +26,64 @@ export const plateThumbDir = (buildId: string) => `plates/${buildId}`;
 export const customThumbRel = (buildId: string, slug: string) =>
 	`${plateThumbDir(buildId)}/${slug}.png`;
 
+/** A stored custom plate row, as `takeCustomPlates` keeps it while the kit plates are replaced. */
+export type CustomPlateRow = typeof buildPlates.$inferSelect;
+
 /**
  * The custom plates of a build are taken out of `build_plates` (so the new kit plates can use any number)
  * and `reattach()` writes them back after the highest number now in the table, in their old order, with
  * every other column as it was (typed time and grams, runs, thumbnail). Call `reattach` after the new plates
  * are inserted. Plate-attached print logs have been turned into part logs by then (`convertPlateRuns`), so
  * renumbering loses nothing; per-part logs of a custom part follow its slug.
+ *
+ * `taken` are the removed rows (by custom part slug) for a caller that writes some of them again itself
+ * (an upload that maps a file plate to a custom part puts that part's plate at the file's number): their
+ * slugs go in `reattach(replaced)` and are not written back. Anything not replaced keeps its old order.
  */
+export async function takeCustomPlates(
+	tx: DbOrTx,
+	buildId: string
+): Promise<{
+	taken: Map<string, CustomPlateRow>;
+	reattach: (replaced?: ReadonlySet<string>) => Promise<void>;
+}> {
+	const rows = (await tx.select().from(buildPlates).where(eq(buildPlates.buildId, buildId)))
+		.filter((r) => isCustomSource(r.source))
+		.sort((a, b) => a.number - b.number);
+	const taken = new Map<string, CustomPlateRow>();
+	for (const r of rows) {
+		await tx
+			.delete(buildPlates)
+			.where(and(eq(buildPlates.buildId, buildId), eq(buildPlates.number, r.number)));
+		if (r.parts[0] && !taken.has(r.parts[0])) taken.set(r.parts[0], r);
+	}
+	return {
+		taken,
+		reattach: async (replaced) => {
+			const keep = rows.filter((r) => !(replaced && r.parts[0] && replaced.has(r.parts[0])));
+			if (!keep.length) return;
+			const top =
+				(
+					await first(
+						tx
+							.select({ n: max(buildPlates.number) })
+							.from(buildPlates)
+							.where(eq(buildPlates.buildId, buildId))
+					)
+				)?.n ?? 0;
+			for (const [i, r] of keep.entries())
+				await tx.insert(buildPlates).values({ ...r, number: top + 1 + i });
+		}
+	};
+}
+
+/** `takeCustomPlates` for the paths that put every custom plate back (`setPlateLayout`, `writePlan`). */
 export async function detachCustomPlates(
 	tx: DbOrTx,
 	buildId: string
 ): Promise<() => Promise<void>> {
-	const rows = (await tx.select().from(buildPlates).where(eq(buildPlates.buildId, buildId)))
-		.filter((r) => isCustomSource(r.source))
-		.sort((a, b) => a.number - b.number);
-	if (!rows.length) return async () => {};
-	for (const r of rows)
-		await tx
-			.delete(buildPlates)
-			.where(and(eq(buildPlates.buildId, buildId), eq(buildPlates.number, r.number)));
-	return async () => {
-		const top =
-			(
-				await first(
-					tx
-						.select({ n: max(buildPlates.number) })
-						.from(buildPlates)
-						.where(eq(buildPlates.buildId, buildId))
-				)
-			)?.n ?? 0;
-		for (const [i, r] of rows.entries())
-			await tx.insert(buildPlates).values({ ...r, number: top + 1 + i });
-	};
+	const { reattach } = await takeCustomPlates(tx, buildId);
+	return () => reattach();
 }
 
 /**

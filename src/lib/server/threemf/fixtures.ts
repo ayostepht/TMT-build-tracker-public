@@ -23,6 +23,8 @@ export interface FixtureObject {
 }
 export interface FixturePlate {
 	name?: string;
+	/** The raw `plater_id` to write (default: the plate's position, 1-based), for files with odd numbers. */
+	plateId?: string;
 	objects: FixtureObject[];
 	prediction?: number;
 	weight?: number;
@@ -80,7 +82,7 @@ export function makeProjectThreeMf(o: FixtureOptions): Uint8Array {
 		}
 		const thumb = p.thumbnailFile ?? `Metadata/plate_${idx}.png`;
 		plateXml.push(
-			`<plate><metadata key="plater_id" value="${idx}"/><metadata key="plater_name" value="${esc(p.name ?? '')}"/><metadata key="thumbnail_file" value="${thumb}"/>${instances.join('')}</plate>`
+			`<plate><metadata key="plater_id" value="${p.plateId ?? idx}"/><metadata key="plater_name" value="${esc(p.name ?? '')}"/><metadata key="thumbnail_file" value="${thumb}"/>${instances.join('')}</plate>`
 		);
 		if (p.thumbnail !== false) {
 			files[`Metadata/plate_${idx}.png`] = TINY_PNG;
