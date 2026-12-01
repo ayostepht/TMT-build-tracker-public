@@ -28,7 +28,8 @@ _Updated 2026-11-30. Rewrite in place; see "Handoff doc" in `CLAUDE.md`. Durable
 
 ## State
 
-- **Live: the code of `main` a84c7bf** (tenth deploy, confirmed by the maintainer
+- **Live: the code of `main` through #55** (twelfth deploy, confirmed by the maintainer
+  2026-12-01: "Works great on hosted"; see `docs/dev/CHANGELOG.md`). Before it: `main` a84c7bf (tenth deploy, confirmed
   2026-11-29: "deployed and looking great"). It holds everything through #46: the color
   picker fixes, the two filament brands and "Share a picture" (eighth deploy, 2026-11-23;
   swatch taps and Share a picture checked on an iPhone: all good), custom parts (#45,
@@ -133,10 +134,10 @@ _Updated 2026-11-30. Rewrite in place; see "Handoff doc" in `CLAUDE.md`. Durable
 
 ## Next step
 
-1. `main` with #50, #51, #52, #48, #53, #54 and #55 waits for the maintainer's image pull (eleventh deploy); then the
-   check with the real file above and a `docs/dev/CHANGELOG.md` entry. #50 applies to the
-   sibling as is (there the limit is 1024 MB, so only the size pre-check and the stall
-   handling matter): offer it as a pull request into its `edge` once the maintainer says so.
+1. Nothing is waiting to be deployed: the maintainer pulled the image with everything through
+   #55 on 2026-12-01. The entries above that say "not yet on the live site" are live now.
+   Not confirmed by the maintainer: that their build's total print time is about 322 h after
+   #52, and sign-in after the framework updates. The sibling has #50 as its #132.
 2. Offer the sibling's developer, as pull requests into its `edge` (its developer merges):
    the keep-alive default and e2e read retry (#32) and the test temp cleanup (#35).
 3. Small follow-ups in STATUS, each its own pull request: `printer-match.ts` uses the

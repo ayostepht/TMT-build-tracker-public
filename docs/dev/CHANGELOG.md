@@ -12,8 +12,23 @@ repository was split off on 2026-11-19) is in the sibling repository,
 [ayostepht/TMT-Build-Tracker](https://github.com/ayostepht/TMT-Build-Tracker)
 (`docs/dev/CHANGELOG.md` on its `edge` branch).
 
+## 2026-12
+
+- **Twelfth deploy, confirmed 2026-12-01.** Image `latest` with the code of `main` through
+  #55 (4fe5c97): plate times after a print template (#52), dependency updates (#48, #53),
+  the setup wizard's single-flight step changes and the longer print-geometry answer time
+  (#54), and mapping a plate of an uploaded file to a custom part, with the checks on names
+  and numbers read from a 3MF (#55). No migration. Maintainer: "Works great on hosted". Not
+  recorded: which image tag was pulled, and whether sign-in was checked after the framework
+  updates.
+
 ## 2026-11
 
+- **Eleventh deploy, confirmed 2026-11-30.** Image `latest` with at least #50 (big sliced 3MF
+  files are read in the browser; uploads no longer stall silently) and #51 (the upload
+  review preselects "Use these plates"). No migration. The maintainer uploaded their real
+  286 MB sliced export: "Worked on hosted!". Their build then showed about 75 h instead of
+  322 h, which became #52.
 - **Tenth deploy, confirmed 2026-11-29.** Image `latest` with the code of `main` a84c7bf
   (#46: custom parts in the setup wizard and Studio drafts, "Not used in this build" for a
   file's filament, changing a custom part's color, a confirm step when adding a saved part,
