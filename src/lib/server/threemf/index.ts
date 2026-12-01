@@ -15,6 +15,7 @@
 import { Unzip, UnzipInflate, UnzipPassThrough, strFromU8 } from 'fflate';
 import { XMLParser } from 'fast-xml-parser';
 import { BAD_ZIP_MESSAGE, MAX_UNWANTED_BUFFER, entryChunks, readZipDirectory } from './zipfile';
+import { cleanText, PLATE_NAME_MAX } from '#lib/domain/file-text.ts';
 import {
 	decodeEntities,
 	runsHintFromName,
@@ -25,6 +26,9 @@ import {
 } from '#lib/domain/threemf.ts';
 
 export class ThreeMfError extends Error {}
+
+/** Highest plate number a file may use (plate numbers are stored as small integers). */
+const MAX_PLATE_NUMBER = 9999;
 
 export interface ParseLimits {
 	/** Max inflated size of a config entry (model_settings, slice_info, project_settings). */
@@ -461,6 +465,13 @@ function buildProject(raw: Raw): ThreeMfSummary {
 		.map((p) => {
 			const m = meta(p);
 			const index = num(m.plater_id) ?? 0;
+			// Zero, negative or missing numbers are not plates (dropped below). Anything else must be a plain
+			// plate number: it becomes the stored plate number, so a fraction or a huge value would only fail
+			// later in the database.
+			if (index > 0 && (!Number.isSafeInteger(index) || index > MAX_PLATE_NUMBER))
+				throw new ThreeMfError(
+					`The file numbers a plate "${String(m.plater_id).slice(0, 20)}". Plate numbers must be whole numbers from 1 to ${MAX_PLATE_NUMBER}; save the project again from the slicer.`
+				);
 			const s = sliced.get(String(index));
 			let list: { id: string; name: string; filamentIndex: number | null }[] = asArr<XNode>(
 				p.model_instance as XNode[]
@@ -469,7 +480,10 @@ function buildProject(raw: Raw): ThreeMfSummary {
 				return o ? [{ id: meta(mi).object_id, ...o }] : [];
 			});
 			if (!list.length && s?.objects.length) list = s.objects;
-			const name = decodeEntities(m.plater_name || '').trim() || `Plate ${index}`;
+			// the name is stored and shown as the file wrote it, so it is cleaned here once (control and bidi
+			// characters out, 80 characters at most) for every consumer of the summary
+			const name =
+				cleanText(decodeEntities(m.plater_name || ''), PLATE_NAME_MAX) || `Plate ${index}`;
 			const base = (m.thumbnail_file || '').split('/').pop() || '';
 			const thumb =
 				raw.thumbs.get(`Metadata/${base}`) ??
@@ -488,6 +502,11 @@ function buildProject(raw: Raw): ThreeMfSummary {
 		})
 		.filter((p) => p.index > 0)
 		.sort((a, b) => a.index - b.index);
+	for (let i = 1; i < plates.length; i++)
+		if (plates[i].index === plates[i - 1].index)
+			throw new ThreeMfError(
+				`The file lists plate ${plates[i].index} twice. Save the project again from the slicer.`
+			);
 
 	const printer =
 		(typeof ps.printer_model === 'string' && ps.printer_model) ||

@@ -33,7 +33,7 @@ import { planPlateParts, twinGroups } from '#lib/domain/twins.ts';
 import { customMapProblems } from '#lib/domain/custom-map.ts';
 import { toStoredSummary, type StoredSummary, type ThreeMfSummary } from '#lib/domain/threemf.ts';
 import type { BuildView } from '#lib/domain/types.ts';
-import { isCustomPlate, isCustomSource } from '#lib/domain/custom.ts';
+import { isCustomPlate, isCustomSource, MAX_RUNS } from '#lib/domain/custom.ts';
 import { deltaE } from '#lib/domain/color.ts';
 import { inactiveSlugs, resolveChoices, validateChoices } from '#lib/domain/variants.ts';
 import type { ArrangedPlate, ArrangementInfo, ArrangeWarning } from '#lib/domain/arrange.ts';
@@ -353,11 +353,17 @@ export interface UploadSuggestions {
 
 export function suggestUpload(view: BuildView, summary: StoredSummary): UploadSuggestions {
 	const parts = matchParts(view);
-	const matches = matchPlates(summary.plates, parts, summary.filaments);
+	const customParts = view.parts.filter((p) => p.custom);
+	const matches = matchPlates(
+		summary.plates,
+		parts,
+		summary.filaments,
+		customParts.map((p) => ({ slug: p.slug, name: p.name }))
+	);
 	const mapping: Record<string, string | null> = {};
 	for (const [k, m] of Object.entries(matches))
 		mapping[k] = m.slug && m.confidence >= MATCH_THRESHOLD ? m.slug : null;
-	const roleOf = new Map(view.allParts.map((p) => [p.slug, p.role]));
+	const roleOf = new Map([...view.allParts, ...customParts].map((p) => [p.slug, p.role]));
 	const filamentMap: Record<string, string | null> = {};
 	for (const f of summary.filaments) {
 		const tally = new Map<string, number>();
@@ -497,19 +503,39 @@ export async function discardUpload(
 	}
 }
 
+/**
+ * The mapping from the body: object key → slug of one of the build's kit parts (any option, as listed in
+ * `view.allParts`) or of one of this build's custom parts (active ones, `view.parts` with `custom`). Anything
+ * else, a custom part of another build included, is a 400: the client's word is never trusted for a slug.
+ */
 function parseMapping(v: unknown, view: BuildView): Record<string, string | null> {
 	if (!isObj(v)) return bad('mapping must be an object');
+	const known = new Set([
+		...view.allParts.map((p) => p.slug),
+		...view.parts.filter((p) => p.custom).map((p) => p.slug)
+	]);
 	const out: Record<string, string | null> = {};
 	for (const [k, s] of Object.entries(v)) {
 		if (s === null || s === '') {
 			out[k] = null;
 			continue;
 		}
-		if (typeof s !== 'string' || !view.allParts.some((p) => p.slug === s))
-			bad('Unknown part in mapping');
+		if (typeof s !== 'string' || !known.has(s)) bad('Unknown part in mapping');
 		out[k] = s as string;
 	}
 	return out;
+}
+
+/** The typed time and typed grams of a stored plate (what survives a plate being written again). */
+function manualsOf(o: CustomPlateRow): PlateManuals {
+	const typed = gramsSourceOf(o, undefined, false) === 'user' && (o.slicerGrams ?? 0) > 0;
+	return {
+		manualEstSeconds: o.manualEstSeconds ?? null,
+		manualEstSource: o.manualEstSeconds ? (o.manualEstSource ?? 'user') : null,
+		typedGrams: typed
+			? { slicerGrams: o.slicerGrams, slicerByPart: o.slicerByPart, slicerGramsSource: 'user' }
+			: undefined
+	};
 }
 
 export interface ApplyResult {
@@ -525,6 +551,8 @@ export interface ApplyResult {
 	twinPlates: { plate: number; parts: string[]; runsPerPart: number; totalRuns: number }[];
 	/** Things to look at after applying (runs that do not divide between twins, mixed plates). */
 	warnings: string[];
+	/** Plates of custom parts: written at their file number ("plates") or updated in place ("template"). */
+	customPlates: number;
 }
 
 export async function applyUpload(
@@ -546,8 +574,14 @@ export async function applyUpload(
 		learned: 0,
 		arranged: false,
 		twinPlates: [],
-		warnings: []
+		warnings: [],
+		customPlates: 0
 	};
+	// File work for custom plates (thumbnail copies and deletions) and the removal of the upload's folder
+	// (where those thumbnails are copied from) runs once the transaction has committed, never inside it:
+	// a rollback then leaves the files and the upload exactly as they were.
+	const customFiles: (() => void)[] = [];
+	let removeUploadDir = false;
 	await mutateBuild(db, buildId, userId, async (tx, view) => {
 		const up = await getUpload(tx, buildId, uploadId);
 		if (up.status !== 'parsed')
@@ -616,11 +650,25 @@ export async function applyUpload(
 			.filter((r) => r.slugs.length > 0);
 		if (!rows.length) bad('Map at least one object to a part first');
 
+		// Plates of custom parts: one plate per custom part, never mixed with kit parts (see `custom-map.ts`).
+		const customParts = new Map(view.parts.filter((p) => p.custom).map((p) => [p.slug, p]));
+		const isCustomRow = (r: (typeof rows)[number]) =>
+			r.slugs.length === 1 && customParts.has(r.slugs[0]);
+		const problems = customMapProblems(
+			rows.map((r) => ({ index: r.pl.index, parts: r.slugs })),
+			new Map([...customParts].map(([slug, p]) => [slug, p.name]))
+		);
+		for (const [plate, why] of problems) bad(`Plate ${plate}: ${why}`);
+		const customRows = rows.filter(isCustomRow);
+		const kitMapping = Object.fromEntries(
+			Object.entries(mapping).map(([k, v]) => [k, v && customParts.has(v) ? null : v])
+		);
+
 		// What the file teaches about each part (both modes).
 		const learnedProfiles = await learnFromSummary(tx, {
 			templateId: view.build.templateId,
 			summary,
-			mapping,
+			mapping: kitMapping,
 			filamentMap,
 			allParts: view.allParts,
 			fileName: up.fileName,
@@ -643,11 +691,11 @@ export async function applyUpload(
 					summary: { ...(up.summary as Obj), mapping, filamentMap, variantChoices: choices }
 				})
 				.where(eq(buildUploads.id, uploadId));
-			rmSync(uploadDir(uploadId), { recursive: true, force: true });
+			removeUploadDir = true;
 		};
 
 		if (mode === 'template') {
-			if (!summary.sliced || !learnedProfiles.length)
+			if (!summary.sliced || (!learnedProfiles.length && !customRows.length))
 				bad(
 					'This file has no print times or grams for the mapped parts, so there is nothing to learn. Slice it first, or use its plates.'
 				);
@@ -658,6 +706,52 @@ export async function applyUpload(
 				requireConversion(view, await guardPlateReplace(tx, buildId, view, flags));
 			}
 			const learned = await storeLearned();
+			// A file plate mapped to a custom part updates that part's plate in place (before any re-arrange
+			// picks the custom plates up again): time, grams and picture, not its number, name or runs.
+			let customUpdated = 0;
+			for (const r of customRows) {
+				const slug = r.slugs[0];
+				const pieceId = customParts.get(slug)!.custom!.pieceId;
+				const old = (
+					await tx
+						.select()
+						.from(buildPlates)
+						.where(
+							and(eq(buildPlates.buildId, buildId), eq(buildPlates.source, `custom:${pieceId}`))
+						)
+				).find((x) => x.parts[0] === slug);
+				if (!old) continue;
+				const typed = manualsOf(old).typedGrams;
+				const rel = customThumbRel(buildId, slug);
+				const src = uploadThumbPath(uploadId, r.pl.index);
+				const hasThumb = r.pl.hasThumbnail && existsSync(src);
+				await tx
+					.update(buildPlates)
+					.set({
+						...(r.pl.estSeconds ? { estSeconds: r.pl.estSeconds } : {}),
+						...(typed || !r.total
+							? {}
+							: {
+									slicerGrams: r.total,
+									slicerByPart: {},
+									slicerGramsSource: 'file' as const,
+									filamentGrams: Object.keys(r.fg).length ? r.fg : old.filamentGrams
+								}),
+						...(hasThumb ? { thumbnailPath: rel } : {})
+					})
+					.where(and(eq(buildPlates.buildId, buildId), eq(buildPlates.number, old.number)));
+				if (hasThumb)
+					customFiles.push(() => {
+						const dest = join(uploadsDir(), rel);
+						mkdirSync(dirname(dest), { recursive: true });
+						cpSync(src, dest);
+					});
+				await tx
+					.update(buildCustomPieces)
+					.set({ sliced: true })
+					.where(eq(buildCustomPieces.id, pieceId));
+				customUpdated++;
+			}
 			if (b.arrange === true) {
 				// re-read the view so the arrangement sees the new data
 				const fresh = (await loadBuildView(tx, buildId, userId))!;
@@ -683,7 +777,8 @@ export async function applyUpload(
 				learned,
 				arranged,
 				twinPlates: [],
-				warnings: []
+				warnings: [],
+				customPlates: customUpdated
 			};
 			return {
 				kind: 'plates.template',
@@ -693,10 +788,17 @@ export async function applyUpload(
 					parts: learned,
 					method: learnedProfiles.every((l) => l.method === 'exact') ? 'exact' : 'volume-split',
 					arranged,
-					convertedRuns
+					convertedRuns,
+					customPlates: customUpdated
 				}
 			};
 		}
+		// "Use these plates" with only custom parts mapped would delete every kit plate and put nothing in
+		// their place: refuse, and point at the mode that only updates the custom parts.
+		if (customRows.length === rows.length && view.plates.some((p) => !isCustomPlate(p)))
+			bad(
+				'Only custom parts are mapped. "Use these plates" would remove the kit\'s plates; map at least one kit part too, or choose "Keep my plates, only learn times and grams" to update the custom parts.'
+			);
 		const convertRuns = await guardPlateReplace(tx, buildId, view, flags);
 		requireConversion(view, convertRuns);
 
@@ -704,13 +806,18 @@ export async function applyUpload(
 		const manualFor = await manualTimes(
 			tx,
 			buildId,
-			rows.map(({ pl, slugs }) => ({ number: pl.index, parts: slugs }))
+			rows
+				.filter((r) => !isCustomRow(r))
+				.map(({ pl, slugs }) => ({ number: pl.index, parts: slugs }))
 		);
-		const reattachCustom = await detachCustomPlates(tx, buildId);
+		// Custom plates come out first: a custom part named by a file plate is written again at that plate's
+		// number (below), the others go back after the highest number.
+		const custom = await takeCustomPlates(tx, buildId);
 		await tx.delete(buildPlates).where(eq(buildPlates.buildId, buildId));
 		clearBuildThumbs(buildId);
 		const twinPlates: ApplyResult['twinPlates'] = [];
 		const warnings: string[] = [];
+		const replaced = new Set<string>();
 		for (const { pl, plan, slugs, fg, total } of rows) {
 			if (plan.perPartRuns)
 				twinPlates.push({
@@ -720,9 +827,72 @@ export async function applyUpload(
 					totalRuns: plan.totalRuns
 				});
 			if (plan.warning) warnings.push(`Plate ${pl.index} (${pl.name}): ${plan.warning}`);
-			let thumb: string | null = null;
 			const src = uploadThumbPath(uploadId, pl.index);
-			if (pl.hasThumbnail && existsSync(src)) {
+			const hasThumb = pl.hasThumbnail && existsSync(src);
+			if (customParts.has(slugs[0]) && slugs.length === 1) {
+				// A custom part's plate: the file's numbers at the file's plate number, same part, same piece.
+				const slug = slugs[0];
+				const pieceId = customParts.get(slug)!.custom!.pieceId;
+				const old = custom.taken.get(slug);
+				const manual = old
+					? manualsOf(old)
+					: ({ manualEstSeconds: null, manualEstSource: null } as PlateManuals);
+				const rel = customThumbRel(buildId, slug);
+				// grams typed on the old plate win over the file's, with their colors as they were
+				const typed = manual.typedGrams;
+				const keptColors =
+					old && Object.keys(old.filamentGrams ?? {}).length ? old.filamentGrams : null;
+				const typedTotal = typed?.slicerGrams ?? 0;
+				const sumFg = Object.values(fg).reduce((a, c) => a + c, 0);
+				const colors = typed
+					? (keptColors ??
+						(sumFg > 0 && typedTotal > 0
+							? Object.fromEntries(
+									Object.entries(fg).map(([k, g]) => [
+										k,
+										Math.round((g * typedTotal * 100) / sumFg) / 100
+									])
+								)
+							: fg))
+					: fg;
+				await tx.insert(buildPlates).values({
+					buildId,
+					number: pl.index,
+					name: pl.name,
+					estSeconds: pl.estSeconds,
+					// the file's "x4" hint is the maker's file, not a typed number: capped like a typed one
+					runs: Math.min(plan.runs, MAX_RUNS),
+					perPartRuns: false,
+					parts: [slug],
+					...carryManuals(manual),
+					...(typed
+						? {}
+						: {
+								slicerGrams: total,
+								slicerByPart: {},
+								slicerGramsSource: total ? ('file' as const) : null
+							}),
+					thumbnailPath: hasThumb ? rel : null,
+					filamentGrams: colors,
+					source: `custom:${pieceId}`
+				});
+				if (summary.sliced)
+					await tx
+						.update(buildCustomPieces)
+						.set({ sliced: true })
+						.where(eq(buildCustomPieces.id, pieceId));
+				replaced.add(slug);
+				customFiles.push(() => {
+					if (hasThumb) {
+						const dest = join(uploadsDir(), rel);
+						mkdirSync(dirname(dest), { recursive: true });
+						cpSync(src, dest);
+					} else removeCustomThumb(buildId, slug);
+				});
+				continue;
+			}
+			let thumb: string | null = null;
+			if (hasThumb) {
 				const dest = buildThumbAbs(buildId, pl.index);
 				mkdirSync(dirname(dest), { recursive: true });
 				cpSync(src, dest);
@@ -756,7 +926,7 @@ export async function applyUpload(
 				source: `upload:${uploadId}`
 			});
 		}
-		await reattachCustom();
+		await custom.reattach(replaced);
 		await tx
 			.update(builds)
 			.set({ plateLayout: 'upload', variantChoices: choices })
@@ -771,13 +941,24 @@ export async function applyUpload(
 			learned,
 			arranged: false,
 			twinPlates,
-			warnings
+			warnings,
+			customPlates: customRows.length
 		};
 		return {
 			kind: 'plates.upload',
 			payload: { uploadId, fileName: up.fileName, ...result, sliced: summary.sliced }
 		};
 	});
+	// Committed: now the files. A failed copy is logged and skipped (the plate row stays, its picture is missing),
+	// as for the kit thumbnails; the upload folder goes last because the copies read from it.
+	for (const f of customFiles) {
+		try {
+			f();
+		} catch (e) {
+			console.error('[tmt] custom plate thumbnail not written', e);
+		}
+	}
+	if (removeUploadDir) rmSync(uploadDir(uploadId), { recursive: true, force: true });
 	return result;
 }
 

@@ -265,3 +265,66 @@ describe('Orca-family project saved from the slicer without slicing', () => {
 		expect(s.plates[0].objects.map((o) => o.name)).toContain('Cup holder');
 	});
 });
+
+describe('plate names and numbers from the file', () => {
+	const file = (...plates: { name?: string; plateId?: string }[]) =>
+		makeProjectThreeMf({
+			plates: plates.map((p) => ({ ...p, objects: [{ name: 'Part' }] }))
+		});
+
+	// right-to-left override, zero-width space, next-line, left-to-right isolate (written as code points)
+	const RLO = String.fromCodePoint(0x202e);
+	const ZWSP = String.fromCodePoint(0x200b);
+	const NEL = String.fromCodePoint(0x85);
+	const LRI = String.fromCodePoint(0x2066);
+
+	it('cleans and caps a plate name, and falls back when nothing is left', async () => {
+		const s = await parseThreeMfBytes(
+			file(
+				{ name: `${RLO}EVIL${ZWSP}${NEL}\u007f  name ${'y'.repeat(200)}` },
+				{ name: `${RLO}${ZWSP} ${LRI}` },
+				{ name: '  Tidy   plate ' }
+			)
+		);
+		expect(s.plates[0].name).toBe(`EVIL name ${'y'.repeat(70)}`);
+		expect(s.plates[0].name).toHaveLength(80);
+		expect(s.plates[1].name).toBe('Plate 2');
+		expect(s.plates[2].name).toBe('Tidy plate');
+	});
+
+	it('reads the runs hint from the cleaned name', async () => {
+		const s = await parseThreeMfBytes(file({ name: `WHEEL ${ZWSP}(x4)` }));
+		expect(s.plates[0].runsHint).toBe(4);
+	});
+
+	it('refuses a plate number that is fractional, huge or above 9999', async () => {
+		for (const id of ['1.5', '10000', '99999999999', '9007199254740993', '1e21']) {
+			await expect(parseThreeMfBytes(file({ plateId: id }))).rejects.toThrow(ThreeMfError);
+			await expect(parseThreeMfBytes(file({ plateId: id }))).rejects.toThrow(
+				/whole numbers from 1 to 9999/
+			);
+		}
+	});
+
+	it('accepts 9999, and still drops zero, negative and missing plate numbers', async () => {
+		const s = await parseThreeMfBytes(
+			file(
+				{ plateId: '9999' },
+				{ plateId: '0' },
+				{ plateId: '-3' },
+				{ plateId: '' },
+				{ plateId: '2' }
+			)
+		);
+		expect(s.plates.map((p) => p.index)).toEqual([2, 9999]);
+	});
+
+	it('refuses a plate number used twice', async () => {
+		await expect(
+			parseThreeMfBytes(file({ plateId: '3' }, { plateId: '2' }, { plateId: '3' }))
+		).rejects.toThrow(/lists plate 3 twice/);
+		await expect(parseThreeMfBytes(file({ plateId: '2' }, { plateId: '2.0' }))).rejects.toThrow(
+			ThreeMfError
+		);
+	});
+});

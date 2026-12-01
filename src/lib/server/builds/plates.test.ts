@@ -316,7 +316,8 @@ describe('uploading a 3MF', () => {
 			twinPlates: [
 				{ plate: 2, parts: ['rims-small-1-4', 'rims-small-2-3'], runsPerPart: 2, totalRuns: 4 }
 			],
-			warnings: []
+			warnings: [],
+			customPlates: 0
 		});
 		const v = await view(id);
 		expect(v.variantChoices.rim).toBe('smaller');
