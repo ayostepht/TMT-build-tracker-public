@@ -253,6 +253,16 @@ export function partGrams(view: BuildView, slug: string): GramsInfo {
 	return none;
 }
 
+/** True when the plate's grams come from the plate itself (typed or sliced file), not from its parts. */
+const plateHasFigures = (pl: Plate): boolean =>
+	!pl.perPartRuns && (!!positive(pl.slicerGrams) || fileGrams(pl).length > 0);
+
+/** How many plates take the part's grams from the part sums (not perPartRuns, no figures of their own). */
+function fallbackPlateCount(view: BuildView, slug: string): number {
+	return view.plates.filter((p) => !p.perPartRuns && !plateHasFigures(p) && p.parts.includes(slug))
+		.length;
+}
+
 /**
  * The grams of one print of a plate (and of all its runs). A perPartRuns plate adds its parts: `perRun`
  * is one round of every part, `total` everything. `unknown` lists parts that have no weight when the
@@ -281,7 +291,13 @@ export function plateGrams(view: BuildView, plate: Plate): GramsInfo {
 				unknown: []
 			};
 	}
-	const infos = slugs.map((s) => partGrams(view, s));
+	// A part on several plates that all fall back to part sums counts once: each plate takes its share.
+	const infos = slugs.map((s) => {
+		const g = partGrams(view, s);
+		const k = fallbackPlateCount(view, s);
+		if (plate.perPartRuns || k < 2) return g;
+		return { ...g, perRun: g.perRun / k, total: g.total / k };
+	});
 	const known = infos.filter((i) => i.source !== 'none');
 	const unknown = infos.filter((i) => i.source === 'none').flatMap((i) => i.unknown);
 	const total = known.reduce((a, i) => a + i.total, 0);
@@ -432,7 +448,17 @@ export function unitWins(view: BuildView, u: Unit, extra: PrintRun[] = []): numb
 }
 
 function unitLogged(view: BuildView, u: Unit): PrintRun[] {
-	const slugs = new Set(u.parts.map((p) => p.slug));
+	// A plate-less part run belongs to the lowest plate holding the part, so it counts once.
+	const slugs = new Set(
+		u.parts
+			.map((p) => p.slug)
+			.filter((s) => {
+				const first = Math.min(
+					...view.plates.filter((pl) => pl.parts.includes(s)).map((pl) => pl.number)
+				);
+				return !Number.isFinite(first) || first === u.plate;
+			})
+	);
 	const partLog = view.runs.filter(
 		(r) => r.plateNumber == null && r.partSlug != null && slugs.has(r.partSlug)
 	);
