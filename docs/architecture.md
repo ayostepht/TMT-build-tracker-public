@@ -254,6 +254,23 @@ skip)` (inside another mutation, no activity row). A Printing or live part is re
   plate is one-to-many: a part on several plates is in every such group. `PartRow` takes
   `plateNumber` (the group's plate, for the chip and the plate actions) and `anchor` (only
   the first row of a part carries `id="part-<slug>"`).
+- **Pieces per plate** (migration 0004): `build_plates.part_pieces` → `Plate.partPieces`
+  (slug → component indexes; absent = whole part). `domain/plate-pieces.ts`: `platePieces`,
+  `splitPlates`, `currentPieceAssignment`, `validatePartPieces` / `validateViewPieces` (every
+  piece on exactly one of the plates holding the part), `prunePartPieces`,
+  `platePartProgress` (a plate's own status and "n of y"), `expandPlateRun` (a plate run on a
+  split plate becomes explicit piece-run rows at insert in `addRun`, so replay needs no
+  special case; `undoRun` treats rows with equal results as one plate print).
+  `startPrinting` takes `plateNumber`. `server/builds/part-pieces.ts` `setPartPieces` goes
+  through `mutateBuild` (activity kind `plate.pieces`; not a draft kind; refused while the
+  part is Printing and for multi-run or per-part-run plates) behind
+  `POST /api/builds/[id]/plates/pieces` (editor or owner, like the other tracking
+  mutations; open to demo builds). Accounting shares follow the piece count
+  (`platePieceShare`, `partDoneOn`, `leftShare(view, slugs, plateNumber?)`); `stats-core.ts`
+  `attempts()` merges the follower rows of an expanded plate print. UI:
+  `PlatePiecesSheet.svelte`; `piecesOffered(ctx, slug, plateNumber?)` and
+  `PartPiecesAction`'s `plateNumber` scope the piece picker to the plate; `groupParts` by
+  plate uses each plate's own status.
 
 ## Plates and 3MF (`plates-3mf`)
 
@@ -462,6 +479,15 @@ skip)` (inside another mutation, no activity row). A Printing or live part is re
   (`domain/printer-match.ts`) links by name.
 - `learnPartProfiles` (`domain/part-profile.ts`) gives a plate's grams only to roles its
   parts have (stray slicer slots are skipped unless no slot matches).
+- **Pieces of a part per plate:** `domain/upload-pieces.ts` (`splitCandidates`,
+  `matchPieceIndex`, `prefillPieces`, `checkUploadPieces`) feeds the picker in
+  `PlateUpload.svelte` (test ids `upload-pieces`, `upload-piece`, `pieces-blocked`) and the
+  same check in `applyUpload` when the body carries `partPieces` (`parsePartPiecesBody`
+  checks the shape; a failed check is a 400 with the sentence). Arranged plates record
+  pieces through `domain/arranged-pieces.ts` (`pieceToComponent` pairs footprint pieces with
+  checklist components by name, one to one; a piece whose copies span plates goes to the
+  plate holding most), called from `writePlan(…, pieces?)` by `arrangeForPrinter`, the
+  template-mode arrange and `autoRearrange`. Layout switches write `{}`.
 
 ## Printers and camera (`printers`)
 
@@ -549,6 +575,12 @@ can also be added "not connected" (kind `manual`) to log prints by hand.
   `expected` for editors only. A disabled printer reads "Monitoring stopped".
 - Mocks for tests: `mock-sdcp.ts`, `mock-camera.ts` (unit tests only; there is no e2e seam for
   link printers yet, see STATUS).
+- **Jobs on a split plate:** `jobs.ts` `plateLeftPieces` (a single-part job with no explicit
+  `comps` takes the plate's unticked pieces; explicit `comps` win), `linkPatches` takes the
+  plate number (a plate with a split part plus other parts keeps `comps` null and marks the
+  split part's pieces), `splitPlateBusy` (409 on link and expectation while another plate of
+  the part is Printing or has a live job; automatic linking skips and leaves the job
+  unlinked). The link check runs inside `attach`'s transaction under the `build:<id>` lock.
 
 ## Design studio (`design-studio-ui`)
 
@@ -715,6 +747,9 @@ can also be added "not connected" (kind `manual`) to log prints by hand.
 - **Migration `0003_custom_parts`** (additive): `build_parts.skipped`, `build_custom_pieces`,
   `workspace_custom_pieces` (`library_id` on a build's piece has no foreign key). The
   Supabase lockdown is schema-wide and covers both tables.
+- **Migration `0004_plate_part_pieces`** (additive): `build_plates.part_pieces` (jsonb, NOT
+  NULL, default `{}`). Existing rows read `{}`, which means "the whole part" as before; no
+  backfill. The Supabase lockdown needs no change for a new column.
 
 - **Postgres layer** (`db/index.ts`): postgres-js pool (`DATABASE_POOL_MAX`, default 10;
   `prepare: false`), Drizzle `pg-core`. Every query is awaited; `first`/`one` replace
