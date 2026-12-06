@@ -120,12 +120,8 @@ test('choosing an option shows only its fields and its setup steps', async ({ pa
 	});
 	await hasNot('pf-experimental'); // Elegoo has been run on a real printer
 	await type.selectOption({ label: 'Klipper' });
-	await has('pf-shareLink', 'pf-apiKey', 'pf-experimental');
-	await expect(page.getByTestId('pf-experimental')).toContainText('Experimental');
-	await expect(page.getByTestId('pf-experimental').getByRole('link')).toHaveAttribute(
-		'href',
-		/\/issues\/new\?template=printer-report\.yml$/
-	);
+	await has('pf-shareLink', 'pf-apiKey');
+	await hasNot('pf-experimental'); // Klipper through a link has been run on a real printer
 	await expect(page.getByTestId('pf-apiKey')).not.toHaveAttribute('required', '');
 	await steps(/#klipper-moonraker-through-an-octoeverywhere-shared-link$/);
 	await page.screenshot({
@@ -134,6 +130,11 @@ test('choosing an option shows only its fields and its setup steps', async ({ pa
 	});
 	await type.selectOption({ label: 'OctoPrint' });
 	await has('pf-experimental');
+	await expect(page.getByTestId('pf-experimental')).toContainText('Experimental');
+	await expect(page.getByTestId('pf-experimental').getByRole('link')).toHaveAttribute(
+		'href',
+		/\/issues\/new\?template=printer-report\.yml$/
+	);
 	await expect(page.getByTestId('pf-apiKey')).toHaveAttribute('required', '');
 	await steps(/#octoprint-through-an-octoeverywhere-shared-link$/);
 	await hasNot('pf-host');
@@ -243,6 +244,123 @@ test('a link printer of each type and a manual printer are created through the U
 	await page.getByTestId('remove-printer').first().click();
 	await page.getByTestId('ask-confirm').click();
 	await expect(rows).toHaveCount(3);
+});
+
+test('a printer changes its connection type and keeps its row', async ({ page }) => {
+	test.setTimeout(120_000);
+	await page.setViewportSize({ width: 390, height: 844 });
+	const { chapterUrl } = await ownerWithBuild(page, 'ig-switch');
+	await gotoIntegrations(page, chapterUrl);
+	const shots = process.env.TMT_SHOT_DIR;
+	const rows = page.getByTestId('printer-row');
+	const row = rows.filter({ hasText: 'Shop printer' });
+	const editRow = async () => {
+		await row.getByTestId('edit-printer').click();
+		await expect(page.getByTestId('printer-form')).toBeVisible();
+	};
+	const save = async () => {
+		await page.getByTestId('pf-save').click();
+		await expect(page.getByTestId('printer-form')).toHaveCount(0);
+	};
+
+	// An Elegoo link printer, saved disabled (never dialled).
+	await page.getByTestId('add-printer').click();
+	await page.getByTestId('option-octoeverywhere').click();
+	await page.getByLabel('Name', { exact: true }).fill('Shop printer');
+	await page.getByTestId('pf-shareLink').fill(LINK);
+	await page.getByTestId('pf-enabled').uncheck();
+	await save();
+	await expect(row.getByTestId('row-connection')).toHaveText('Elegoo · OctoEverywhere link');
+
+	// Elegoo link to Klipper link: the saved link is reused, nothing is asked for again.
+	await editRow();
+	await expect(page.getByTestId('pf-type-now')).toHaveText('Elegoo · OctoEverywhere link');
+	await expect(page.getByTestId('pf-switch-type')).toHaveCount(0);
+	await page.getByTestId('pf-switch-start').click();
+	await expect(page.getByTestId('pf-switch-type').locator('option')).toHaveText([
+		'OctoEverywhere link (Elegoo) (current)',
+		'OctoEverywhere link (Klipper)',
+		'OctoEverywhere link (OctoPrint)',
+		'Not connected'
+	]);
+	await page.getByTestId('pf-switch-type').selectOption({ label: 'OctoEverywhere link (Klipper)' });
+	await expect(page.getByTestId('pf-type-now')).toContainText('(not saved yet)');
+	await expect(page.getByTestId('pf-switch-text')).toContainText(
+		'saved OctoEverywhere link is reused'
+	);
+	await expect(page.getByTestId('pf-switch-text')).toContainText(
+		'keeps its name, print history and plate links'
+	);
+	await expect(page.getByTestId('pf-switch-experimental')).toHaveCount(0); // Klipper has been run
+	await expect(page.getByTestId('pf-shareLink')).toHaveAttribute(
+		'placeholder',
+		'Saved link is reused'
+	);
+	await expect(page.getByTestId('pf-shareLink')).not.toHaveAttribute('required', '');
+	await expect(page.getByTestId('pf-apiKey')).not.toHaveAttribute('placeholder', /Saved/);
+	await expect(page.getByTestId('pf-steps')).toContainText('OctoEverywhere');
+	if (shots) {
+		await page.screenshot({ path: `${shots}/switch-link-390-light.png`, fullPage: true });
+		await page.setViewportSize({ width: 1440, height: 900 });
+		await page.screenshot({ path: `${shots}/switch-link-1440-light.png`, fullPage: true });
+		await page.emulateMedia({ colorScheme: 'dark' });
+		await page.screenshot({ path: `${shots}/switch-link-1440-dark.png`, fullPage: true });
+		await page.emulateMedia({ colorScheme: 'light' });
+		await page.setViewportSize({ width: 390, height: 844 });
+	}
+	// The undo goes back to the saved type.
+	await page.getByTestId('pf-switch-undo').click();
+	await expect(page.getByTestId('pf-switch-note')).toHaveCount(0);
+	await expect(page.getByTestId('pf-type-now')).toHaveText('Elegoo · OctoEverywhere link');
+	await page.getByTestId('pf-switch-start').click();
+	await page.getByTestId('pf-switch-type').selectOption({ label: 'OctoEverywhere link (Klipper)' });
+	await save();
+	await expect(rows).toHaveCount(1);
+	await expect(row.getByTestId('row-connection')).toHaveText('Klipper · OctoEverywhere link');
+	await expect(row.getByTestId('row-state')).toHaveText('Monitoring stopped');
+
+	// The link is still stored (and never shown), the response holds no link text.
+	const raw = await (await page.request.get('/api/printers/mine')).text();
+	expect(raw).not.toMatch(/shared-|octoeverywhere\.com|e2eintegr/);
+	const mine = (
+		JSON.parse(raw) as { workspaces: { printers: { name: string; secretsSet: string[] }[] }[] }
+	).workspaces
+		.flatMap((w) => w.printers)
+		.filter((p) => p.name === 'Shop printer');
+	expect(mine).toHaveLength(1);
+	expect(mine[0].secretsSet).toEqual(['shareLink']);
+
+	// To Not connected: the connection details go, the row stays.
+	await editRow();
+	await page.getByTestId('pf-switch-start').click();
+	await page.getByTestId('pf-switch-type').selectOption({ label: 'Not connected' });
+	await expect(page.getByTestId('pf-switch-text')).toContainText('will no longer be contacted');
+	await expect(page.getByTestId('pf-shareLink')).toHaveCount(0);
+	await expect(page.getByTestId('pf-camera')).toHaveCount(0);
+	await save();
+	await expect(row.getByTestId('row-connection')).toHaveText('Not connected');
+	await expect(row.getByTestId('row-state')).toHaveText('Logged by hand');
+	await expect(row.getByTestId('toggle-printer')).toHaveCount(0);
+
+	// From Not connected to a link type: the link is asked for.
+	await editRow();
+	await page.getByTestId('pf-switch-start').click();
+	await page
+		.getByTestId('pf-switch-type')
+		.selectOption({ label: 'OctoEverywhere link (OctoPrint)' });
+	await expect(page.getByTestId('pf-switch-experimental')).toBeVisible(); // OctoPrint has not
+	await expect(page.getByTestId('pf-shareLink')).toHaveAttribute('required', '');
+	await expect(page.getByTestId('pf-shareLink')).not.toHaveAttribute('placeholder', /Saved/);
+	await expect(page.getByTestId('pf-apiKey')).toHaveAttribute('required', '');
+	await page.getByTestId('pf-shareLink').fill(LINK);
+	await page.getByTestId('pf-apiKey').fill('KEY');
+	await page.getByTestId('pf-enabled').uncheck(); // never dialled by the suite
+	await save();
+	await expect(rows).toHaveCount(1);
+	await expect(row.getByTestId('row-connection')).toHaveText('OctoPrint · OctoEverywhere link');
+	await expect(row.getByTestId('row-state')).toHaveText('Monitoring stopped');
+	// A viewer-free sanity check on the saved row: the name never changed.
+	await expect(row.locator('b').first()).toHaveText('Shop printer');
 });
 
 test('a viewer sees the printers but no add, edit or remove controls', async ({

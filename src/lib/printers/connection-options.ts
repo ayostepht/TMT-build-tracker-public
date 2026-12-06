@@ -32,7 +32,7 @@ export interface ConnectionOption {
 	fields: ConnectionField[];
 	/** Has a camera (Not connected has none). */
 	camera: boolean;
-	/** Run against real hardware by the maintainer (only Elegoo, through a link). */
+	/** Run against real hardware by the maintainer (Elegoo and Klipper through a link). */
 	verifiedOnHardware: boolean;
 }
 
@@ -87,7 +87,7 @@ export const CONNECTION_OPTIONS: readonly ConnectionOption[] = [
 		linkPrinterType: 'Klipper',
 		fields: [name, link(), apiKey(false), model],
 		camera: true,
-		verifiedOnHardware: false
+		verifiedOnHardware: true
 	},
 	{
 		key: 'octoeverywhere-octoprint',

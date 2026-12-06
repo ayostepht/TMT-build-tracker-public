@@ -544,6 +544,21 @@ can also be added "not connected" (kind `manual`) to log prints by hand.
 - **Secrets and destinations** (`store.ts` `secretsForLink`): stored secrets belong to the
   link they were saved for; changing the link needs its secrets re-entered. Caps:
   `assertLinkRoom` / `assertManualRoom`.
+- **Changing the connection type** (`store.ts` `connectionTypeChanged`, `carriedLink`; carried by
+  `PATCH /api/printers/:id` and `POST /api/printers/test`, no route change): an edit that names
+  another `kind` is a fresh connection for the same row. Only the stored link's origin is carried,
+  and only between two link-capable kinds; an explicitly typed link (even an empty one) wins, and
+  the old key, mainboard id and anything else are dropped. `lastStatus` / `lastSeenAt` are cleared,
+  the supervisor `refresh` ends the old connection and starts the new one, and `configFromInput`
+  applies the same carry so a test before saving matches. Caps use `exceptId` so the row does not
+  count against itself. UI: `PrinterForm` `switchChoices` ("Change connection type…").
+- **Klipper details** (`adapters/moonraker.ts`): subscribes at once, then asks
+  `printer.objects.list` (names capped at 1000 of at most 100 chars) and adds
+  `temperature_sensor chamber` by a second subscribe (a refusal falls back to the plain set);
+  `chamberC` in `normalizeMoonraker`. The slicer's time and layer total come from one GET of
+  `/server/files/metadata` per file name per connection (`MetaQueue`: one at a time, 5 s apart,
+  at most 20; `parseFileMeta`, `remainingSeconds`), through `guardedFetch` with `allowShareLink`
+  like the one-shot token; any failure is silent. Layer numbers clamp to `MAX_LAYER_COUNT`.
 - **Supervisor** (`supervisor.ts`, started from `startup()`): one adapter connection per
   enabled link printer, mirrors the latest status into `printers` (throttled), pushes it to
   the team's SSE stream and drives the job lifecycle.
