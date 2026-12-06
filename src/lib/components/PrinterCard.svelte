@@ -107,6 +107,7 @@
 			</div>{/if}
 		<div class="facts">
 			{#if s.layer !== undefined && s.totalLayers}<span>Layer {s.layer} / {s.totalLayers}</span
+				>{:else if s.totalLayers}<span data-testid="printer-layers">{s.totalLayers} layers</span
 				>{/if}
 			{#if s.remainingSec !== undefined && s.state !== 'done'}<span data-testid="printer-left"
 					>{fmtRemaining(s.remainingSec)} left</span

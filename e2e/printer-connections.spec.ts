@@ -36,7 +36,7 @@ test('connection options, a manual printer, and link printers of every type', as
 		opts.connectionOptions
 			.filter((o: { verifiedOnHardware: boolean }) => o.verifiedOnHardware)
 			.map((o: { key: string }) => o.key)
-	).toEqual(['octoeverywhere-elegoo']);
+	).toEqual(['octoeverywhere-elegoo', 'octoeverywhere-klipper']);
 	// Signed-out callers get nothing.
 	const anon = await page.context().browser()!.newContext();
 	expect((await anon.request.get('/api/printers/options')).status()).toBe(401);

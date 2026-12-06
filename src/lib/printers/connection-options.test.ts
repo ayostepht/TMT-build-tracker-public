@@ -10,12 +10,12 @@ describe('connection options', () => {
 		for (const k of PRINTER_KINDS) expect(CONNECTION_OPTIONS.some((o) => o.kind === k)).toBe(true);
 	});
 
-	it('only Elegoo (through a link) is marked verified on real hardware', () => {
+	it('Elegoo and Klipper (through a link) are marked verified on real hardware', () => {
 		expect(
 			CONNECTION_OPTIONS.filter((o) => o.verifiedOnHardware)
 				.map((o) => o.key)
 				.sort()
-		).toEqual(['octoeverywhere-elegoo']);
+		).toEqual(['octoeverywhere-elegoo', 'octoeverywhere-klipper']);
 	});
 
 	it('link options exist exactly for the kinds that can use a link, and require the link', () => {

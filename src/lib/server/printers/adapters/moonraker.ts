@@ -1,3 +1,4 @@
+import { sanePrintSeconds } from '#lib/domain/format.ts';
 import { isObj, type Obj } from '#lib/domain/guards.ts';
 /** Klipper via Moonraker: WebSocket JSON-RPC with `printer.objects.subscribe`. Read-only. */
 import type { PrinterStatus } from '#lib/printers/status.ts';
@@ -40,12 +41,134 @@ export function mergeStatus(into: Obj, patch: Obj): Obj {
 	return into;
 }
 
-export function normalizeMoonraker(st: Obj): PrinterStatus {
+/** Metadata requests per connection: one at a time, spaced, and a hard cap. */
+export const META_MIN_INTERVAL_MS = 5000;
+export const META_MAX_ASKS = 20;
+
+/**
+ * Keeps a printer that changes its file name on every message from making the server fire a
+ * request each time: at most one `run` in flight, at least `minMs` between starts, at most `max`
+ * in total. `want` remembers only the latest name; it is run when the slot frees and the
+ * interval and cap allow (older wanted names are dropped).
+ */
+export class MetaQueue {
+	private wanted: string | undefined;
+	private busy = false;
+	private last = -Infinity;
+	private count = 0;
+	private timer: ReturnType<typeof setTimeout> | undefined;
+	constructor(
+		private run: (name: string) => Promise<void>,
+		private alive: () => boolean,
+		private minMs = META_MIN_INTERVAL_MS,
+		private max = META_MAX_ASKS
+	) {}
+	want(name: string) {
+		this.wanted = name;
+		this.pump();
+	}
+	stop() {
+		clearTimeout(this.timer);
+		this.timer = undefined;
+		this.wanted = undefined;
+	}
+	private pump() {
+		if (this.busy || this.timer || this.wanted === undefined || !this.alive()) return;
+		if (this.count >= this.max) return void (this.wanted = undefined);
+		const wait = this.last + this.minMs - Date.now();
+		if (wait > 0) {
+			this.timer = setTimeout(() => {
+				this.timer = undefined;
+				this.pump();
+			}, wait);
+			return;
+		}
+		const name = this.wanted;
+		this.wanted = undefined;
+		this.busy = true;
+		this.count++;
+		this.last = Date.now();
+		void this.run(name)
+			.catch(() => {})
+			.finally(() => {
+				this.busy = false;
+				this.pump();
+			});
+	}
+}
+
+const BASE_OBJECTS = {
+	print_stats: null,
+	display_status: null,
+	virtual_sdcard: null,
+	extruder: ['temperature', 'target'],
+	heater_bed: ['temperature', 'target']
+};
+/** The chamber thermometer (some printers have one); subscribed to only when the printer lists it. */
+export const CHAMBER_OBJECT = 'temperature_sensor chamber';
+/** What the extra objects are asked for: only the chamber temperature. */
+const extraObjects = (listed: Set<string>): Obj =>
+	listed.has(CHAMBER_OBJECT) ? { [CHAMBER_OBJECT]: ['temperature'] } : {};
+/** Most object names read from `printer.objects.list` (COSMOS lists about 200), and their length. */
+export const MAX_LISTED_OBJECTS = 1000;
+const MAX_OBJECT_NAME = 100;
+
+/** The few numbers read from a file's slicer metadata (`/server/files/metadata`). */
+export interface FileMeta {
+	/** Slicer's estimated print time, seconds. */
+	estimatedSec?: number;
+	layerCount?: number;
+}
+/** Most layers a print can plausibly have (0.01 mm layers on a 1 m part are 100000). */
+export const MAX_LAYER_COUNT = 100_000;
+
+/** A layer number from the printer: a positive whole number up to `MAX_LAYER_COUNT`, else undefined. */
+const layerNo = (v: unknown): number | undefined => {
+	const n = num(v);
+	return n !== undefined && Number.isInteger(n) && n > 0 && n <= MAX_LAYER_COUNT ? n : undefined;
+};
+
+/** Reads only the numeric fields we use, each checked; text fields are never used. */
+export function parseFileMeta(j: unknown): FileMeta | null {
+	const r = isObj(j) && isObj(j.result) ? j.result : null;
+	if (!r) return null;
+	const out: FileMeta = {};
+	const est = num(r.estimated_time);
+	// Same bounds as `sanePrintSeconds`: more than 0 and at most 30 days.
+	if (est !== undefined && sanePrintSeconds(0, est) !== null) out.estimatedSec = Math.round(est);
+	const lc = num(r.layer_count);
+	if (lc !== undefined && Number.isInteger(lc) && lc > 0 && lc <= MAX_LAYER_COUNT)
+		out.layerCount = lc;
+	return out.estimatedSec === undefined && out.layerCount === undefined ? null : out;
+}
+
+/**
+ * Time left. With a slicer estimate: `estimate * (1 - progress)` (progress as the printer reports
+ * it), or `estimate - print_duration` when there is no progress; clamped to 0..estimate. Without
+ * one: elapsed / progress extrapolation (the behaviour before metadata was read).
+ */
+export function remainingSeconds(
+	meta: FileMeta | undefined,
+	frac: number | undefined,
+	elapsed: number | undefined
+): number | undefined {
+	const est = meta?.estimatedSec;
+	if (est !== undefined) {
+		if (frac !== undefined) return Math.round(Math.min(est, Math.max(0, est * (1 - frac))));
+		if (elapsed !== undefined) return Math.round(Math.min(est, Math.max(0, est - elapsed)));
+		return undefined;
+	}
+	if (elapsed && frac && frac > 0.01) return Math.max(0, Math.round(elapsed / frac - elapsed));
+	return undefined;
+}
+
+export function normalizeMoonraker(st: Obj, meta?: FileMeta): PrinterStatus {
 	const ps = isObj(st.print_stats) ? st.print_stats : {};
 	const ds = isObj(st.display_status) ? st.display_status : {};
 	const vs = isObj(st.virtual_sdcard) ? st.virtual_sdcard : {};
 	const ex = isObj(st.extruder) ? st.extruder : {};
 	const hb = isObj(st.heater_bed) ? st.heater_bed : {};
+	const chamber = isObj(st[CHAMBER_OBJECT]) ? (st[CHAMBER_OBJECT] as Obj) : null;
 	const info = isObj(ps.info) ? ps.info : {};
 	const st0 = typeof ps.state === 'string' ? ps.state : 'standby';
 	const state: PrinterStatus['state'] =
@@ -70,12 +193,17 @@ export function normalizeMoonraker(st: Obj): PrinterStatus {
 		nozzleC: temp(ex.temperature),
 		bedC: temp(hb.temperature)
 	};
+	const chamberC = chamber ? temp(chamber.temperature) : undefined;
+	if (chamberC !== undefined) out.chamberC = chamberC;
 	if (state === 'printing' || state === 'paused' || state === 'done') {
-		out.layer = num(info.current_layer);
-		out.totalLayers = num(info.total_layer);
+		// Some firmware reports null layers: then only the file's total (if known) is shown.
+		out.layer = layerNo(info.current_layer);
+		out.totalLayers = layerNo(info.total_layer) ?? meta?.layerCount;
 		out.elapsedSec = elapsed === undefined ? undefined : Math.round(elapsed);
-		if (state !== 'done' && elapsed && frac && frac > 0.01)
-			out.remainingSec = Math.max(0, Math.round(elapsed / frac - elapsed));
+		if (state !== 'done') {
+			const left = remainingSeconds(meta, frac, elapsed);
+			if (left !== undefined) out.remainingSec = left;
+		}
 	}
 	if (st0 === 'cancelled') out.cancelled = true;
 	if (state === 'error') out.message = safeText(ps.message, 200) || 'Klipper error';
@@ -105,6 +233,7 @@ export function connectMoonraker(cfg: PrinterConfig): AdapterHandle {
 	let stale: ReturnType<typeof setTimeout> | undefined;
 	let connectTimer: ReturnType<typeof setTimeout> | undefined;
 	let acc: Obj = {};
+	let metaQueue: MetaQueue | undefined;
 	const hostile = new HostileGuard();
 	const delay = () => linkBackoff(attempt++);
 
@@ -153,6 +282,7 @@ export function connectMoonraker(cfg: PrinterConfig): AdapterHandle {
 
 	async function open() {
 		if (subj.closed) return;
+		metaQueue?.stop();
 		let named: string; // http(s) origin the REST calls go to
 		let wsBase: string;
 		let pin: SocketPin | undefined; // the validated public address the socket must dial
@@ -221,26 +351,79 @@ export function connectMoonraker(cfg: PrinterConfig): AdapterHandle {
 			// Never faster than the slow link backoff either.
 			retry = setTimeout(() => void open(), Math.max(hostile.trip(), linkBackoff(attempt++)));
 		};
-		sock.onopen = () => {
-			clearTimeout(connectTimer);
-			acc = {};
-			armStale();
+		// Slicer metadata of the file being printed: one GET per file name per connection (a
+		// reconnect asks again), never on later status updates, through the same guarded link
+		// request as the one-shot token. Any failure is silent.
+		let meta: FileMeta | undefined;
+		let metaFile: string | undefined;
+		let wasActive = false;
+		const askMeta = (name: string): Promise<void> =>
+			(async () => {
+				try {
+					const r = await guardedFetch(
+						shareLinkUrl(named, `/server/files/metadata?filename=${encodeURIComponent(name)}`),
+						{
+							headers: cfg.secrets.apiKey ? { 'X-Api-Key': cfg.secrets.apiKey } : {},
+							signal: AbortSignal.timeout(5000),
+							allowShareLink: true
+						}
+					);
+					if (isRedirect(r.status) || !r.ok) return;
+					const m = parseFileMeta(await readJsonCapped(r));
+					// A later name may be wanted by now: an answer for an older one is dropped.
+					if (!m || subj.closed || ws !== sock || metaFile !== name) return;
+					meta = m;
+					emitStatus(true);
+				} catch {
+					/* no metadata: the status stays as it is */
+				}
+			})();
+		const queue = new MetaQueue(askMeta, () => !subj.closed && ws === sock);
+		metaQueue = queue;
+		const emitStatus = (fromMeta = false) => {
+			subj.emit(normalizeMoonraker(acc, meta));
+			if (fromMeta) return;
+			const ps = isObj(acc.print_stats) ? acc.print_stats : {};
+			const name = ps.filename;
+			const nowActive = ps.state === 'printing' || ps.state === 'paused';
+			// A new print (also of the same file name, which may have been re-sliced) or a new name.
+			const fresh = nowActive && (!wasActive || name !== metaFile);
+			wasActive = nowActive;
+			if (
+				fresh &&
+				typeof name === 'string' &&
+				name &&
+				name.length <= 255 &&
+				// eslint-disable-next-line no-control-regex
+				!/[\u0000-\u001f]/.test(name)
+			) {
+				metaFile = name;
+				meta = undefined;
+				queue.want(name);
+			}
+		};
+		let subscribed = false;
+		let withExtra = false;
+		let listAnswered = false;
+		const sendSubscribe = (extra: Obj) =>
 			sock.send(
 				JSON.stringify({
 					jsonrpc: '2.0',
 					method: 'printer.objects.subscribe',
-					params: {
-						objects: {
-							print_stats: null,
-							display_status: null,
-							virtual_sdcard: null,
-							extruder: ['temperature', 'target'],
-							heater_bed: ['temperature', 'target']
-						}
-					},
+					params: { objects: { ...BASE_OBJECTS, ...extra } },
 					id: 1
 				})
 			);
+		sock.onopen = () => {
+			clearTimeout(connectTimer);
+			acc = {};
+			armStale();
+			// Subscribe at once, then ask which objects exist: a listed chamber sensor is added by a
+			// second, fuller subscribe (a refusal falls back to the plain set, see the `id === 1`
+			// error branch). Both are read requests.
+			subscribed = true;
+			sendSubscribe({});
+			sock.send(JSON.stringify({ jsonrpc: '2.0', method: 'printer.objects.list', id: 3 }));
 			clearInterval(ping);
 			ping = setInterval(() => {
 				if (sock.readyState === 1)
@@ -267,18 +450,37 @@ export function connectMoonraker(cfg: PrinterConfig): AdapterHandle {
 			attempt = 0;
 			hostile.good();
 			armStale();
-			if (m.id === 1 && isObj(m.result) && isObj(m.result.status)) {
+			if (m.id === 3) {
+				// printer.objects.list: only the (capped) names matter, and only the chamber is used.
+				if (listAnswered || !subscribed) return;
+				listAnswered = true;
+				const names = isObj(m.result) && Array.isArray(m.result.objects) ? m.result.objects : [];
+				const listed = new Set(
+					names
+						.slice(0, MAX_LISTED_OBJECTS)
+						.filter((n): n is string => typeof n === 'string' && n.length <= MAX_OBJECT_NAME)
+				);
+				const extra = extraObjects(listed);
+				if (Object.keys(extra).length) {
+					withExtra = true;
+					sendSubscribe(extra);
+				}
+			} else if (m.id === 1 && isObj(m.error) && withExtra) {
+				// The fuller subscribe was refused: ask for the plain set again.
+				withExtra = false;
+				sendSubscribe({});
+			} else if (m.id === 1 && isObj(m.result) && isObj(m.result.status)) {
 				acc = mergeStatus({}, m.result.status);
-				subj.emit(normalizeMoonraker(acc));
+				emitStatus();
 			} else if (
 				m.method === 'notify_status_update' &&
 				Array.isArray(m.params) &&
 				isObj(m.params[0])
 			) {
 				mergeStatus(acc, m.params[0]);
-				subj.emit(normalizeMoonraker(acc));
+				emitStatus();
 			} else if (m.id === 2 && subj.current?.state === 'offline') {
-				subj.emit(normalizeMoonraker(acc));
+				emitStatus();
 			}
 		};
 		sock.onerror = () => {};
@@ -295,6 +497,7 @@ export function connectMoonraker(cfg: PrinterConfig): AdapterHandle {
 	return {
 		status$: (cb) => subj.subscribe(cb),
 		close: () => {
+			metaQueue?.stop();
 			subj.closed = true;
 			clearInterval(ping);
 			clearTimeout(retry);

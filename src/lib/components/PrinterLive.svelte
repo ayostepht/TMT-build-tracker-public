@@ -93,6 +93,7 @@
 	<div class="facts">
 		{#if live?.layer !== undefined && live.totalLayers}<span data-testid="live-layer"
 				>Layer {live.layer} / {live.totalLayers}</span
+			>{:else if live?.totalLayers}<span data-testid="live-layer">{live.totalLayers} layers</span
 			>{/if}
 		{#if live?.remainingSec !== undefined}<span data-testid="live-left"
 				>{fmtRemaining(live.remainingSec)} left</span

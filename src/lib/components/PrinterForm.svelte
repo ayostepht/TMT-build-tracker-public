@@ -3,7 +3,11 @@
 	import { printerBrands } from '#lib/printers/catalog.ts';
 	import { cameraSupported } from '#lib/printers/camera-url.ts';
 	import type { ConnectionOptionView } from '#lib/printers/connection-options.ts';
-	import { EXPERIMENTAL_TAG, isExperimental } from '#lib/printers/integrations-view.ts';
+	import {
+		connectionLabel,
+		EXPERIMENTAL_TAG,
+		isExperimental
+	} from '#lib/printers/integrations-view.ts';
 	import { ISSUES_URL, SETUP_TEXT, guideUrl } from '#lib/printers/setup-steps.ts';
 	import {
 		PRINTER_KIND_INFO,
@@ -20,11 +24,16 @@
 	 * its setup steps above them, no printer-type select. Without it (the plate picker's inline
 	 * "New printer") it is the general form with a type select. `typeChoices` (OctoEverywhere only)
 	 * adds a "Printer type" select that calls `ontype` with the chosen option's key.
+	 * Editing a saved printer can change its connection type on purpose (`switchChoices`, the
+	 * options on offer): the printer keeps its name, print history and plate links; the link is
+	 * reused between two link types unless a new one is pasted, and the server drops everything else
+	 * of the old connection.
 	 */
 	let {
 		org,
 		printer = null,
-		option = null,
+		option: baseOption = null,
+		switchChoices = [],
 		typeChoices = [],
 		ontype,
 		ondone,
@@ -33,12 +42,18 @@
 		org: string;
 		printer?: PrinterPublic | null;
 		option?: ConnectionOptionView | null;
+		switchChoices?: ConnectionOptionView[];
 		typeChoices?: { key: string; label: string }[];
 		ontype?: (key: string) => void;
 		ondone: () => void;
 		oncancel: () => void;
 	} = $props();
 
+	/** The option the maker switched this printer to (null: still the one it was saved with). */
+	let switched = $state<ConnectionOptionView | null>(null);
+	const switching = $derived(!!printer && !!switched);
+	let pickingType = $state(false);
+	const option = $derived(switched ?? baseOption);
 	const brands = printerBrands();
 	const init = () => ({
 		name: printer?.name ?? '',
@@ -55,7 +70,18 @@
 		secrets = {};
 	});
 	const info = $derived(PRINTER_KIND_INFO[f.kind]);
-	const hasSavedLink = $derived(!!printer?.secretsSet.includes('shareLink'));
+	/** Link to link: the saved OctoEverywhere link is reused unless a new one is pasted. */
+	const reuseLink = $derived(
+		!!printer &&
+			!!switched &&
+			baseOption?.via === 'link' &&
+			switched.via === 'link' &&
+			!!printer.secretsSet.includes('shareLink')
+	);
+	/** Saved connection details are only used while the printer keeps its connection type. */
+	const savedSecret = (key: string) =>
+		(!switching || (key === 'shareLink' && reuseLink)) && !!printer?.secretsSet.includes(key);
+	const hasSavedLink = $derived(savedSecret('shareLink'));
 	/** A printer that is never contacted: a name (and model) is all there is. */
 	const isManual = $derived(f.kind === 'manual');
 	const optField = (key: string) => option?.fields.find((x) => x.key === key);
@@ -63,6 +89,33 @@
 		info.secrets.filter((x) => (option ? !!optField(x.key) : x.key !== 'mainboardId'))
 	);
 	const setup = $derived(option ? SETUP_TEXT[option.key] : null);
+	/** Words for an option in the "Change connection type" list. */
+	const choiceLabel = (o: ConnectionOptionView) =>
+		o.via === 'link' ? `OctoEverywhere link (${o.linkPrinterType})` : o.label;
+	const currentLabel = $derived(printer ? connectionLabel(printer) : '');
+	/** Start (or undo) a switch of the saved printer to another connection option. */
+	function switchTo(key: string) {
+		const o = switchChoices.find((x) => x.key === key);
+		if (!printer || !o || o.key === baseOption?.key) {
+			switched = null;
+			if (printer) {
+				f.kind = printer.kind;
+				f.cameraEnabled = printer.cameraEnabled;
+				f.enabled = printer.enabled;
+			}
+		} else {
+			switched = o;
+			f.kind = o.kind;
+			// A not-connected printer has the camera and monitoring off; a connection starts them on.
+			if (printer.kind === 'manual') {
+				f.cameraEnabled = true;
+				f.enabled = true;
+			}
+		}
+		secrets = {};
+		test = null;
+		cam = null;
+	}
 	const canTest = $derived(isManual ? false : !!secrets.shareLink?.trim() || hasSavedLink);
 
 	let busy = $state(false);
@@ -139,9 +192,83 @@
 <!-- eslint-disable svelte/no-navigation-without-resolve -->
 <form class="card pf" onsubmit={save} data-testid="printer-form">
 	<h3>{printer ? `Edit ${printer.name}` : 'Add a printer'}</h3>
+	{#if printer && baseOption && switchChoices.length}
+		<div class="pf-type" data-testid="pf-type">
+			<p class="pf-type-now">
+				Connection type: <b data-testid="pf-type-now"
+					>{switched ? `${choiceLabel(switched)} (not saved yet)` : currentLabel}</b
+				>
+			</p>
+			{#if pickingType || switched}
+				<label class="field"
+					>Change to
+					<select
+						value={(switched ?? baseOption).key}
+						data-testid="pf-switch-type"
+						onchange={(e) => switchTo(e.currentTarget.value)}
+					>
+						{#each switchChoices as c (c.key)}
+							<option value={c.key}
+								>{choiceLabel(c)}{c.key === baseOption.key ? ' (current)' : ''}</option
+							>
+						{/each}
+					</select>
+				</label>
+				{#if switched}
+					<div class="pf-switch-note" role="note" data-testid="pf-switch-note">
+						<p data-testid="pf-switch-text">
+							{#if switched.via === 'manual'}
+								<b>{printer.name}</b> will no longer be contacted: its OctoEverywhere link and key are
+								removed and it is only used to note which printer a print used. It keeps its name, print
+								history and plate links.
+							{:else}
+								This changes how the app talks to <b>{printer.name}</b>.
+								{#if reuseLink}
+									The saved OctoEverywhere link is reused unless you paste a new one; the old
+									printer type's key is not.
+								{:else}
+									Paste the OctoEverywhere shared link below{switched.fields.some(
+										(x) => x.key === 'apiKey'
+									)
+										? ' and the key if the type has one'
+										: ''}: nothing of the old connection is reused.
+								{/if}
+								The printer keeps its name, print history and plate links.
+							{/if}
+						</p>
+						{#if isExperimental(switched)}
+							<p data-testid="pf-switch-experimental">
+								<span class="pf-tag">{EXPERIMENTAL_TAG}</span> This connection type has not been run
+								on every printer yet.
+								<a href={ISSUES_URL} target="_blank" rel="noreferrer noopener"
+									>Tell us how it went</a
+								>
+							</p>
+						{/if}
+						<button
+							class="btn sm"
+							type="button"
+							data-testid="pf-switch-undo"
+							onclick={() => {
+								switchTo(baseOption.key);
+								pickingType = false;
+							}}>Keep the current type</button
+						>
+					</div>
+				{/if}
+			{:else}
+				<button
+					class="btn sm"
+					type="button"
+					data-testid="pf-switch-start"
+					onclick={() => (pickingType = true)}>Change connection type…</button
+				>
+			{/if}
+		</div>
+	{/if}
 	{#if setup && option}
 		{#if printer}
-			<details class="pf-steps" data-testid="pf-steps">
+			<details class="pf-steps" data-testid="pf-steps" open={switching}>
 				<summary>How this is set up</summary>
 				<ol>
 					{#each setup.steps as st (st)}<li>{st}</li>{/each}
@@ -203,10 +330,13 @@
 					type={fld.secret ? 'password' : 'text'}
 					autocomplete="off"
 					autocapitalize="none"
-					required={!!optField(fld.key)?.required && !printer?.secretsSet.includes(fld.key)}
-					value={secrets[fld.key] ?? (fld.secret ? '' : (printer?.identifiers[fld.key] ?? ''))}
-					placeholder={fld.secret && printer?.secretsSet.includes(fld.key)
-						? 'Saved (leave blank to keep)'
+					required={!!optField(fld.key)?.required && !savedSecret(fld.key)}
+					value={secrets[fld.key] ??
+						(fld.secret || switching ? '' : (printer?.identifiers[fld.key] ?? ''))}
+					placeholder={fld.secret && savedSecret(fld.key)
+						? reuseLink && fld.key === 'shareLink'
+							? 'Saved link is reused'
+							: 'Saved (leave blank to keep)'
 						: ''}
 					data-testid="pf-{fld.key}"
 					oninput={(e) => (secrets[fld.key] = e.currentTarget.value)}
@@ -355,6 +485,32 @@
 	.pf-steps summary {
 		cursor: pointer;
 		min-height: 24px;
+	}
+	.pf-type {
+		display: grid;
+		gap: var(--sp-4);
+		justify-items: start;
+	}
+	.pf-type-now {
+		margin: 0;
+		font-size: var(--fs-sm);
+	}
+	.pf-type .field {
+		justify-self: stretch;
+		max-width: 28em;
+	}
+	.pf-switch-note {
+		display: grid;
+		gap: var(--sp-3);
+		justify-items: start;
+		border: 1px solid var(--line);
+		border-left: 4px solid var(--accent);
+		border-radius: var(--r-md);
+		padding: var(--sp-4) var(--sp-5);
+		font-size: var(--fs-sm);
+	}
+	.pf-switch-note p {
+		margin: 0;
 	}
 	.pf-tag {
 		font-size: var(--fs-xs);

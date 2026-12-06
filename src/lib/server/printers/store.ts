@@ -255,6 +255,33 @@ export function secretsForLink(
 	return {}; // a different link (or a cleared one): start from nothing
 }
 
+/**
+ * True when an edit changes the printer's connection type (its `kind`: Elegoo, Klipper, OctoPrint,
+ * Not connected). Such an edit is a fresh connection for the same printer row: nothing stored
+ * about the old connection (API key, mainboard id, last status) is carried over, except what
+ * `carriedLink` allows. An edit that does not name a kind never changes the type.
+ */
+export function connectionTypeChanged(stored: { kind: PrinterKind }, kind: PrinterKind): boolean {
+	return kind !== stored.kind;
+}
+
+/**
+ * A type change between two link-capable types (Elegoo to Klipper) reuses the printer's stored
+ * OctoEverywhere link unless a new one is typed: the link names the printer, not its type. Only
+ * the link's origin is carried; the old type's key, mainboard id and anything else are dropped.
+ * A link typed in the request, even an explicit empty one, wins over the carried one.
+ */
+export function carriedLink(
+	stored: { kind: PrinterKind; secrets: Secrets },
+	kind: PrinterKind,
+	supplied: Secrets | undefined
+): Secrets {
+	if (kind === 'manual' || !supportsShareLink(kind)) return {};
+	if (supplied?.[SHARE_LINK_KEY] !== undefined) return {};
+	const link = shareLinkFor(stored.kind, stored.secrets);
+	return link ? { [SHARE_LINK_KEY]: link.origin } : {};
+}
+
 export async function createPrinter(
 	db: Db,
 	orgId: string,
@@ -309,11 +336,16 @@ export async function updatePrinter(
 	if (!cur) throw new ApiError(404, 'Not found');
 	const p = parsePrinterInput(body, true, cur.kind as PrinterKind);
 	const kind = p.kind ?? (cur.kind as PrinterKind);
-	const kindChanged = kind !== cur.kind;
+	const curSecrets = decryptSecrets(cur.secretEnc);
+	// Another connection type: a fresh connection for the same printer row (name, history and
+	// plate links stay). Only the stored link's origin may carry over, see `carriedLink`.
+	const typeChanged = connectionTypeChanged({ kind: cur.kind as PrinterKind }, kind);
 	const manual = kind === 'manual';
 	const secrets = mergeSecrets(
 		kind,
-		kindChanged ? {} : secretsForLink(kind, decryptSecrets(cur.secretEnc), p.secrets),
+		typeChanged
+			? carriedLink({ kind: cur.kind as PrinterKind, secrets: curSecrets }, kind, p.secrets)
+			: secretsForLink(kind, curSecrets, p.secrets),
 		p.secrets
 	);
 	const linked = !!shareLinkFor(kind, secrets);
@@ -332,6 +364,11 @@ export async function updatePrinter(
 	if (p.catalogId !== undefined) set.catalogId = p.catalogId;
 	if (p.enabled !== undefined) set.enabled = p.enabled;
 	if (p.cameraEnabled !== undefined && !manual) set.cameraEnabled = p.cameraEnabled;
+	if (typeChanged) {
+		// What the old connection last reported says nothing about the new one.
+		set.lastStatus = null;
+		set.lastSeenAt = null;
+	}
 	return db.transaction(async (tx) => {
 		// A printer that becomes (or stays) a link printer counts against the cap, except when this
 		// edit only tidies it (pause, rename) or it was one already.
@@ -374,10 +411,13 @@ export async function configFromInput(
 	const p = parsePrinterInput({ ...o, name: 'test', kind }, true, kind);
 	if (kind === 'manual')
 		return { id: stored?.id ?? 'test', kind, host: MANUAL_HOST_PLACEHOLDER, secrets: {} };
-	const keep =
-		stored && stored.kind === kind
-			? secretsForLink(kind, decryptSecrets(stored.secretEnc), p.secrets)
-			: {};
+	const storedSecrets = stored ? decryptSecrets(stored.secretEnc) : {};
+	// A test before saving a type change uses the same carried link the save would.
+	const keep = !stored
+		? {}
+		: connectionTypeChanged({ kind: stored.kind as PrinterKind }, kind)
+			? carriedLink({ kind: stored.kind as PrinterKind, secrets: storedSecrets }, kind, p.secrets)
+			: secretsForLink(kind, storedSecrets, p.secrets);
 	const secrets = mergeSecrets(kind, keep, p.secrets);
 	if (!shareLinkFor(kind, secrets)) bad('Paste the OctoEverywhere shared link');
 	return { id: stored?.id ?? 'test', kind, host: SHARE_LINK_HOST_PLACEHOLDER, secrets };
