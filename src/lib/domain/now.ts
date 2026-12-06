@@ -34,6 +34,21 @@ export function plateOf(view: BuildView, slug: string): Plate | null {
 	return view.plates.find((p) => p.parts.includes(slug)) ?? null;
 }
 
+/**
+ * The plate a Printing part is shown on: when it sits on several plates, the one a live linked job
+ * names for it; otherwise (no job, or the job names none of its plates) the first.
+ */
+function shownPlate(view: BuildView, slug: string): Plate | null {
+	const on = view.plates.filter((p) => p.parts.includes(slug));
+	if (on.length > 1)
+		for (const j of view.liveJobPlates ?? []) {
+			if (j.plate == null || !j.slugs.includes(slug)) continue;
+			const hit = on.find((p) => p.number === j.plate);
+			if (hit) return hit;
+		}
+	return on[0] ?? null;
+}
+
 export function nowPrinting(view: BuildView): NowCard[] {
 	// Parts between the runs of a multi-run plate are marked Printing but nothing is on the printer.
 	const printing = view.parts.filter(
@@ -41,7 +56,7 @@ export function nowPrinting(view: BuildView): NowCard[] {
 	);
 	const byPlate = new Map<number, PartDef[]>();
 	for (const p of printing) {
-		const pl = plateOf(view, p.slug);
+		const pl = shownPlate(view, p.slug);
 		if (!pl) continue;
 		byPlate.set(pl.number, [...(byPlate.get(pl.number) ?? []), p]);
 	}

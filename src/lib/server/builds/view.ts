@@ -60,7 +60,10 @@ import { canEditRole, normalizeRole } from '../access';
 import { layoutBed } from '#lib/printers/layout-bed.ts';
 
 /** Printer jobs linked to the build that are running right now (printing or paused). */
-export async function loadLiveJobs(db: DbOrTx, buildId: string): Promise<LiveJobs> {
+export async function loadLiveJobs(
+	db: DbOrTx,
+	buildId: string
+): Promise<LiveJobs & { jobs: { plate: number | null; slugs: string[] }[] }> {
 	const rows = await db
 		.select({ plateNumber: printerJobs.plateNumber, partSlugs: printerJobs.partSlugs })
 		.from(printerJobs)
@@ -69,6 +72,7 @@ export async function loadLiveJobs(db: DbOrTx, buildId: string): Promise<LiveJob
 		);
 	return {
 		count: rows.length,
+		jobs: rows.map((r) => ({ plate: r.plateNumber, slugs: r.partSlugs ?? [] })),
 		slugs: rows.flatMap((r) => r.partSlugs ?? []),
 		plates: rows.map((r) => r.plateNumber).filter((n): n is number => n != null)
 	};
@@ -716,6 +720,7 @@ export async function loadBuildView(
 		photos: photoRows.map(photoOf),
 		handoff,
 		started: undefined as never,
+		liveJobPlates: liveJobs?.jobs,
 		skipped,
 		customPieces
 	};

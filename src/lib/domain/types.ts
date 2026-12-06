@@ -332,6 +332,11 @@ export interface BuildView {
 	printTemplate?: PrintTemplateInfo | null;
 	/** Whether the build has started printing (see `buildStarted`); `started.started` is false for drafts. */
 	started: StartedInfo;
+	/**
+	 * Live (printing / paused) printer jobs linked to the build: the plate each names and its part slugs.
+	 * Lets "Now printing" show a split part on the plate that is actually running. Absent in fixtures.
+	 */
+	liveJobPlates?: { plate: number | null; slugs: string[] }[];
 	/** Parts the maker marked "Not printing" (restorable), kit parts first. Not in `parts`, `state` or any total. */
 	skipped: SkippedPart[];
 	/** Custom parts and plates uploaded to this build; their parts are in `parts` (section 'Custom'), never in `allParts`. */
