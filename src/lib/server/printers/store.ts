@@ -327,49 +327,55 @@ export async function updatePrinter(
 	const harmless = Object.entries(o).every(
 		([k, v]) => k === 'name' || (k === 'enabled' && v === false)
 	);
-	const cur = await first(
-		db
-			.select()
-			.from(printers)
-			.where(and(eq(printers.id, id), eq(printers.organizationId, orgId)))
-	);
-	if (!cur) throw new ApiError(404, 'Not found');
-	const p = parsePrinterInput(body, true, cur.kind as PrinterKind);
-	const kind = p.kind ?? (cur.kind as PrinterKind);
-	const curSecrets = decryptSecrets(cur.secretEnc);
-	// Another connection type: a fresh connection for the same printer row (name, history and
-	// plate links stay). Only the stored link's origin may carry over, see `carriedLink`.
-	const typeChanged = connectionTypeChanged({ kind: cur.kind as PrinterKind }, kind);
-	const manual = kind === 'manual';
-	const secrets = mergeSecrets(
-		kind,
-		typeChanged
-			? carriedLink({ kind: cur.kind as PrinterKind, secrets: curSecrets }, kind, p.secrets)
-			: secretsForLink(kind, curSecrets, p.secrets),
-		p.secrets
-	);
-	const linked = !!shareLinkFor(kind, secrets);
-	if (!harmless && !manual && !linked) bad('Paste the OctoEverywhere shared link');
-	const set: Partial<typeof printers.$inferInsert> = {
-		secretEnc: Object.keys(secrets).length ? encryptSecrets(secrets) : null
-	};
-	if (p.name !== undefined) set.name = p.name;
-	if (p.kind !== undefined) set.kind = p.kind;
-	if (manual) {
-		set.host = MANUAL_HOST_PLACEHOLDER;
-		set.cameraEnabled = false;
-	} else if (linked) {
-		set.host = SHARE_LINK_HOST_PLACEHOLDER; // the link is the destination
-	}
-	if (p.catalogId !== undefined) set.catalogId = p.catalogId;
-	if (p.enabled !== undefined) set.enabled = p.enabled;
-	if (p.cameraEnabled !== undefined && !manual) set.cameraEnabled = p.cameraEnabled;
-	if (typeChanged) {
-		// What the old connection last reported says nothing about the new one.
-		set.lastStatus = null;
-		set.lastSeenAt = null;
-	}
 	return db.transaction(async (tx) => {
+		// The per-workspace lock the cap checks take too (re-entrant inside this transaction), then
+		// the row itself: every decision below, and everything written, comes from this locked row,
+		// so two overlapping edits (a kind switch racing another edit or a create at the cap) cannot
+		// decide from a stale one.
+		await advisoryLock(tx, 'quota:printers:' + orgId);
+		const cur = await first(
+			tx
+				.select()
+				.from(printers)
+				.where(and(eq(printers.id, id), eq(printers.organizationId, orgId)))
+				.for('update')
+		);
+		if (!cur) throw new ApiError(404, 'Not found');
+		const p = parsePrinterInput(body, true, cur.kind as PrinterKind);
+		const kind = p.kind ?? (cur.kind as PrinterKind);
+		const curSecrets = decryptSecrets(cur.secretEnc);
+		// Another connection type: a fresh connection for the same printer row (name, history and
+		// plate links stay). Only the stored link's origin may carry over, see `carriedLink`.
+		const typeChanged = connectionTypeChanged({ kind: cur.kind as PrinterKind }, kind);
+		const manual = kind === 'manual';
+		const secrets = mergeSecrets(
+			kind,
+			typeChanged
+				? carriedLink({ kind: cur.kind as PrinterKind, secrets: curSecrets }, kind, p.secrets)
+				: secretsForLink(kind, curSecrets, p.secrets),
+			p.secrets
+		);
+		const linked = !!shareLinkFor(kind, secrets);
+		if (!harmless && !manual && !linked) bad('Paste the OctoEverywhere shared link');
+		const set: Partial<typeof printers.$inferInsert> = {
+			secretEnc: Object.keys(secrets).length ? encryptSecrets(secrets) : null
+		};
+		if (p.name !== undefined) set.name = p.name;
+		if (p.kind !== undefined) set.kind = p.kind;
+		if (manual) {
+			set.host = MANUAL_HOST_PLACEHOLDER;
+			set.cameraEnabled = false;
+		} else if (linked) {
+			set.host = SHARE_LINK_HOST_PLACEHOLDER; // the link is the destination
+		}
+		if (p.catalogId !== undefined) set.catalogId = p.catalogId;
+		if (p.enabled !== undefined) set.enabled = p.enabled;
+		if (p.cameraEnabled !== undefined && !manual) set.cameraEnabled = p.cameraEnabled;
+		if (typeChanged) {
+			// What the old connection last reported says nothing about the new one.
+			set.lastStatus = null;
+			set.lastSeenAt = null;
+		}
 		// A printer that becomes (or stays) a link printer counts against the cap, except when this
 		// edit only tidies it (pause, rename) or it was one already.
 		if (linked && !harmless && cur.host !== SHARE_LINK_HOST_PLACEHOLDER)

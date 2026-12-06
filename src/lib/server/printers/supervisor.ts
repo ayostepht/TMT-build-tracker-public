@@ -3,7 +3,7 @@
  * `printers` row (throttled), pushes it to the team's SSE stream and feeds the job lifecycle.
  * One instance per process (`getSupervisor`); started from `startup()`.
  */
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { first } from '../db';
 import type { PrinterStatus } from '#lib/printers/status.ts';
 import { SHARE_LINK_HOST_PLACEHOLDER, shareLinkFor } from '#lib/printers/share-link.ts';
@@ -20,6 +20,8 @@ import type { PrinterKind } from '#lib/printers/status.ts';
 const WRITE_EVERY_MS = 10_000;
 
 interface Conn {
+	/** The printer type this connection was made for (a write is refused once the row has another). */
+	kind: PrinterKind;
 	handle: AdapterHandle;
 	unsub: () => void;
 	lastWrite: number;
@@ -80,6 +82,7 @@ export class Supervisor {
 			return;
 		}
 		const conn: Conn = {
+			kind: cfg.kind,
 			handle,
 			unsub: () => {},
 			lastWrite: 0,
@@ -88,8 +91,9 @@ export class Supervisor {
 			next: null,
 			chain: Promise.resolve()
 		};
-		conn.unsub = handle.status$((s) => this.onStatus(printerId, conn, s));
+		// Registered before subscribing: a status replayed on subscribe is already this connection's.
 		this.conns.set(printerId, conn);
+		conn.unsub = handle.status$((s) => this.onStatus(printerId, conn, s));
 	}
 
 	/** Drop a connection (printer deleted). */
@@ -147,6 +151,10 @@ export class Supervisor {
 
 	private async handleStatus(printerId: string, conn: Conn, s: PrinterStatus): Promise<void> {
 		{
+			// A connection that was replaced or closed (an edit, a type switch, a removal) writes and
+			// emits nothing: its status belongs to a connection the printer no longer has.
+			const current = () => this.conns.get(printerId) === conn;
+			if (!current()) return;
 			const now = Date.now();
 			const row = await first(
 				this.db
@@ -155,6 +163,7 @@ export class Supervisor {
 					.where(eq(printers.id, printerId))
 			);
 			if (!row) return this.disconnect(printerId);
+			if (!current()) return;
 			const key = `${s.state}|${s.fileName ?? ''}`;
 			if (key !== conn.lastKey || now - conn.lastWrite >= this.writeEveryMs) {
 				conn.lastKey = key;
@@ -163,8 +172,16 @@ export class Supervisor {
 					lastStatus: s as unknown as Record<string, unknown>
 				};
 				if (s.state !== 'offline') set.lastSeenAt = new Date(now);
-				await this.db.update(printers).set(set).where(eq(printers.id, printerId));
+				// Also conditional on the type: a switch that commits between the check above and this
+				// write has cleared the status, and the old type's one must not come back.
+				const done = await this.db
+					.update(printers)
+					.set(set)
+					.where(and(eq(printers.id, printerId), eq(printers.kind, conn.kind)))
+					.returning({ id: printers.id });
+				if (!done.length) return;
 			}
+			if (!current()) return;
 			const jobsChanged =
 				s.state !== 'offline' &&
 				(await processStatus(this.db, printerId, s, new Date(now))).changed;

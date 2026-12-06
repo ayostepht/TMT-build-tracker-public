@@ -322,3 +322,76 @@ describe('access rules of the PATCH route', () => {
 		expect((await getPrinter(db, octo.id))?.kind).toBe('octoprint');
 	});
 });
+
+describe('overlapping edits', () => {
+	it('two concurrent switches and a create at the cap: the cap holds and the row is consistent', async () => {
+		const { octo, manual } = await seed(); // two link printers in o, one manual
+		vi.stubEnv('QUOTA_LINK_PRINTERS_PER_WORKSPACE', '2');
+		const results = await Promise.allSettled([
+			updatePrinter(db, octo.id, 'o', { kind: 'manual' }),
+			updatePrinter(db, octo.id, 'o', { kind: 'moonraker', secrets: { shareLink: L2 } }),
+			createPrinter(db, 'o', 'u1', {
+				name: 'New',
+				kind: 'octoprint',
+				secrets: { shareLink: L1, apiKey: 'K' }
+			}),
+			updatePrinter(db, manual.id, 'o', { kind: 'moonraker', secrets: { shareLink: L1 } })
+		]);
+		expect(results.every((r) => r.status === 'fulfilled' || r.reason instanceof QuotaError)).toBe(
+			true
+		);
+		const rows = await db.select().from(printers).where(eq(printers.organizationId, 'o'));
+		expect(rows.filter((r) => r.host === 'octoeverywhere').length).toBeLessThanOrEqual(2);
+		for (const r of rows) {
+			const secrets = decryptSecrets(r.secretEnc);
+			if (r.kind === 'manual') expect(r.secretEnc).toBeNull();
+			else expect(secrets.shareLink).toMatch(/^https:\/\/shared-/);
+			expect(r.host).toBe(r.kind === 'manual' ? 'manual' : 'octoeverywhere');
+		}
+	});
+
+	it('a rename racing a switch cannot put the old secrets back', async () => {
+		const { octo } = await seed();
+		for (let i = 0; i < 5; i++) {
+			await Promise.all([
+				updatePrinter(db, octo.id, 'o', { kind: i % 2 ? 'octoprint' : 'manual' }).catch(() => {}),
+				updatePrinter(db, octo.id, 'o', { name: `n${i}` })
+			]);
+			const r = (await getPrinter(db, octo.id))!;
+			if (r.kind === 'manual') expect(r.secretEnc).toBeNull();
+		}
+	});
+});
+
+describe('supervisor: a replaced connection writes nothing', () => {
+	it('an old connection status after a switch or refresh does not come back', async () => {
+		const { octo } = await seed();
+		const cbs: ((s: unknown) => void)[] = [];
+		const fake = () => ({
+			status$: (cb: (s: never) => void) => {
+				cbs.push(cb as never);
+				return () => {};
+			},
+			close: () => {}
+		});
+		const { Supervisor } = await import('./supervisor');
+		const sup = new Supervisor(db, {
+			'elegoo-sdcp': fake,
+			moonraker: fake,
+			octoprint: fake,
+			manual: fake
+		} as never);
+		await sup.start(); // octo (octoprint) and elegoo connect; both enabled
+		const oldCb = cbs[cbs.length - 1];
+		await sup.refresh(octo.id);
+		await updatePrinter(db, octo.id, 'o', { kind: 'moonraker' }); // switch, cleared status
+		// The old connection reports late (before the supervisor was told): the type no longer matches.
+		for (const cb of cbs) cb({ state: 'printing', progress: 10, fileName: 'x.gcode' });
+		await sup.idle();
+		void oldCb;
+		const r = (await getPrinter(db, octo.id))!;
+		expect(r.lastStatus).toBeNull();
+		expect(r.lastSeenAt).toBeNull();
+		sup.stop();
+	});
+});
