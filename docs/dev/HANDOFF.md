@@ -28,6 +28,40 @@ _Updated 2026-12-06. Rewrite in place; see "Handoff doc" in `CLAUDE.md`. Durable
 
 ## State
 
+- **Port of the sibling's changes since its #151, in flight (2026-12-06).** The maintainer
+  asked for it; a project-manager session runs two sub-sessions and writes this file. **No
+  merge without the maintainer's go-ahead** (merging is deploying). Nothing goes to the
+  sibling from this work.
+  - **#58 open, ready** (`port/printer-connection-switch`, head abf8ea2, no migration;
+    sibling #150, the Moonraker part of #139, #154): an existing printer can change its
+    connection type from the Edit form (link to link carries only the saved link; to and
+    from "Not connected"); Klipper through a link reads chamber temperature and the file's
+    slicer time and layer total; `octoeverywhere-klipper` is verified on hardware. Verifier
+    and security review ran twice (three lows, all fixed: `updatePrinter` now runs under the
+    team's printer lock with the row locked; the supervisor drops statuses and events of a
+    replaced connection); `public-ci` green. Not run against a real printer or link. Open
+    notes: `printer_jobs` has no "one active job per printer" guard (predates the port);
+    replacing a link with one of the same type keeps the old status for one cycle.
+  - **#59 open, ready** (`fix/split-part-figures`, head 0e0c4aa, no migration; sibling
+    #115, #155, #160): one status badge on single-part plates and "Print some pieces…" in
+    every part menu; "Keep my plates" gives each matching uploaded plate its own file time
+    and grams; a part on several figure-less plates counts once; the Now printing card
+    follows the plate its live job is linked to (`BuildView.liveJobPlates`). Verifier,
+    security review (nothing found) and `public-ci` green. Specs that need a plate heading
+    badge must use a plate with two or more parts.
+  - **In progress: pieces per plate** (branch `feat/plate-part-pieces`, stacked on #59;
+    sibling #162; **migration `0004`**, `build_plates.part_pieces` jsonb with a default,
+    additive). Before it merges: the maintainer's `pg_dump` and a rehearsal on a restored
+    copy. Found on the way and fixed there: a refused automatic printer link still wrote a
+    "started printing a file" activity row (`mutateBuildSystem` ignored `Outcome.skip`); the
+    sibling's #162 very likely has the same gap, not yet offered there.
+  - Merge order when the maintainer says so: #59, then #58 (merge `main` in for the
+    `CHANGELOG.md` conflict), then the migration pull request after the backup.
+  - Not ported, on purpose: Snapmaker U1, the COSMOS network option, `:PORT/path` camera
+    addresses, Spoolman per printer (LAN or Spoolman only).
+  - Cloud sessions: the pinned Playwright wants a newer Chromium than the container has;
+    agents use an untracked config that only sets `executablePath`. CI is unaffected.
+
 - **Live: the code of `main` through #55** (twelfth deploy, confirmed by the maintainer
   2026-12-01: "Works great on hosted"; see `docs/dev/CHANGELOG.md`). Before it: `main` a84c7bf (tenth deploy, confirmed
   2026-11-29: "deployed and looking great"). It holds everything through #46: the color
