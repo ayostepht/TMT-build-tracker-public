@@ -31,6 +31,8 @@ import {
 } from '#lib/domain/plates-match.ts';
 import { planPlateParts, twinGroups } from '#lib/domain/twins.ts';
 import { customMapProblems } from '#lib/domain/custom-map.ts';
+import { checkUploadPieces } from '#lib/domain/upload-pieces.ts';
+import { prunePartPieces, type PiecesProposal } from '#lib/domain/plate-pieces.ts';
 import { cleanText } from '#lib/domain/file-text.ts';
 import { toStoredSummary, type StoredSummary, type ThreeMfSummary } from '#lib/domain/threemf.ts';
 import type { BuildView } from '#lib/domain/types.ts';
@@ -307,6 +309,7 @@ export async function setPlateLayout(
 				runs: p.runs,
 				perPartRuns: p.perPartRuns ?? false,
 				parts: p.parts,
+				partPieces: {},
 				source: `layout:${key}`
 			});
 		await reattachCustom();
@@ -539,6 +542,26 @@ function parseMapping(v: unknown, view: BuildView): Record<string, string | null
 	return out;
 }
 
+/**
+ * `partPieces` from the body: plate number -> part slug -> piece indexes (whole numbers). Anything of another
+ * shape is a 400. Whether the lists are right is `checkUploadPieces`'s verdict.
+ */
+function parsePartPiecesBody(v: unknown): PiecesProposal {
+	if (!isObj(v)) return bad('partPieces must be an object');
+	const out: PiecesProposal = {};
+	for (const [plate, per] of Object.entries(v)) {
+		if (!/^\d{1,5}$/.test(plate) || !isObj(per)) bad('partPieces must map plate numbers to parts');
+		const entry: Record<string, number[]> = Object.create(null);
+		for (const [slug, list] of Object.entries(per as Obj)) {
+			if (!Array.isArray(list) || list.length > 200 || !list.every((i) => Number.isInteger(i)))
+				bad('partPieces lists whole piece numbers');
+			entry[slug] = list as number[];
+		}
+		out[+plate] = entry;
+	}
+	return out;
+}
+
 /** The typed time and typed grams of a stored plate (what survives a plate being written again). */
 function manualsOf(o: CustomPlateRow): PlateManuals {
 	const typed = gramsSourceOf(o, undefined, false) === 'user' && (o.slicerGrams ?? 0) > 0;
@@ -678,6 +701,26 @@ export async function applyUpload(
 			);
 			for (const [plate, why] of problems) bad(`Plate ${plate}: ${why}`);
 			const customRows = rows.filter(isCustomRow);
+			// Pieces per plate ("Use these plates" only). A client that sends `partPieces` (the upload review always
+			// does) must list every piece of a part that sits on two or more plates exactly once; one that sends
+			// nothing keeps the whole-part behaviour. Custom plates and multi-run plates never take a list.
+			let piecesByPlate: PiecesProposal = {};
+			if (mode === 'plates' && b.partPieces !== undefined) {
+				const check = checkUploadPieces(
+					view.allParts,
+					rows
+						.filter((r) => !isCustomRow(r))
+						.map((r) => ({
+							number: r.pl.index,
+							parts: r.slugs,
+							runs: r.plan.runs,
+							perPartRuns: r.plan.perPartRuns
+						})),
+					parsePartPiecesBody(b.partPieces)
+				);
+				if (!check.ok) bad(check.messages.join('. '));
+				piecesByPlate = check.assignment;
+			}
 			const kitMapping = Object.fromEntries(
 				Object.entries(mapping).map(([k, v]) => [k, v && customParts.has(v) ? null : v])
 			);
@@ -819,16 +862,17 @@ export async function applyUpload(
 				if (b.arrange === true) {
 					// re-read the view so the arrangement sees the new data
 					const fresh = (await loadBuildView(tx, buildId, userId))!;
+					const footprints = await loadFootprints(tx, fresh.build.templateId);
 					const plan = await planForBuild(
 						tx,
 						fresh,
-						await loadFootprints(tx, fresh.build.templateId),
+						footprints,
 						await layoutHintFor(tx, fresh.build.templateId)
 					);
 					if (plan) {
 						convertedRuns = await convertPlateRuns(tx, buildId, fresh);
 						clearBuildThumbs(buildId);
-						await writePlan(tx, buildId, plan);
+						await writePlan(tx, buildId, plan, undefined, { parts: fresh.parts, footprints });
 						arranged = true;
 					}
 				}
@@ -975,6 +1019,7 @@ export async function applyUpload(
 					runs: plan.runs,
 					perPartRuns: plan.perPartRuns,
 					parts: slugs,
+					partPieces: prunePartPieces(slugs, piecesByPlate[pl.index]),
 					...carryManuals(manual),
 					...(carried
 						? {}
@@ -1117,17 +1162,21 @@ export async function arrangeForPrinter(
 	let result = { plates: 0, convertedRuns: 0, warnings: [] as ArrangeWarning[] };
 	await mutateBuild(db, buildId, userId, async (tx, view) => {
 		if (!view.printer) bad('Choose a printer first');
+		const footprints = await loadFootprints(tx, view.build.templateId);
 		const plan = (await planForBuild(
 			tx,
 			view,
-			await loadFootprints(tx, view.build.templateId),
+			footprints,
 			await layoutHintFor(tx, view.build.templateId)
 		))!;
 		const convertRuns = await guardPlateReplace(tx, buildId, view, flags);
 		requireConversion(view, convertRuns);
 		const convertedRuns = await convertPlateRuns(tx, buildId, view);
 		clearBuildThumbs(buildId);
-		const plates = await writePlan(tx, buildId, plan);
+		const plates = await writePlan(tx, buildId, plan, undefined, {
+			parts: view.parts,
+			footprints
+		});
 		result = { plates, convertedRuns, warnings: plan.result.warnings };
 		return {
 			kind: 'plates.arrange',

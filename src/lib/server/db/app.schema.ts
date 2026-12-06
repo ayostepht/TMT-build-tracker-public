@@ -515,6 +515,14 @@ export const buildPlates = pgTable(
 			.$type<string[]>()
 			.notNull()
 			.default(sql`'[]'::jsonb`),
+		/**
+		 * Pieces of a multi-piece part this plate carries: part slug -> the component indexes of that
+		 * part printed on this plate. An absent slug means the whole part; `{}` = nothing recorded.
+		 */
+		partPieces: jsonb('part_pieces')
+			.$type<Record<string, number[]>>()
+			.notNull()
+			.default(sql`'{}'::jsonb`),
 		slicerGrams: doublePrecision('slicer_grams'),
 		/** Where slicerGrams / slicerByPart came from: 'user' (typed), 'file' (sliced 3MF), 'printer'. Null = older row; the reader infers it. */
 		slicerGramsSource: text('slicer_grams_source').$type<'user' | 'file' | 'printer'>(),

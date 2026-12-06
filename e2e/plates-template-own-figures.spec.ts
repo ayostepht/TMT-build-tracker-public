@@ -59,6 +59,17 @@ test('two plates with the same part take the time and grams of their own file pl
 	// 1. The unsliced project, "Use these plates": harness on plates 1 and 2, wing on 3.
 	await open(false);
 	await dlg.getByTestId('outcome-plates').check();
+	// The harness has 9 pieces and sits on two plates: every piece must be on one of them before
+	// "Use these plates" works. The names prefill the two straps on plate 1; the rest go to plate 2.
+	const pickers = dlg.getByTestId('upload-pieces');
+	await expect(pickers).toHaveCount(2);
+	for (let i = 0; i < 9; i++) {
+		const first = pickers.nth(0).locator(`input[data-piece="${i}"]`);
+		if (!(await first.isChecked()))
+			await pickers.nth(1).locator(`input[data-piece="${i}"]`).check();
+	}
+	await expect(dlg.getByTestId('pieces-blocked')).toHaveCount(0);
+	await expect(dlg.getByTestId('apply-upload')).toBeEnabled();
 	await dlg.getByTestId('apply-upload').click();
 	await expect(
 		page.getByRole('status').filter({ hasText: 'Plates organized from project.3mf' })

@@ -1,6 +1,12 @@
 <script lang="ts">
 	import type { Plate } from '#lib/domain/types.ts';
-	import { betweenRuns, printingPieces } from '#lib/domain/index.ts';
+	import {
+		betweenRuns,
+		platePartProgress,
+		platePieces,
+		printingPieces,
+		splittableParts
+	} from '#lib/domain/index.ts';
 	import { defaultRunParts } from '#lib/domain/run-choice.ts';
 	import { printerStoreFor } from '#lib/client/printer-store.svelte.ts';
 	import { getBuildCtx, filLabel } from './build-context.svelte.ts';
@@ -9,6 +15,7 @@
 	import StatusBadge from './StatusBadge.svelte';
 	import PartPickSheet, { type PickItem } from './PartPickSheet.svelte';
 	import PartPiecesAction, { piecesOffered } from './PartPiecesAction.svelte';
+	import PlatePiecesSheet from './PlatePiecesSheet.svelte';
 
 	/**
 	 * THE status / start / finish / log control for a plate, used on the Print tab (plate headings and
@@ -65,7 +72,9 @@
 	let logPicked = $state<string[] | null>(null);
 	let logSome = $state(false);
 
-	const status = (s: string) => ctx.view.state[s]?.status;
+	// A part split over plates reads this plate's own status (its pieces on this plate), not the part's.
+	const status = (s: string) =>
+		platePartProgress(ctx.view, plate.number, s)?.status ?? ctx.view.state[s]?.status;
 	const scope = $derived(only ? [only] : plate.parts);
 	// "On the printer" = Printing with a run actually under way; a part between the runs of a
 	// multi-run plate is still marked Printing but is not on the printer.
@@ -166,7 +175,20 @@
 	);
 	// The status menu's extra actions (below the statuses): "Print some parts…" or "Print some pieces…".
 	let piecesPicking = $state(false);
-	const offerPieces = $derived(!!pieceSlug && piecesOffered(ctx, pieceSlug));
+	// "Pieces on this plate…": a part with several pieces that is also on another plate (editors, builds).
+	let assigning = $state<string | null>(null);
+	let assignOpen = $state(false);
+	const splittable = $derived(
+		ctx.canEdit &&
+			ctx.view.build.kind === 'build' &&
+			badge &&
+			!only &&
+			!plate.perPartRuns &&
+			plate.runs <= 1
+			? splittableParts(ctx.view, plate)
+			: []
+	);
+	const offerPieces = $derived(!!pieceSlug && piecesOffered(ctx, pieceSlug, plate.number));
 	const extras = $derived.by(() => {
 		const out: { label: string; testid: string; ariaLabel: string; run: () => void }[] = [];
 		// "Not printing" (the plate, or on a one-part-per-run plate this part) comes first so the
@@ -176,6 +198,7 @@
 			ctx.canEdit &&
 			sk.length &&
 			!sk.some((s) => status(s) === 'Printing') &&
+			!sk.some((s) => platePieces(ctx.view, plate, s)) &&
 			!sk.every((s) => status(s) === 'Printed')
 		)
 			out.push({
@@ -202,6 +225,16 @@
 				run: () => (piecesPicking = true)
 			});
 		}
+		for (const sp of splittable)
+			out.push({
+				label: splittable.length > 1 ? `Pieces of ${sp.name}…` : 'Pieces on this plate…',
+				testid: 'plate-pieces',
+				ariaLabel: `Pieces of ${sp.name} on plate ${plate.number}`,
+				run: () => {
+					assigning = sp.slug;
+					assignOpen = true;
+				}
+			});
 		return out;
 	});
 	// Some parts: one start for exactly them. All of what is left is the plate's own Printing action,
@@ -214,7 +247,7 @@
 		} else if (hasPrinter) {
 			someSlugs = picked;
 			where = true;
-		} else void ctx.startParts(picked, partsLabel(picked.length));
+		} else void ctx.startParts(picked, partsLabel(picked.length), undefined, plate.number);
 	}
 	const pickItems = $derived<PickItem[]>(
 		idle.map((s) => {
@@ -232,7 +265,7 @@
 		if (s === 'Printing') {
 			if (!startSlugs.length) return;
 			if (hasPrinter) where = true;
-			else void ctx.startParts(startSlugs, startLabel);
+			else void ctx.startParts(startSlugs, startLabel, undefined, plate.number);
 		} else if (s === 'Printed') open = true;
 		else if (s === 'To print') void takeOff();
 	}
@@ -266,6 +299,7 @@
 		{#if pieceSlug}
 			<PartPiecesAction
 				slug={pieceSlug}
+				plateNumber={plate.number}
 				bind:picking={piecesPicking}
 				onwhole={() => pick('Printing')}
 			/>
@@ -283,6 +317,11 @@
 	{/if}
 </span>
 {#if ctx.canEdit}
+	{#if assigning}<PlatePiecesSheet
+			slug={assigning}
+			bind:open={assignOpen}
+			plateNumber={plate.number}
+		/>{/if}
 	<PartPickSheet
 		bind:open={picking}
 		title="Print some parts of plate {plate.number}"

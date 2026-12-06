@@ -2,7 +2,11 @@ import { randomUUID } from 'node:crypto';
 import { and, eq, inArray } from 'drizzle-orm';
 import {
 	applyRun,
+	betweenRuns,
+	expandPlateRun,
 	MAX_PIECES,
+	platePieces,
+	splitPlates,
 	pieceListError,
 	piecesLeft,
 	printingPieces,
@@ -624,10 +628,47 @@ export async function printingAction(
 					// Every piece still to print is the whole-part print.
 					if (comps.length === piecesLeft(view, slug).length) comps = null;
 				}
+				// A plate-level start: a part split over plates prints only this plate's pieces, and not
+				// while another plate of the same part is on a printer (first version).
+				const plateNumber = optNum(body.plateNumber, 'plateNumber') ?? null;
+				if (plateNumber !== null) {
+					if (!view.plates.some((p) => p.number === plateNumber)) bad('Unknown plate');
+					for (const slug of slugs) {
+						if (!platePieces(view, plateNumber, slug)) continue;
+						const st = view.state[slug];
+						if (st.status === 'Printing' && !betweenRuns(view, slug)) {
+							const name = view.parts.find((p) => p.slug === slug)?.name ?? slug;
+							const on = printingPieces(view, slug);
+							const where = on
+								? splitPlates(view, slug).find((p) =>
+										platePieces(view, p, slug)!.some((i) => on.includes(i))
+									)
+								: null;
+							bad(
+								`${name} is already printing${where ? ` (plate ${where.number})` : ''}. Finish or take that print off the printer before starting plate ${plateNumber}.`
+							);
+						}
+					}
+				}
 				return {
 					kind: 'printing.start',
-					payload: { slugs, ...(comps ? { comps } : {}), ...(printer ? { printer } : {}) },
-					patches: startPrinting(view, slugs, now, await liveJobStart(tx, buildId, slugs), comps)
+					payload: {
+						slugs,
+						// Only for a part split over plates: the sentence names the plate.
+						...(plateNumber !== null && slugs.some((s) => platePieces(view, plateNumber, s))
+							? { plateNumber }
+							: {}),
+						...(comps ? { comps } : {}),
+						...(printer ? { printer } : {})
+					},
+					patches: startPrinting(
+						view,
+						slugs,
+						now,
+						await liveJobStart(tx, buildId, slugs),
+						comps,
+						plateNumber
+					)
 				};
 			}
 			case 'stop': {
@@ -863,23 +904,33 @@ async function runOutcome(
 			};
 		}
 
-		const runId = await insert(input, plannedSeconds);
+		// A plate print that carries a split part is logged as piece runs of that plate's pieces (plus
+		// one plate run for its other parts), with explicit piece lists (see `expandPlateRun`).
+		const rows = expandPlateRun(view, input);
+		const ids: string[] = [];
+		for (const [i, r] of rows.entries()) ids.push(await insert(r, i === 0 ? plannedSeconds : null));
+		const runId = ids[0];
 		return {
 			runId,
-			runIds: [runId],
+			runIds: ids,
 			outcome: {
 				kind: 'run.add',
 				payload: {
 					runId,
+					...(ids.length > 1 ? { runIds: ids } : {}),
 					plateNumber,
-					partSlug,
-					partSlugs,
-					...(comps ? { comps } : {}),
+					partSlug: rows.length === 1 ? rows[0].partSlug : partSlug,
+					partSlugs: rows.length === 1 ? rows[0].partSlugs : partSlugs,
+					...(rows.length === 1 && rows[0].comps?.length
+						? { comps: rows[0].comps }
+						: comps
+							? { comps }
+							: {}),
 					grams: input.grams,
 					result: input.result,
 					...auto
 				},
-				patches: applyRun(view, input, now, { livePrinting: live })
+				patches: rows.flatMap((r) => applyRun(view, r, now, { livePrinting: live }))
 			}
 		};
 	}
@@ -1136,7 +1187,9 @@ export async function undoRun(
 		}
 		removed = rows.map((x) => x.id);
 		await tx.delete(printRuns).where(inArray(printRuns.id, removed));
-		const split = rows.length > 1;
+		// Two rows of different results are a Partial's halves; equal results are one plate print
+		// logged as a plate run plus piece runs of a split part.
+		const split = rows.length > 1 && rows.some((x) => x.result !== rows[0].result);
 		return {
 			kind: 'run.undo',
 			payload: split
@@ -1149,14 +1202,23 @@ export async function undoRun(
 						result: 'Partial',
 						split: true
 					}
-				: {
-						runId: r.id,
-						plateNumber: r.plateNumber,
-						partSlug: r.partSlug,
-						partSlugs: r.partSlugs,
-						...(r.comps?.length ? { comps: r.comps } : {}),
-						result: r.result
-					},
+				: rows.length > 1
+					? {
+							runId: r.id,
+							runIds: removed,
+							plateNumber: r.plateNumber,
+							partSlug: null,
+							partSlugs: allowed,
+							result: r.result
+						}
+					: {
+							runId: r.id,
+							plateNumber: r.plateNumber,
+							partSlug: r.partSlug,
+							partSlugs: r.partSlugs,
+							...(r.comps?.length ? { comps: r.comps } : {}),
+							result: r.result
+						},
 			patches
 		};
 	});
@@ -1432,6 +1494,7 @@ export async function mutateBuildSystem(
 		const view = await loadBuildView(tx, buildId, viewAs);
 		if (!view) throw new ApiError(404, 'Not found');
 		const o = await fn(tx, view, now);
+		if (o.skip) return o;
 		if (view.build.kind === 'draft' && !draftAllows(o.kind))
 			throw new ApiError(400, 'Drafts have no build tracking. Make it a build first.');
 		if (o.patches?.length) await applyPatches(tx, buildId, o.patches, now);
@@ -1446,7 +1509,8 @@ export async function mutateBuildSystem(
 		await pruneActivity(tx, buildId);
 		return o;
 	});
-	emitBuildEvent(buildId, { type: 'changed', kind: out.kind, by, at: now.toISOString() });
+	if (!out.skip)
+		emitBuildEvent(buildId, { type: 'changed', kind: out.kind, by, at: now.toISOString() });
 	return out;
 }
 
