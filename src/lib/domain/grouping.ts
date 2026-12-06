@@ -1,6 +1,7 @@
 /** Grouping and ordering of the part list. */
 import { plateByNumber } from './accounting.ts';
 import { filamentLabel } from './labels.ts';
+import { platePartProgress } from './plate-pieces.ts';
 import type { BuildView, PartDef, PartStatus } from './types.ts';
 
 export type GroupBy = 'role' | 'section' | 'plate';
@@ -43,24 +44,30 @@ export function groupParts(
 	const keys = [...known];
 	for (const p of view.parts) for (const k of keysOf(p)) if (!keys.includes(k)) keys.push(k);
 
-	const visible = view.parts.filter(
-		(p) =>
-			(opts.role === 'all' || p.role === opts.role) &&
-			!(opts.hidePrinted && view.state[p.slug]?.status === 'Printed' && !opts.keep?.has(p.slug))
-	);
+	// By plate, a part split over plates has that plate's own status (its pieces on the plate).
+	const statusIn = (p: PartDef, key: string): PartStatus =>
+		(by === 'plate' && /^\d+$/.test(key)
+			? platePartProgress(view, Number(key), p.slug)?.status
+			: undefined) ??
+		view.state[p.slug]?.status ??
+		'To print';
+
+	const visible = view.parts.filter((p) => opts.role === 'all' || p.role === opts.role);
 
 	const groups: PartGroup[] = [];
 	for (const key of keys) {
 		const items = visible
-			.filter((p) => inGroup(p, key))
+			.filter(
+				(p) =>
+					inGroup(p, key) &&
+					!(opts.hidePrinted && statusIn(p, key) === 'Printed' && !opts.keep?.has(p.slug))
+			)
 			.sort(
-				(a, b) =>
-					STATUS_ORDER[view.state[a.slug]?.status ?? 'To print'] -
-						STATUS_ORDER[view.state[b.slug]?.status ?? 'To print'] || a.sort - b.sort
+				(a, b) => STATUS_ORDER[statusIn(a, key)] - STATUS_ORDER[statusIn(b, key)] || a.sort - b.sort
 			);
 		if (!items.length) continue;
 		const all = view.parts.filter((p) => inGroup(p, key));
-		const done = all.filter((p) => view.state[p.slug]?.status === 'Printed').length;
+		const done = all.filter((p) => statusIn(p, key) === 'Printed').length;
 		let title = key;
 		if (by === 'role') {
 			const f = view.filaments.find((x) => x.key === key);

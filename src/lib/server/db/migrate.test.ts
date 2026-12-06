@@ -14,6 +14,7 @@ const dropCustomParts = async (db: Db) => {
 	await db.execute(sql`drop table "build_custom_pieces"`);
 	await db.execute(sql`drop table "workspace_custom_pieces"`);
 	await db.execute(sql`alter table "build_parts" drop column "skipped"`);
+	await db.execute(sql`alter table "build_plates" drop column "part_pieces"`);
 };
 
 const dropPieceColumns = async (db: Db) => {
@@ -40,7 +41,7 @@ describe('runMigrations', () => {
 		made.push(db);
 		await Promise.all([runMigrations(db), runMigrations(db), runMigrations(db)]);
 		const rows = await db.execute(sql`select count(*)::int as n from drizzle.__drizzle_migrations`);
-		expect(n(rows)).toBe(4);
+		expect(n(rows)).toBe(5);
 	});
 });
 
@@ -181,6 +182,52 @@ describe('0003 custom parts', () => {
 			sql`select (select count(*)::int from build_custom_pieces) + (select count(*)::int from workspace_custom_pieces) as n`
 		);
 		expect(n(left)).toBe(0);
+		await runMigrations(db); // second run is a no-op
+	});
+});
+
+describe('0004 plate part pieces', () => {
+	it('adds a defaulted column to a database at 0003 and leaves every plate row as it was', async () => {
+		const db = await createEmptyTestDb();
+		made.push(db);
+		await runMigrations(db);
+		// The live state: 0000 to 0003 applied, 0004 not.
+		await db.execute(sql`alter table "build_plates" drop column "part_pieces"`);
+		await db.execute(
+			sql`delete from drizzle.__drizzle_migrations where id > (select min(id) + 3 from drizzle.__drizzle_migrations)`
+		);
+		await db.execute(
+			sql`insert into "user" (id, name, email) values ('u1', 'U', 'u1@example.com')`
+		);
+		await db.execute(
+			sql`insert into organization (id, name, slug, created_at) values ('o1', 'Team', 'team', now())`
+		);
+		await db.execute(
+			sql`insert into templates (id, slug, name, version) values ('t1', 'tmt', 'TMT', '1')`
+		);
+		await db.execute(
+			sql`insert into builds (id, organization_id, template_id, name, created_by) values ('b1', 'o1', 't1', 'B', 'u1')`
+		);
+		await db.execute(
+			sql`insert into build_plates (build_id, number, name, parts, slicer_by_part) values
+				('b1', 1, 'Plate 1', '["seat","back"]', '{"seat":7.5}'),
+				('b1', 2, 'Plate 2', '["seat"]', '{}')`
+		);
+
+		await runMigrations(db);
+		const rows = (await db.execute(
+			sql`select number, name, parts, slicer_by_part, part_pieces from build_plates order by number`
+		)) as unknown as Record<string, unknown>[];
+		expect(rows).toEqual([
+			{
+				number: 1,
+				name: 'Plate 1',
+				parts: ['seat', 'back'],
+				slicer_by_part: { seat: 7.5 },
+				part_pieces: {}
+			},
+			{ number: 2, name: 'Plate 2', parts: ['seat'], slicer_by_part: {}, part_pieces: {} }
+		]);
 		await runMigrations(db); // second run is a no-op
 	});
 });

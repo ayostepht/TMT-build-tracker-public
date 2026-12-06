@@ -245,14 +245,23 @@ export class BuildCtx {
 	async startParts(
 		slugs: string[],
 		label = this.#nameOf(slugs),
-		printer?: string
+		printer?: string,
+		plateNumber?: number
 	): Promise<boolean> {
-		const patches = startPrinting(this.view, slugs, new SvelteDate());
+		// `plateNumber` (a plate-level start): a part split over plates prints only that plate's pieces.
+		const patches = startPrinting(this.view, slugs, new SvelteDate(), null, null, plateNumber);
 		if (!patches.length) return true;
 		const before = snapshotParts(this.view, slugs);
-		const ok = await this.act(() => printing(this.id, { action: 'start', slugs, printer }), {
-			patches
-		});
+		const ok = await this.act(
+			() =>
+				printing(this.id, {
+					action: 'start',
+					slugs,
+					printer,
+					...(plateNumber != null ? { plateNumber } : {})
+				}),
+			{ patches }
+		);
 		if (ok) this.#offerUndo(`Started ${label}`, before);
 		return ok;
 	}

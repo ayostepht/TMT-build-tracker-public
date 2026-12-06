@@ -189,8 +189,9 @@ test('A sliced two-plate file becomes a custom part that replaces a kit part', a
 	await expect(head(page, n)).toBeVisible();
 	await expect(head(page, n)).toContainText('200 g');
 	await expect(head(page, n)).toContainText('10 h');
-	// Unlike the self-hosted edition, a one-part plate keeps its own heading badge here.
-	await expect(head(page, n).getByTestId('plate-status')).toBeVisible();
+	// A one-part plate has no heading badge: the part row's badge is its status control.
+	await expect(head(page, n).getByTestId('plate-status')).toHaveCount(0);
+	await expect(row(page, plates[0].parts[0]).getByTestId('part-status')).toBeVisible();
 	await expect(row(page, plates[0].parts[0])).toBeVisible();
 
 	// Log a print on the custom plate: its part is Printed and the parts-printed count rises.

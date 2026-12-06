@@ -139,10 +139,15 @@ skip)` (inside another mutation, no activity row). A Printing or live part is re
   (`partProfiles.gramsByRole` × qty) > BOM (all copies, never × qty). Plate: typed
   `slicer_grams` (source 'user') > the file total (source 'file', or 'slice' for arranged or
   learned plates) > the sum of its parts (weakest source, `approx`, `unknown` lists parts
-  without weight). `estPerRun`, `unitUsed` (logged grams + the estimate for done runs no
+  without weight). In that last case a part held by k plates that all take their grams from
+  the part sums (not `perPartRuns`, no typed or file grams) counts `total / k` on each;
+  `unitLogged` gives a plate-less part run to the lowest plate holding the part. `estPerRun`, `unitUsed` (logged grams + the estimate for done runs no
   Success log covers), `filamentStats` (`unknownParts`), `splitGramsByRole`, `now.ts`,
   `LogRunSheet` and `printer-match.ts` all use them. `build_plates.slicer_grams_source` is
   inferred for older rows by `gramsSourceOf` (`server/builds/view.ts`). `updatePart`
+  takes piece ticks as `comp: { index, on }` (one piece, merged into the part's current
+  ticks by `mergePieceTick` inside `mutateBuild`; what the UI sends, with an optimistic
+  patch) or as `comps` (the whole tick map, kept for older clients; never both in one body);
   `manualGrams` (0-20000 g, 0/null clears, activity `part.grams`, drafts refused);
   request-supplied part slugs go through `hasPart` (own keys only).
 - **Started builds** (#56): `domain/started.ts` `buildStarted(view, live)` /
@@ -230,8 +235,17 @@ skip)` (inside another mutation, no activity row). A Printing or live part is re
 
 - **Start/log control**: `PlateControl.svelte` is the one control (Start printing / Finish &
   log / Take off printer / Log a print…) on Print, Files, the Now card and the landing;
-  props `plate`, `only?`, `size?`, `alwaysLog?`. `PlateStart` and `LogPlateButton` are
-  retired.
+  props `plate`, `only?`, `size?`, `alwaysLog?`, `pieces?`, `badge?` (false: no status badge,
+  the rest stays) and `bare?` (no visible UI, only the sheets; its exported `pick` is called
+  by the owner). On the Print tab grouped by plate, a solo plate (`isSoloPlate` in
+  `components/solo-plate.ts`: one part, not `perPartRuns`, `runs <= 1`) gets `badge={false}`
+  in its heading and `PartRow` mounts a bare `PlateControl`, delegating Printing, Printed and
+  take-off to it. `PlateStart` and `LogPlateButton` are retired.
+- **Now printing, a part on several plates**: `nowPrinting` (`domain/now.ts`) puts the card
+  of a Printing part on the plate a live linked job names (`BuildView.liveJobPlates`,
+  `{plate, slugs}` per running job, filled by `loadLiveJobs`, undefined for drafts), else on
+  the first plate; `NowCard` also shows a running linked job whose plate has no card on the
+  first card holding its parts.
 - **Optimistic actions**: `BuildCtx.act(fn, { patches })` applies `applyPatches`
   (`domain/actions.ts`) at once, rolls back on failure, and the re-fetched view always wins.
   `setPartStatus`, `startParts`, `takeOffParts`, `restoreParts` each push a 15 s Undo toast
@@ -243,6 +257,23 @@ skip)` (inside another mutation, no activity row). A Printing or live part is re
   plate is one-to-many: a part on several plates is in every such group. `PartRow` takes
   `plateNumber` (the group's plate, for the chip and the plate actions) and `anchor` (only
   the first row of a part carries `id="part-<slug>"`).
+- **Pieces per plate** (migration 0004): `build_plates.part_pieces` → `Plate.partPieces`
+  (slug → component indexes; absent = whole part). `domain/plate-pieces.ts`: `platePieces`,
+  `splitPlates`, `currentPieceAssignment`, `validatePartPieces` / `validateViewPieces` (every
+  piece on exactly one of the plates holding the part), `prunePartPieces`,
+  `platePartProgress` (a plate's own status and "n of y"), `expandPlateRun` (a plate run on a
+  split plate becomes explicit piece-run rows at insert in `addRun`, so replay needs no
+  special case; `undoRun` treats rows with equal results as one plate print).
+  `startPrinting` takes `plateNumber`. `server/builds/part-pieces.ts` `setPartPieces` goes
+  through `mutateBuild` (activity kind `plate.pieces`; not a draft kind; refused while the
+  part is Printing and for multi-run or per-part-run plates) behind
+  `POST /api/builds/[id]/plates/pieces` (editor or owner, like the other tracking
+  mutations; open to demo builds). Accounting shares follow the piece count
+  (`platePieceShare`, `partDoneOn`, `leftShare(view, slugs, plateNumber?)`); `stats-core.ts`
+  `attempts()` merges the follower rows of an expanded plate print. UI:
+  `PlatePiecesSheet.svelte`; `piecesOffered(ctx, slug, plateNumber?)` and
+  `PartPiecesAction`'s `plateNumber` scope the piece picker to the plate; `groupParts` by
+  plate uses each plate's own status.
 
 ## Plates and 3MF (`plates-3mf`)
 
@@ -315,7 +346,10 @@ skip)` (inside another mutation, no activity row). A Printing or live part is re
 - **Matching and apply:** matcher `domain/plates-match.ts`; apply in `builds/plates.ts`
   (`applyUpload`). Plate-attached runs must be converted to per-part runs (`convertRuns`).
   Upload review (`PlateUpload.svelte`) offers "Use these plates" (always preselected, badge
-  "Usual choice") or "Keep my plates, only learn times and grams" (the print template). While
+  "Usual choice") or "Keep my plates, only learn times and grams" (the print template; in this mode a
+  matching `upload:` plate, same number, parts, runs and `perPartRuns`, also takes its own
+  file plate's time and grams, counted in `ApplyResult.ownFigurePlates`; unmatched or
+  timeless `upload:` plates stay learnable in `view.ts`). While
   the chosen outcome renumbers the plates ("Use these plates", or the template with
   "Re-arrange my plates now") and `view.started.started` is true (the same `domain/started.ts`
   data the server's `build-started` guard reads), it shows a `role="alert"` warning
@@ -448,6 +482,15 @@ skip)` (inside another mutation, no activity row). A Printing or live part is re
   (`domain/printer-match.ts`) links by name.
 - `learnPartProfiles` (`domain/part-profile.ts`) gives a plate's grams only to roles its
   parts have (stray slicer slots are skipped unless no slot matches).
+- **Pieces of a part per plate:** `domain/upload-pieces.ts` (`splitCandidates`,
+  `matchPieceIndex`, `prefillPieces`, `checkUploadPieces`) feeds the picker in
+  `PlateUpload.svelte` (test ids `upload-pieces`, `upload-piece`, `pieces-blocked`) and the
+  same check in `applyUpload` when the body carries `partPieces` (`parsePartPiecesBody`
+  checks the shape; a failed check is a 400 with the sentence). Arranged plates record
+  pieces through `domain/arranged-pieces.ts` (`pieceToComponent` pairs footprint pieces with
+  checklist components by name, one to one; a piece whose copies span plates goes to the
+  plate holding most), called from `writePlan(…, pieces?)` by `arrangeForPrinter`, the
+  template-mode arrange and `autoRearrange`. Layout switches write `{}`.
 
 ## Printers and camera (`printers`)
 
@@ -504,6 +547,21 @@ can also be added "not connected" (kind `manual`) to log prints by hand.
 - **Secrets and destinations** (`store.ts` `secretsForLink`): stored secrets belong to the
   link they were saved for; changing the link needs its secrets re-entered. Caps:
   `assertLinkRoom` / `assertManualRoom`.
+- **Changing the connection type** (`store.ts` `connectionTypeChanged`, `carriedLink`; carried by
+  `PATCH /api/printers/:id` and `POST /api/printers/test`, no route change): an edit that names
+  another `kind` is a fresh connection for the same row. Only the stored link's origin is carried,
+  and only between two link-capable kinds; an explicitly typed link (even an empty one) wins, and
+  the old key, mainboard id and anything else are dropped. `lastStatus` / `lastSeenAt` are cleared,
+  the supervisor `refresh` ends the old connection and starts the new one, and `configFromInput`
+  applies the same carry so a test before saving matches. Caps use `exceptId` so the row does not
+  count against itself. UI: `PrinterForm` `switchChoices` ("Change connection type…").
+- **Klipper details** (`adapters/moonraker.ts`): subscribes at once, then asks
+  `printer.objects.list` (names capped at 1000 of at most 100 chars) and adds
+  `temperature_sensor chamber` by a second subscribe (a refusal falls back to the plain set);
+  `chamberC` in `normalizeMoonraker`. The slicer's time and layer total come from one GET of
+  `/server/files/metadata` per file name per connection (`MetaQueue`: one at a time, 5 s apart,
+  at most 20; `parseFileMeta`, `remainingSeconds`), through `guardedFetch` with `allowShareLink`
+  like the one-shot token; any failure is silent. Layer numbers clamp to `MAX_LAYER_COUNT`.
 - **Supervisor** (`supervisor.ts`, started from `startup()`): one adapter connection per
   enabled link printer, mirrors the latest status into `printers` (throttled), pushes it to
   the team's SSE stream and drives the job lifecycle.
@@ -535,6 +593,12 @@ can also be added "not connected" (kind `manual`) to log prints by hand.
   `expected` for editors only. A disabled printer reads "Monitoring stopped".
 - Mocks for tests: `mock-sdcp.ts`, `mock-camera.ts` (unit tests only; there is no e2e seam for
   link printers yet, see STATUS).
+- **Jobs on a split plate:** `jobs.ts` `plateLeftPieces` (a single-part job with no explicit
+  `comps` takes the plate's unticked pieces; explicit `comps` win), `linkPatches` takes the
+  plate number (a plate with a split part plus other parts keeps `comps` null and marks the
+  split part's pieces), `splitPlateBusy` (409 on link and expectation while another plate of
+  the part is Printing or has a live job; automatic linking skips and leaves the job
+  unlinked). The link check runs inside `attach`'s transaction under the `build:<id>` lock.
 
 ## Design studio (`design-studio-ui`)
 
@@ -701,6 +765,9 @@ can also be added "not connected" (kind `manual`) to log prints by hand.
 - **Migration `0003_custom_parts`** (additive): `build_parts.skipped`, `build_custom_pieces`,
   `workspace_custom_pieces` (`library_id` on a build's piece has no foreign key). The
   Supabase lockdown is schema-wide and covers both tables.
+- **Migration `0004_plate_part_pieces`** (additive): `build_plates.part_pieces` (jsonb, NOT
+  NULL, default `{}`). Existing rows read `{}`, which means "the whole part" as before; no
+  backfill. The Supabase lockdown needs no change for a new column.
 
 - **Postgres layer** (`db/index.ts`): postgres-js pool (`DATABASE_POOL_MAX`, default 10;
   `prepare: false`), Drizzle `pg-core`. Every query is awaited; `first`/`one` replace

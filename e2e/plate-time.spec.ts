@@ -133,7 +133,10 @@ test('an unsliced project as plates, then the sliced file as print template: the
 	await page.getByRole('link', { name: 'Print', exact: true }).click();
 	const plate = page.locator('section.group', { hasText: 'HANDLE LEFT' }).first();
 	await expect(plate.getByTestId('plate-time')).toContainText('~14 h');
-	await expect(plate.getByTestId('plate-time')).toContainText('from your slice');
+	// "Keep my plates" writes the file plate's own slicer time onto the matching plate: it reads as
+	// slicer time, not as a learned per-part share.
+	await expect(plate.getByTestId('plate-time')).toHaveAttribute('title', 'Time from slicer');
+	await expect(plate.getByTestId('plate-time')).not.toContainText('from your slice');
 	const dir = process.env.TIME_SHOTS;
 	if (dir) {
 		for (const [name, size] of [

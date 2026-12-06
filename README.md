@@ -70,7 +70,7 @@ To try the app on your own computer without any of this, follow the development 
 This is a pre-release. The most useful feedback right now:
 
 - Following the hosting guide on your own accounts, and telling us where the guide let you down.
-- Klipper (Moonraker) and OctoPrint connections through OctoEverywhere, which are marked Experimental in the app because they have not been run against real printers yet.
+- OctoPrint connections through OctoEverywhere, which are marked Experimental in the app because they have not been run against real printers yet.
 - Using the app on phones other than an iPhone.
 
 To report, use one of the issue forms on [GitHub](https://github.com/ayostepht/TMT-build-tracker-public/issues/new/choose): a [printer connection report](https://github.com/ayostepht/TMT-build-tracker-public/issues/new?template=printer-report.yml) (also welcome when everything worked), a bug report, hosting or docs feedback, or a feature request. Problems with the self-hosted edition go to [its issue tracker](https://github.com/ayostepht/TMT-Build-Tracker/issues). Never paste an OctoEverywhere link, API key, access code or serial number. Security problems go through [SECURITY.md](SECURITY.md), not an issue.

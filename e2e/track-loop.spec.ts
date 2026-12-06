@@ -44,12 +44,13 @@ test.describe('on a phone', () => {
 		await page.goto(`/builds/${buildId}/print`);
 		await page.waitForLoadState('networkidle');
 
-		await chooseStatus(page.getByTestId('part-status').first(), 'Printed');
+		// Printing, not Printed: on a one-part plate Printed opens the log sheet instead of a toast.
+		await chooseStatus(page.getByTestId('part-status').first(), 'Printing');
 		await expect(page.locator('.toast')).toHaveCount(1);
 		const first = await page.locator('.toast').innerText();
 		await shot(page, 'toast-390-light');
 
-		await chooseStatus(page.getByTestId('part-status').nth(1), 'Printed');
+		await chooseStatus(page.getByTestId('part-status').nth(1), 'Printing');
 		await expect(page.locator('.toast')).toHaveCount(1);
 		await expect.poll(() => page.locator('.toast').innerText()).not.toBe(first);
 

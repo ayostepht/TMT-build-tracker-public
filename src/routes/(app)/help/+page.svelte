@@ -118,14 +118,25 @@
 			</li>
 			<li>
 				<b>A part made of several pieces</b> (Harness and Straps, for example) has
-				<b>Print some pieces…</b> on its row, or on the plate heading when it is the plate's only
-				part. Untick the pieces that are not on this print, then choose
+				<b>Print some pieces…</b> in the part's status menu on its row. Untick the pieces that are
+				not on this print, then choose
 				<b>Mark N of M pieces printing</b>
 				or <b>Log N pieces instead…</b>. A successful print ticks exactly those pieces; the part
 				becomes
 				<b>Printed</b> when the last piece is ticked and goes back to <b>To print</b> until then. A
 				failed print ticks nothing and flags the part for <b>Reprint</b>. Grams and time are the
 				pieces' share by count, so treat them as approximate.
+			</li>
+			<li>
+				<b>A part whose pieces are on more than one plate</b> is tracked plate by plate. Each plate
+				can record which pieces it carries, and marking, starting or logging that plate then covers
+				only its own pieces. The part's row under the plate shows <b>n of y pieces</b>, and the part
+				is <b>Printed</b> when its last piece is. To set it, tick the pieces under
+				<b>Pieces of … on this plate</b> in the upload review (<b>Use these plates</b>; it is filled
+				in from the names in your file), or open <b>Pieces on this plate…</b> in the part's menu on the
+				Print tab for a build that already has its plates. Plates the app arranges record their pieces
+				themselves when the piece names allow it. Print logs you already made are kept as they are: undo
+				one and log it again if it should count for one plate only.
 			</li>
 			<li>
 				<b>Undo.</b> Logging a print, starting a plate, taking a plate off the printer (choose

@@ -2,6 +2,7 @@
 	import { page } from '$app/state';
 	import { expectOnPrinter, jobAction, printing } from '#lib/client/api.ts';
 	import { printerStoreFor } from '#lib/client/printer-store.svelte.ts';
+	import { platePieces } from '#lib/domain/index.ts';
 	import { getBuildCtx } from './build-context.svelte.ts';
 	import { toasts } from './toast.svelte.ts';
 	import ExpectedConfirm from './ExpectedConfirm.svelte';
@@ -61,12 +62,19 @@
 	async function go(printerId: string, printerName: string, which: string[], some: boolean) {
 		// pieces belong to one part
 		const pieces = !!comps?.length && which.length === 1;
+		// A single part split over plates: the job is that plate's still unticked pieces.
+		const mine =
+			!pieces && which.length === 1 && plateNumber != null
+				? platePieces(ctx.view, plateNumber, which[0])
+				: null;
+		const splitComps = mine?.filter((i) => !ctx.view.state[which[0]]?.comps?.[String(i)]);
 		await ctx.act(async () => {
 			// The printer's name goes in the start activity: the log sheet prefills it from there.
 			await printing(ctx.id, {
 				action: 'start',
 				slugs: which,
 				printer: printerName,
+				...(plateNumber != null ? { plateNumber } : {}),
 				...(pieces ? { comps } : {})
 			});
 			// perPartRuns plates print one part (color) per job, and "some parts" of a plate print
@@ -77,8 +85,8 @@
 				printerId,
 				ctx.id,
 				plateNumber!,
-				perPart || some || pieces ? which : undefined,
-				pieces ? comps! : undefined
+				perPart || some || pieces || splitComps?.length ? which : undefined,
+				pieces ? comps! : splitComps?.length ? splitComps : undefined
 			);
 		});
 		dismissed = false;
@@ -113,7 +121,7 @@
 		if (chosen && plateNumber != null) void go(chosen.id, chosen.name, which, partial);
 		else if (comps?.length && which.length === 1)
 			void ctx.startPieces(which[0], [...comps], label, chosen?.name);
-		else void ctx.startParts(which, label, chosen?.name);
+		else void ctx.startParts(which, label, chosen?.name, plateNumber ?? undefined);
 	}
 
 	// The build's Overview lists unlinked jobs itself (PrinterJobs, with this same question): the

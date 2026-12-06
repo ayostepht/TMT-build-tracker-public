@@ -4,6 +4,7 @@
  */
 import { today } from './format.ts';
 import { plateByNumber } from './accounting.ts';
+import { platePieces } from './plate-pieces.ts';
 import type { BuildView, PartPatch, PartState, PartStatus, PrintRunInput } from './types.ts';
 
 /** The most pieces a part's piece list may name (a sanity cap for request validation). */
@@ -167,6 +168,24 @@ export function keepLoggedTicks(
 		: comps;
 }
 
+/**
+ * The part's CURRENT ticks with one piece set to `on`: what a single-piece tick sends, merged on the
+ * server inside the build lock so two quick ticks (or two devices) never overwrite each other.
+ */
+export function mergePieceTick(
+	view: Pick<BuildView, 'state' | 'parts'>,
+	slug: string,
+	index: number,
+	on: boolean
+): Record<string, boolean> {
+	// Only the part's own piece indexes (0 … pieces-1) survive: stale keys in stored data are dropped.
+	const n = view.parts.find((p) => p.slug === slug)?.components.length ?? 0;
+	const merged: Record<string, boolean> = { ...view.state[slug]?.comps, [String(index)]: on };
+	return Object.fromEntries(
+		Object.entries(merged).filter(([k]) => /^\d+$/.test(k) && Number(k) < n)
+	);
+}
+
 /** Indexes of a part's pieces that are not ticked yet, in order. */
 export function piecesLeft(view: BuildView, slug: string): number[] {
 	const part = view.parts.find((p) => p.slug === slug);
@@ -302,14 +321,16 @@ export interface LiveStart {
 /**
  * Mark parts Printing. `comps` (one slug only; the caller validated it with `pieceListError`) makes it
  * a piece-level print: the part is Printing with `printingComps` = those pieces. Without it a part
- * that carried a piece list goes back to a whole-part print.
+ * that carried a piece list goes back to a whole-part print. `plateNumber` (a plate-level start): a
+ * part split over plates (`platePieces`) prints only that plate's unticked pieces.
  */
 export function startPrinting(
 	view: BuildView,
 	slugs: string[],
 	now: Date,
 	live?: LiveStart | null,
-	comps?: readonly number[] | null
+	comps?: readonly number[] | null,
+	plateNumber?: number | null
 ): PartPatch[] {
 	const out: PartPatch[] = [];
 	const start =
@@ -321,8 +342,13 @@ export function startPrinting(
 			if (live && start === live.startedAt && live.runEstSeconds != null) {
 				patch.runEstSeconds = live.runEstSeconds;
 			}
+			// A plate start of a part split over plates is a piece print of THIS plate's unticked pieces.
+			const mine =
+				plateNumber != null && !comps?.length ? platePieces(view, plateNumber, slug) : null;
+			const left = mine?.filter((i) => !st.comps?.[String(i)]);
 			if (comps?.length && slugs.length === 1)
 				patch.printingComps = [...comps].sort((a, b) => a - b);
+			else if (left?.length) patch.printingComps = left;
 			else if (st.printingComps) patch.printingComps = null;
 			out.push(patch);
 		}

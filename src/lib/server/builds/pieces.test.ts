@@ -706,3 +706,80 @@ describe('pieces a Success log covers are ticked and locked', () => {
 		).toBe(403);
 	});
 });
+
+describe('one piece at a time (comp merges into the current ticks)', () => {
+	const tick = async (id: string, index: number, on = true, who = 'owner') =>
+		await updatePart(db, id, who, H, { comp: { index, on } });
+	it('two single ticks sent from the same stale view both stick', async () => {
+		const id = await mk();
+		await tick(id, 0);
+		await tick(id, 1);
+		await Promise.all([tick(id, 2), tick(id, 8)]);
+		expect(await ticked(id)).toEqual([0, 1, 2, 8]);
+		expect(await acts(id, 'part.update')).toHaveLength(4);
+	});
+	it('the full map still means the whole set (older clients)', async () => {
+		const id = await mk();
+		await tick(id, 0);
+		await updatePart(db, id, 'owner', H, { comps: { '2': true } });
+		expect(await ticked(id)).toEqual([2]);
+	});
+	it('refuses both fields together and a malformed change, with 400', async () => {
+		const id = await mk();
+		const bads: unknown[] = [
+			{ comps: { '0': true }, comp: { index: 1, on: true } },
+			{ comp: { index: 9, on: true } },
+			{ comp: { index: -1, on: true } },
+			{ comp: { index: 1.5, on: true } },
+			{ comp: { index: '1', on: true } },
+			{ comp: { index: 1, on: 'yes' } },
+			{ comp: { index: 1 } },
+			{ comp: { index: 1, on: true, extra: 1 } },
+			{ comp: null },
+			{ comp: [1, true] }
+		];
+		for (const b of bads)
+			expect(
+				await status(async () => await updatePart(db, id, 'owner', H, b)),
+				JSON.stringify(b)
+			).toBe(400);
+		expect(await ticked(id)).toEqual([]);
+	});
+	it('unticks one piece and keeps the rest', async () => {
+		const id = await mk();
+		await tick(id, 3);
+		await tick(id, 4);
+		await tick(id, 3, false);
+		expect(await ticked(id)).toEqual([4]);
+		expect((await view(id)).state[H].status).toBe('To print');
+	});
+	it('ticking an on-printer piece takes it off the print; the last one ends the print', async () => {
+		const id = await mk();
+		await start(id, [0, 1, 2]);
+		await tick(id, 1);
+		expect((await view(id)).state[H]).toMatchObject({ status: 'Printing', printingComps: [0, 2] });
+		await tick(id, 0);
+		await tick(id, 2);
+		expect((await view(id)).state[H]).toMatchObject({ status: 'To print', printingComps: null });
+		// every piece ticked ends the print as Printed
+		const id2 = await mk();
+		for (let i = 3; i < 9; i++) await tick(id2, i);
+		await start(id2, [0, 1]);
+		await tick(id2, 2);
+		await tick(id2, 0);
+		await tick(id2, 1);
+		expect((await view(id2)).state[H]).toMatchObject({ status: 'Printed', printingComps: null });
+	});
+	it('a piece a Success log covers cannot be unticked', async () => {
+		const id = await mk();
+		await logPieces(id, [0, 1]);
+		expect(await status(async () => await tick(id, 0, false))).toBe(400);
+		expect(await ticked(id)).toEqual([0, 1]);
+	});
+	it('keeps the editor-only and draft rules', async () => {
+		const id = await mk();
+		expect(await status(async () => await tick(id, 1, true, 'viewer'))).toBe(403);
+		const d = await mk('draft');
+		expect(await status(async () => await tick(d, 1))).toBe(400);
+	});
+});

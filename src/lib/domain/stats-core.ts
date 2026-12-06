@@ -84,11 +84,42 @@ export function attempts(runs: PrintRun[]): Attempt[] {
 		const si = runs.findIndex((s, i) => !kept.has(i) && isSplitPair(s, f));
 		if (si >= 0) kept.add(si);
 	});
+	// One plate print stored as several rows (`expandPlateRun`: a piece run per split part plus a plate
+	// row for the other parts, only the first carrying grams, hours and note): the empty piece-run rows
+	// after their leader (same plate, day, result and printer) stand for the same print.
+	runs.forEach((f, fi) => {
+		if (kept.has(fi) || !isGroupFollower(f)) return;
+		const li = runs.findIndex(
+			(l, i) =>
+				i !== fi &&
+				!kept.has(i) &&
+				l.plateNumber === f.plateNumber &&
+				l.date === f.date &&
+				l.result === f.result &&
+				l.printer === f.printer &&
+				(l.partSlug !== f.partSlug || !l.partSlug) &&
+				// the leader is a plate row, or a piece row that carries the figures
+				(!l.partSlug || (!!l.comps?.length && !isGroupFollower(l)))
+		);
+		if (li >= 0) kept.add(fi);
+	});
 	return runs.map((run, i) => ({
 		run,
 		failed: run.result !== 'Success',
 		counts: !kept.has(i)
 	}));
+}
+
+/** A piece-run row of a plate with no figures and no note: the later rows of one expanded plate print. */
+function isGroupFollower(r: PrintRun): boolean {
+	return (
+		r.plateNumber != null &&
+		!!r.partSlug &&
+		!!r.comps?.length &&
+		r.grams == null &&
+		r.hours == null &&
+		!r.note
+	);
 }
 
 export function plateLabel(number: number, name: string): string {

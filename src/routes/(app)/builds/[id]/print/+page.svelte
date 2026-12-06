@@ -3,12 +3,13 @@
 	import { SvelteSet } from 'svelte/reactivity';
 	import { afterNavigate, goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { groupParts } from '#lib/domain/index.ts';
+	import { groupParts, platePartProgress } from '#lib/domain/index.ts';
 	import { getBuildCtx } from '#lib/components/build-context.svelte.ts';
 	import PartRow from '#lib/components/PartRow.svelte';
 	import PlateTime from '#lib/components/PlateTime.svelte';
 	import PlateGrams from '#lib/components/PlateGrams.svelte';
 	import PlateControl from '#lib/components/PlateControl.svelte';
+	import { isSoloPlate } from '#lib/components/solo-plate.ts';
 	import PrinterHint from '#lib/components/PrinterHint.svelte';
 	import PrintToolbar from '#lib/components/PrintToolbar.svelte';
 	import PlateHistory from '#lib/components/PlateHistory.svelte';
@@ -116,7 +117,11 @@
 	);
 	$effect(() => {
 		for (const p of ctx.view.parts) {
-			const s = ctx.view.state[p.slug]?.status;
+			// A part split over plates counts as Printed here once any of its plates is (that plate's row stays).
+			const anyPlate = ctx.view.plates.some(
+				(pl) => platePartProgress(ctx.view, pl.number, p.slug)?.status === 'Printed'
+			);
+			const s = anyPlate ? 'Printed' : ctx.view.state[p.slug]?.status;
 			if (s === prevStatus[p.slug]) continue;
 			prevStatus[p.slug] = s;
 			if (s === 'Printed') justPrinted.add(p.slug);
@@ -142,7 +147,10 @@
 
 {#snippet startFor(key: string)}
 	{@const pl = ctx.view.plates.find((p) => String(p.number) === key)}
-	{#if pl}<PlateGrams plate={pl} /><PlateTime plate={pl} /><PlateControl plate={pl} />{/if}
+	{#if pl}<PlateGrams plate={pl} /><PlateTime plate={pl} /><PlateControl
+			plate={pl}
+			badge={!isSoloPlate(pl)}
+		/>{/if}
 	{#if histCount(key)}
 		<button
 			class="btn sm ghost"
