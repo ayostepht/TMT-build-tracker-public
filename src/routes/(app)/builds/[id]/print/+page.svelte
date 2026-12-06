@@ -126,6 +126,10 @@
 	const groups = $derived(
 		groupParts(ctx.view, curBy, { role: activeRole, hidePrinted: curHide, keep: justPrinted })
 	);
+	// A part on several plates is listed in each plate group; only its first row takes the #part-slug
+	// anchor (ids stay unique, a link scrolls to and opens one row).
+	const seenBefore = (gi: number, slug: string) =>
+		groups.slice(0, gi).some((g) => g.parts.some((p) => p.slug === slug));
 	// Plate history: collapsed by default, one toggle per plate group (not part of the toolbar).
 	let histOpen = $state<Record<string, boolean>>({});
 	const histCount = (key: string) =>
@@ -172,7 +176,7 @@
 />
 
 <div>
-	{#each groups as g (g.key)}
+	{#each groups as g, gi (g.key)}
 		<section
 			class="group"
 			class:flash={flash !== null && flash === `plate-${g.key}`}
@@ -193,7 +197,9 @@
 				{#each g.parts as p (p.slug)}
 					<PartRow
 						part={p}
-						focus={flash === `part-${p.slug}`}
+						plateNumber={curBy === 'plate' && /^\d+$/.test(g.key) ? Number(g.key) : null}
+						anchor={!seenBefore(gi, p.slug)}
+						focus={flash === `part-${p.slug}` && !seenBefore(gi, p.slug)}
 						justNow={curHide && justPrinted.has(p.slug)}
 						plateHeader={curBy === 'plate'}
 					/>

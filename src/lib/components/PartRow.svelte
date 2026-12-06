@@ -19,13 +19,19 @@
 		part,
 		focus = false,
 		justNow = false,
-		plateHeader = false
+		plateHeader = false,
+		plateNumber = null,
+		anchor = true
 	}: {
 		part: PartDef;
 		focus?: boolean;
 		/** Became Printed during this visit while Printed parts are hidden. */ justNow?: boolean;
 		/** The page shows this part's plate heading (with its own printer confirmation). */
 		plateHeader?: boolean;
+		/** The plate whose group lists this row (a part on several plates shows in each); null = its first plate. */
+		plateNumber?: number | null;
+		/** This row carries the `#part-slug` anchor: false for the repeats of a part listed in several groups. */
+		anchor?: boolean;
 	} = $props();
 
 	const ctx = getBuildCtx();
@@ -39,7 +45,12 @@
 
 	const st = $derived(ctx.view.state[part.slug]);
 	const fil = $derived(ctx.filament(part.role));
-	const plate = $derived(plateOf(ctx.view, part.slug));
+	const plate = $derived(
+		(plateNumber != null ? ctx.view.plates.find((p) => p.number === plateNumber) : null) ??
+			plateOf(ctx.view, part.slug)
+	);
+	// Every plate holding the part: the chip names them all unless a plate group already says which.
+	const allPlates = $derived(ctx.view.plates.filter((p) => p.parts.includes(part.slug)));
 	const onPrinter = $derived(printingPieces(ctx.view, part.slug));
 	// Pieces a Success print log covers: ticked and locked until that log is deleted or undone.
 	const locked = $derived(new Set(loggedPieces(ctx.view, part.slug)));
@@ -150,7 +161,7 @@
 	class="row"
 	class:flash={focus}
 	class:just-now-row={justNow}
-	id="part-{part.slug}"
+	id={anchor ? `part-${part.slug}` : undefined}
 	data-s={st?.status}
 	data-id={part.slug}
 >
@@ -203,7 +214,9 @@
 		<div class="settings">
 			{#if part.custom}<span class="pset hot" data-testid="part-custom">Custom</span>{/if}
 			{#if plate}<span class="pset plate" title="Plate in the print profile"
-					>Plate {plate.number}</span
+					>{plateNumber != null || allPlates.length < 2
+						? `Plate ${plate.number}`
+						: `Plates ${allPlates.map((p) => p.number).join(' + ')}`}</span
 				>{/if}
 			{#if part.qty}<span class="pset">×{part.qty}</span>{/if}
 			{#if part.walls != null}<span class="pset">{part.walls} walls</span>{/if}
@@ -270,11 +283,11 @@
 	</div>
 	{#if weightOpen && ctx.canEdit}
 		<form class="wedit" onsubmit={saveWeight} use:focusIn>
-			<label for="w-{part.slug}"
+			<label for="{uid}-w"
 				>Weight of {part.name}{part.qty && part.qty > 1 ? `, all ${part.qty} copies` : ''} (g)</label
 			>
 			<input
-				id="w-{part.slug}"
+				id="{uid}-w"
 				type="text"
 				inputmode="decimal"
 				autocomplete="off"

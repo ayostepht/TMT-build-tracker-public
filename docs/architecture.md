@@ -239,7 +239,10 @@ skip)` (inside another mutation, no activity row). A Printing or live part is re
 - **Print toolbar**: `PrintToolbar.svelte`; one row with a Filter sheet on phones, not
   sticky. Stored per build as `{ role, hide?, group }` in `tmt-ui:<id>`; "Hide printed"
   defaults on once a part is Printed; parts that become Printed during a visit stay visible
-  ("Printed just now", `groupParts(..., { keep })`). Specs use `keepPrintedVisible`.
+  ("Printed just now", `groupParts(..., { keep })`). Specs use `keepPrintedVisible`. Grouping by
+  plate is one-to-many: a part on several plates is in every such group. `PartRow` takes
+  `plateNumber` (the group's plate, for the chip and the plate actions) and `anchor` (only
+  the first row of a part carries `id="part-<slug>"`).
 
 ## Plates and 3MF (`plates-3mf`)
 

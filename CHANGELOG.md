@@ -62,6 +62,7 @@ The hosted edition starts from the self-hosted 0.9.2 release and turns it into a
 
 ### Fixed
 
+- **Print tab: a part split over two plates shows under both.** With the list grouped by plate, a part whose pieces are on more than one plate (for example Harness and Straps sliced onto two plates) was listed under only one of them and was missing under the other. It is now listed under every plate that holds it, and the plate badge on its row names that plate. The part's status, weight and piece count are still those of the whole part.
 - **Names and numbers read from an uploaded file are checked.** Plate, object and filament names are cleared of control and invisible characters and capped in length; a print time or weight outside a sane range is ignored instead of stored; and a file whose plates carry fractional, very large or repeated numbers is refused with a sentence instead of a server error. Discarding an upload can no longer undo one that was just applied.
 - **Setup wizard: a quick double tap no longer repeats a step.** Tapping Continue or Back twice in a row could send the same step change twice and leave you on the step you were on. The buttons are now disabled until the step change has finished.
 - **Print-geometry import (site admins): a large kit import is no longer reported as failed after six minutes.** The browser now waits up to 30 minutes for the answer, and if it gives up it says the import may still be finishing on the server.
