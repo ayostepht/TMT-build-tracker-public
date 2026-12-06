@@ -145,6 +145,9 @@ skip)` (inside another mutation, no activity row). A Printing or live part is re
   Success log covers), `filamentStats` (`unknownParts`), `splitGramsByRole`, `now.ts`,
   `LogRunSheet` and `printer-match.ts` all use them. `build_plates.slicer_grams_source` is
   inferred for older rows by `gramsSourceOf` (`server/builds/view.ts`). `updatePart`
+  takes piece ticks as `comp: { index, on }` (one piece, merged into the part's current
+  ticks by `mergePieceTick` inside `mutateBuild`; what the UI sends, with an optimistic
+  patch) or as `comps` (the whole tick map, kept for older clients; never both in one body);
   `manualGrams` (0-20000 g, 0/null clears, activity `part.grams`, drafts refused);
   request-supplied part slugs go through `hasPart` (own keys only).
 - **Started builds** (#56): `domain/started.ts` `buildStarted(view, live)` /
