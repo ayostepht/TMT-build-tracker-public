@@ -442,6 +442,11 @@ export const applyPlateUpload = (
 		arrange?: boolean;
 		/** Object keys whose twins are not added: the object stays on the one part it is mapped to. */
 		single?: Record<string, boolean>;
+		/**
+		 * "plates" mode: plate number -> part slug -> piece indexes (into the part's components) for a part that
+		 * sits on two or more of the new plates. Every piece on exactly one plate (400 with the reason otherwise).
+		 */
+		partPieces?: Record<number, Record<string, number[]>>;
 	}
 ) =>
 	call<{

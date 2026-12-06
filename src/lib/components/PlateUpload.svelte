@@ -11,6 +11,12 @@
 	import AskDialog from './AskDialog.svelte';
 	import { createAsk } from '#lib/client/ask.svelte.ts';
 	import { objectKey } from '#lib/domain/plates-match.ts';
+	import {
+		checkUploadPieces,
+		prefillPieces,
+		splitCandidates,
+		type MappedObject
+	} from '#lib/domain/upload-pieces.ts';
 	import { customMapProblems, soleCustomPart } from '#lib/domain/custom-map.ts';
 	import { planPlateParts, type PlatePartsPlan } from '#lib/domain/twins.ts';
 	import { inactiveSlugs, resolveChoices } from '#lib/domain/variants.ts';
@@ -176,6 +182,67 @@
 			.filter((parts) => parts.length);
 		return used.length > 0 && used.every((parts) => !!soleCustomPart(parts, customNames));
 	});
+	// ---- pieces of a part on several plates (see `upload-pieces.ts`; the server checks the same rules)
+	/** The plates "Use these plates" will create from kit parts, as the pieces rules see them. */
+	const pieceRows = $derived(
+		up && outcome === 'plates'
+			? up.summary.plates
+					.map((pl) => ({ pl, plan: planFor(pl, single) }))
+					.filter(({ plan }) => plan.parts.length > 0)
+					.filter(({ plan }) => !soleCustomPart(plan.parts, customNames))
+					.map(({ pl, plan }) => ({
+						number: pl.index,
+						parts: plan.parts,
+						runs: plan.runs,
+						perPartRuns: plan.perPartRuns
+					}))
+			: []
+	);
+	const pieceCands = $derived(splitCandidates(view.allParts, pieceRows));
+	const pieceGuess = $derived.by(() => {
+		const objects: MappedObject[] = [];
+		for (const pl of up?.summary.plates ?? [])
+			for (const o of pl.objects) {
+				const slug = mapping[objectKey(pl.index, o.id)];
+				if (slug) objects.push({ plate: pl.index, name: o.name, count: o.count, slug });
+			}
+		return prefillPieces(view.allParts, pieceCands, objects);
+	});
+	/** The maker's own ticks per part, valid for the plates they were made for (`key`); otherwise the guess stands. */
+	let pieceEdits = $state<Record<string, { key: string; by: Record<number, number[]> }>>({});
+	const candKey = (plates: number[]) => plates.join(',');
+	const piecesOn = (slug: string, plate: number): number[] => {
+		const c = pieceCands.find((x) => x.slug === slug);
+		const e = pieceEdits[slug];
+		if (c && e && e.key === candKey(c.plates)) return e.by[plate] ?? [];
+		return pieceGuess[plate]?.[slug] ?? [];
+	};
+	const pieceProposal = $derived.by(() => {
+		const out: Record<number, Record<string, number[]>> = {};
+		for (const c of pieceCands)
+			for (const n of c.plates) (out[n] ??= {})[c.slug] = piecesOn(c.slug, n);
+		return out;
+	});
+	const pieceCheck = $derived(
+		up && outcome === 'plates'
+			? checkUploadPieces(view.allParts, pieceRows, pieceProposal)
+			: { ok: true, messages: [] as string[], assignment: {} }
+	);
+	function togglePiece(slug: string, plate: number, piece: number, on: boolean) {
+		const c = pieceCands.find((x) => x.slug === slug);
+		if (!c) return;
+		const by: Record<number, number[]> = Object.fromEntries(
+			c.plates.map((n) => [n, [...piecesOn(slug, n)]])
+		);
+		const rest = by[plate].filter((i) => i !== piece);
+		by[plate] = on ? [...rest, piece].sort((a, b) => a - b) : rest;
+		pieceEdits[slug] = { key: candKey(c.plates), by };
+	}
+	/** The other plate that carries a piece, for the hint beside its tick box. */
+	const pieceElsewhere = (slug: string, plate: number, piece: number) =>
+		pieceCands
+			.find((x) => x.slug === slug)
+			?.plates.filter((n) => n !== plate && piecesOn(slug, n).includes(piece)) ?? [];
 	const coverage = $derived(
 		up && outcome === 'plates' && up.summary.sliced
 			? uploadCoverage(
@@ -216,6 +283,7 @@
 			outcome = DEFAULT_OUTCOME;
 			arrangeNow = false;
 			single = {};
+			pieceEdits = {};
 			accept = Object.fromEntries(variantChanges.map(([g]) => [g, true]));
 			phase = 'review';
 		} catch (e) {
@@ -260,7 +328,10 @@
 						confirm,
 						mode: outcome,
 						arrange: outcome === 'template' && arrangeNow,
-						single
+						single,
+						...(outcome === 'plates'
+							? { partPieces: pieceCheck.ok ? pieceCheck.assignment : {} }
+							: {})
 					}),
 				{ title: 'Change the plates', confirmLabel: 'Change plates' }
 			);
@@ -553,6 +624,38 @@
 							</li>
 						{/each}
 					</ul>
+					{#if outcome === 'plates'}
+						{#each pieceCands.filter((c) => c.plates.includes(pl.index)) as c (c.slug)}
+							{@const comps = findPart(c.slug)?.components ?? []}
+							<fieldset class="pp" data-testid="upload-pieces" data-slug={c.slug}>
+								<legend>Pieces of {partName(c.slug)} on this plate</legend>
+								<div class="pp-list">
+									{#each comps as comp, i (i)}
+										{@const other = pieceElsewhere(c.slug, pl.index, i)}
+										{@const here = piecesOn(c.slug, pl.index).includes(i)}
+										<label class="pp-opt" class:dup={here ? other.length > 0 : other.length === 0}>
+											<input
+												type="checkbox"
+												checked={here}
+												onchange={(ev) =>
+													togglePiece(c.slug, pl.index, i, ev.currentTarget.checked)}
+												data-testid="upload-piece"
+												data-piece={i}
+											/>
+											<span
+												>{comp.name}{#if here && other.length}<span class="meta pp-also"
+														>also on plate {other.join(', ')}</span
+													>{:else if !here && other.length}<span class="meta pp-also"
+														>on plate {other.join(', ')}</span
+													>{:else if !here}<span class="meta pp-also">not on any plate yet</span
+													>{/if}</span
+											>
+										</label>
+									{/each}
+								</div>
+							</fieldset>
+						{/each}
+					{/if}
 					{#if customProblems.get(pl.index)}
 						<p class="note" role="alert" data-testid="custom-problem">
 							{customProblems.get(pl.index)}
@@ -634,6 +737,14 @@
 				part too, or choose “Keep my plates, only learn times and grams” to update the custom parts.
 			</p>
 		{/if}
+		{#if outcome === 'plates' && !pieceCheck.ok}
+			<div class="blocked" role="alert" data-testid="pieces-blocked">
+				<p>Tick every piece of a part that is on more than one plate on exactly one plate:</p>
+				<ul>
+					{#each pieceCheck.messages as m (m)}<li>{m}</li>{/each}
+				</ul>
+			</div>
+		{/if}
 		{#if locked}<p class="blocked" role="alert" data-testid="upload-blocked">{locked}</p>{/if}
 		<div class="actions">
 			<button class="btn" type="button" onclick={cancel} disabled={phase === 'applying'}
@@ -647,7 +758,8 @@
 					mappedTotal === 0 ||
 					!!locked ||
 					customProblems.size > 0 ||
-					onlyCustom}
+					onlyCustom ||
+					!pieceCheck.ok}
 				data-testid="apply-upload"
 				>{phase === 'applying'
 					? 'Applying…'
@@ -813,6 +925,61 @@
 	}
 	.warn {
 		color: var(--warn);
+	}
+	.blocked p {
+		margin: 0;
+	}
+	.blocked ul {
+		margin: var(--sp-2) 0 0;
+		padding-left: var(--sp-6);
+		font-weight: 500;
+	}
+	.pp {
+		display: grid;
+		gap: var(--sp-3);
+		margin: 0;
+		padding: var(--sp-4) var(--sp-5);
+		border: 1px solid var(--line);
+		border-radius: var(--r-md);
+		min-width: 0;
+	}
+	.pp legend {
+		padding: 0 var(--sp-2);
+		font-size: var(--fs-sm);
+		font-weight: 600;
+		overflow-wrap: anywhere;
+	}
+	.pp-list {
+		display: grid;
+		gap: var(--sp-1);
+	}
+	.pp-opt {
+		display: flex;
+		gap: var(--sp-4);
+		align-items: flex-start;
+		min-height: 36px;
+		padding: var(--sp-1) 0;
+		font-size: var(--fs-md);
+		overflow-wrap: anywhere;
+		cursor: pointer;
+	}
+	.pp-opt input {
+		flex: none;
+		width: 20px;
+		height: 20px;
+		margin: 2px 0 0;
+	}
+	.pp-also {
+		margin-left: var(--sp-3);
+	}
+	.pp-opt.dup {
+		color: var(--warn);
+	}
+	@media (pointer: coarse) {
+		.pp-opt {
+			min-height: 44px;
+			align-items: center;
+		}
 	}
 	.twin {
 		display: grid;
