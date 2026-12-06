@@ -109,7 +109,10 @@ export const updatePart = (
 	id: string,
 	slug: string,
 	patch: {
+		/** The whole tick map (older clients). Prefer `comp`: a stale map overwrites other ticks. */
 		comps?: Record<string, boolean>;
+		/** One piece ticked or unticked; the server merges it into the part's current ticks. */
+		comp?: { index: number; on: boolean };
 		assigneeUserId?: string | null;
 		/** Grams for the whole part, all copies (send on its own). null clears. */
 		manualGrams?: number | null;

@@ -5,6 +5,7 @@ import {
 	estPerRun,
 	filamentStats,
 	fmt,
+	mergePieceTick,
 	fmtDur,
 	fmtH,
 	fmtHM,
@@ -416,5 +417,14 @@ describe('printer job that never started', () => {
 		failed = applyPatches(failed, startPrinting(failed, [b], now));
 		expect(failed.state[b].status).toBe('Printing');
 		expect(applyPatches(failed, releaseUnstarted(failed, [b])).state[b].status).toBe('Reprint');
+	});
+});
+
+describe('mergePieceTick', () => {
+	it('sets one piece on top of the current ticks, never replacing the others', () => {
+		const view = { state: { h: { comps: { '0': true, '2': true } } } } as never;
+		expect(mergePieceTick(view, 'h', 8, true)).toEqual({ '0': true, '2': true, '8': true });
+		expect(mergePieceTick(view, 'h', 0, false)).toEqual({ '0': false, '2': true });
+		expect(mergePieceTick({ state: {} } as never, 'h', 1, true)).toEqual({ '1': true });
 	});
 });

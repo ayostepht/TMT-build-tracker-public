@@ -10,6 +10,7 @@ import {
 	runTargets,
 	pieceTickError,
 	keepLoggedTicks,
+	mergePieceTick,
 	setPieceTicks,
 	setPrintStart,
 	setRunEstimate,
@@ -452,17 +453,32 @@ export async function updatePart(
 		const patch: PartPatch = { slug };
 		// Ticking pieces by hand also settles a piece print under way (`setPieceTicks`).
 		let ticked: PartPatch | null = null;
+		if (body.comps !== undefined && body.comp !== undefined)
+			bad('Send either comps or comp, not both');
+		const nPieces = view.parts.find((p) => p.slug === slug)?.components.length ?? 0;
+		let comps: Record<string, boolean> | null = null;
 		if (body.comps !== undefined) {
 			if (!isObj(body.comps)) bad('comps must be an object');
 			const entries = Object.entries(body.comps);
 			if (entries.length > MAX_PIECES) bad('comps lists too many pieces');
-			const nPieces = view.parts.find((p) => p.slug === slug)?.components.length ?? 0;
-			const comps: Record<string, boolean> = {};
+			comps = {};
 			for (const [k, v] of entries) {
 				if (typeof v !== 'boolean') bad('comps values must be booleans');
 				// Only the part's own piece indexes are kept.
 				if (/^\d+$/.test(k) && Number(k) < nPieces) comps[k] = v;
 			}
+		} else if (body.comp !== undefined) {
+			// One piece changed: merged into the ticks as they are now (under the build lock).
+			const c = body.comp;
+			if (!isObj(c) || Object.keys(c).some((k) => k !== 'index' && k !== 'on'))
+				bad('comp must be { index, on }');
+			const index = c.index;
+			if (typeof index !== 'number' || !Number.isInteger(index) || index < 0 || index >= nPieces)
+				bad('comp.index must be a piece of this part');
+			if (typeof c.on !== 'boolean') bad('comp.on must be true or false');
+			comps = mergePieceTick(view, slug, index as number, c.on);
+		}
+		if (comps) {
 			// A piece a Success print log covers stays ticked: unticking it is refused.
 			const locked = pieceTickError(view, slug, comps);
 			if (locked) bad(locked);
