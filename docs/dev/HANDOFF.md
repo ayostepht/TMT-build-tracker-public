@@ -62,13 +62,12 @@ _Updated 2026-12-06. Rewrite in place; see "Handoff doc" in `CLAUDE.md`. Durable
     job on the second plate; `stats.ts` and the "Not printing" undo toast use the first
     plate; multi-run and twin plates record no pieces; printer jobs on a split plate never
     ran against a real printer.
-  - **Open: #61, lost piece ticks** (branch `fix/piece-tick-lost-update`, no migration;
-    found by the port, live since 2026-11-20): two quick ticks on a multi-piece part could
-    lose the first, because each tick sent the part's whole tick map from the last fetched
-    view. The checkbox now sends one change (`comp: { index, on }`) that `updatePart`
-    merges under the build lock; the whole-map `comps` body stays for old clients. This was
-    the "flaky" `print-some-pieces.spec.ts` test: until #61 is on `main`, an `e2e` run can
-    go red on it; re-run the job. Merges when `public-ci` is green with `main` merged in.
+  - **Merged: #61** (d6bb70e, no migration; found by the port, live since 2026-11-20): two
+    quick ticks on a multi-piece part could lose the first, because each tick sent the
+    part's whole tick map from the last fetched view. The checkbox now sends one change
+    (`comp: { index, on }`) that `updatePart` merges under the build lock
+    (`mergePieceTick`); the whole-map `comps` body stays for old clients and can go after
+    enough deploys. This was the "flaky" `print-some-pieces.spec.ts` test.
   - **Sibling:** a session there ports the tick fix and the `Outcome.skip` hardening on its
     branch `fix/piece-tick-lost-update`; its pull request waits behind that repository's
     tire-count fix, and its own orchestrator decides the order.
@@ -202,12 +201,13 @@ _Updated 2026-12-06. Rewrite in place; see "Handoff doc" in `CLAUDE.md`. Durable
 
 ## Next step
 
-0. After the maintainer pulls the image with #57: ask whether their split Harness and
-   Straps shows under both plates on the live site. Then look at the flaky spec above.
-1. Nothing is waiting to be deployed: the maintainer pulled the image with everything through
-   #55 on 2026-12-01. The entries above that say "not yet on the live site" are live now.
-   Not confirmed by the maintainer: that their build's total print time is about 322 h after
-   #52, and sign-in after the framework updates. The sibling has #50 as its #132.
+0. **Deploy:** `main` holds #57 to #61, not yet pulled. The image carries migration
+   `0004`: follow "For the session that upgrades the live site" under State (backup,
+   rehearsal on a restored copy, then pull; rollback image `sha-807bc50`). Then the checks
+   with the maintainer listed there, and whether their split Harness and Straps shows under
+   both plates (#57).
+1. Not confirmed by the maintainer from earlier deploys: that their build's total print
+   time is about 322 h after #52, and sign-in after the framework updates.
 2. Offer the sibling's developer, as pull requests into its `edge` (its developer merges):
    the keep-alive default and e2e read retry (#32) and the test temp cleanup (#35).
 3. Small follow-ups in STATUS, each its own pull request: `printer-match.ts` uses the
