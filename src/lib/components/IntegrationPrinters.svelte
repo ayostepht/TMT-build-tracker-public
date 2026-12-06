@@ -173,6 +173,7 @@
 			org={orgId}
 			printer={mode.printer}
 			option={mode.option}
+			switchChoices={options}
 			ondone={done}
 			oncancel={() => (mode = { m: 'list' })}
 		/>

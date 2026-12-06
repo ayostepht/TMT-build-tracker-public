@@ -16,7 +16,8 @@ Bambu Lab printers in LAN mode need a direct connection on your own network, so 
 ## What works how well
 
 - **In regular use on a real printer:** Elegoo through an OctoEverywhere link (Centauri Carbon).
-- **Not yet run against real printers by the project:** Klipper and OctoPrint through an OctoEverywhere link. That the link carries everything they need (Moonraker's WebSocket, OctoPrint's status requests and the camera) is expected from OctoEverywhere's documentation but has not been checked.
+- **Run on a real Centauri Carbon with COSMOS:** Klipper (Moonraker) through an OctoEverywhere link, and changing a printer's connection type. Other Klipper printers have not been tried by the project.
+- **Not yet run against a real printer by the project:** OctoPrint through an OctoEverywhere link. It is marked Experimental in the app. That the link carries everything OctoPrint needs (its status requests and the camera) is expected from OctoEverywhere's documentation but has not been checked.
 
 If you try one of these, please report what worked and what did not in the [issue tracker](https://github.com/ayostepht/TMT-build-tracker-public/issues).
 
@@ -53,11 +54,11 @@ The printer allows only a few simultaneous connections (about five on the Centau
 
 ## Klipper (Moonraker)
 
-Not yet run against a real printer by the project.
+Run on a real Centauri Carbon with COSMOS; other Klipper printers have not been tried by the project.
 
 ### Klipper (Moonraker) through an OctoEverywhere shared link
 
-You need Klipper with OctoEverywhere's companion installed and linked to your OctoEverywhere account, and a shared connection created there. Choose **Add a printer**, then **OctoEverywhere link**, pick Klipper and paste the **shared link**. Status uses the link's Moonraker WebSocket and the camera comes from the webcam list Moonraker reports. Leave the API key empty unless Moonraker requires one.
+You need Klipper with OctoEverywhere's companion installed and linked to your OctoEverywhere account, and a shared connection created there. Choose **Add a printer**, then **OctoEverywhere link**, pick Klipper and paste the **shared link**. Status uses the link's Moonraker WebSocket and the camera comes from the webcam list Moonraker reports. Leave the API key empty unless Moonraker requires one. A chamber temperature sensor named `chamber` shows on the printer's card. The app also reads the slicer's time estimate and layer count from the printing file's metadata (one extra read-only request per print): time left uses that estimate, and the card shows the layer total (for example "120 layers") when the printer does not report the current layer.
 
 ## OctoPrint
 
@@ -66,6 +67,10 @@ Not yet run against a real printer by the project.
 ### OctoPrint through an OctoEverywhere shared link
 
 You need OctoPrint with the OctoEverywhere plugin installed and linked to an OctoEverywhere account, and a shared connection created there. The link only carries the connection: the app still talks to OctoPrint's own API through it, which is why OctoPrint's **API key** is still needed. Paste the **shared link**, then create an application key in OctoPrint's settings and paste that too. Status is polled through the link; the camera address is taken from OctoPrint's settings.
+
+## Changing a printer's connection type
+
+Edit a printer on the Integrations page and choose **Change connection type…** to switch it between Elegoo, Klipper and OctoPrint through an OctoEverywhere link, or to and from **Not connected**. The printer keeps its name, print history and plate links. Between two link types the saved shared link is reused unless you paste a new one; the old type's API key and other details are not carried over, and the last status is cleared. From **Not connected** you paste the link (and the key, where the type has one); to **Not connected** the link and key are removed. The switch is saved with **Save**, and counts against the same printer limits as any other edit.
 
 ## A printer that is not connected
 
