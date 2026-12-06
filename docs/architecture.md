@@ -139,7 +139,9 @@ skip)` (inside another mutation, no activity row). A Printing or live part is re
   (`partProfiles.gramsByRole` × qty) > BOM (all copies, never × qty). Plate: typed
   `slicer_grams` (source 'user') > the file total (source 'file', or 'slice' for arranged or
   learned plates) > the sum of its parts (weakest source, `approx`, `unknown` lists parts
-  without weight). `estPerRun`, `unitUsed` (logged grams + the estimate for done runs no
+  without weight). In that last case a part held by k plates that all take their grams from
+  the part sums (not `perPartRuns`, no typed or file grams) counts `total / k` on each;
+  `unitLogged` gives a plate-less part run to the lowest plate holding the part. `estPerRun`, `unitUsed` (logged grams + the estimate for done runs no
   Success log covers), `filamentStats` (`unknownParts`), `splitGramsByRole`, `now.ts`,
   `LogRunSheet` and `printer-match.ts` all use them. `build_plates.slicer_grams_source` is
   inferred for older rows by `gramsSourceOf` (`server/builds/view.ts`). `updatePart`
@@ -230,8 +232,17 @@ skip)` (inside another mutation, no activity row). A Printing or live part is re
 
 - **Start/log control**: `PlateControl.svelte` is the one control (Start printing / Finish &
   log / Take off printer / Log a print…) on Print, Files, the Now card and the landing;
-  props `plate`, `only?`, `size?`, `alwaysLog?`. `PlateStart` and `LogPlateButton` are
-  retired.
+  props `plate`, `only?`, `size?`, `alwaysLog?`, `pieces?`, `badge?` (false: no status badge,
+  the rest stays) and `bare?` (no visible UI, only the sheets; its exported `pick` is called
+  by the owner). On the Print tab grouped by plate, a solo plate (`isSoloPlate` in
+  `components/solo-plate.ts`: one part, not `perPartRuns`, `runs <= 1`) gets `badge={false}`
+  in its heading and `PartRow` mounts a bare `PlateControl`, delegating Printing, Printed and
+  take-off to it. `PlateStart` and `LogPlateButton` are retired.
+- **Now printing, a part on several plates**: `nowPrinting` (`domain/now.ts`) puts the card
+  of a Printing part on the plate a live linked job names (`BuildView.liveJobPlates`,
+  `{plate, slugs}` per running job, filled by `loadLiveJobs`, undefined for drafts), else on
+  the first plate; `NowCard` also shows a running linked job whose plate has no card on the
+  first card holding its parts.
 - **Optimistic actions**: `BuildCtx.act(fn, { patches })` applies `applyPatches`
   (`domain/actions.ts`) at once, rolls back on failure, and the re-fetched view always wins.
   `setPartStatus`, `startParts`, `takeOffParts`, `restoreParts` each push a 15 s Undo toast
@@ -315,7 +326,10 @@ skip)` (inside another mutation, no activity row). A Printing or live part is re
 - **Matching and apply:** matcher `domain/plates-match.ts`; apply in `builds/plates.ts`
   (`applyUpload`). Plate-attached runs must be converted to per-part runs (`convertRuns`).
   Upload review (`PlateUpload.svelte`) offers "Use these plates" (always preselected, badge
-  "Usual choice") or "Keep my plates, only learn times and grams" (the print template). While
+  "Usual choice") or "Keep my plates, only learn times and grams" (the print template; in this mode a
+  matching `upload:` plate, same number, parts, runs and `perPartRuns`, also takes its own
+  file plate's time and grams, counted in `ApplyResult.ownFigurePlates`; unmatched or
+  timeless `upload:` plates stay learnable in `view.ts`). While
   the chosen outcome renumbers the plates ("Use these plates", or the template with
   "Re-arrange my plates now") and `view.started.started` is true (the same `domain/started.ts`
   data the server's `build-started` guard reads), it shows a `role="alert"` warning

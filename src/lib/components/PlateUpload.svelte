@@ -276,6 +276,10 @@
 			const customNote = r.customPlates
 				? ` ${r.customPlates} custom part${r.customPlates === 1 ? '' : 's'} ${r.mode === 'template' ? 'updated' : 'on their file plate numbers'}.`
 				: '';
+			const own = r.ownFigurePlates ?? 0;
+			const ownNote = own
+				? ` ${own} of your plate${own === 1 ? '' : 's'} now ${own === 1 ? 'shows' : 'show'} the time and grams of ${own === 1 ? 'its' : 'their'} own file plate.`
+				: '';
 			const warnNote = r.warnings.length ? ` Check: ${r.warnings.join(' ')}` : '';
 			const lostNote = coverage?.lossy ? ` ${coverageText(coverage, true)}` : '';
 			ondone(
@@ -284,6 +288,7 @@
 					: `Plates organized from ${fileName}: ${r.plates} plate${r.plates === 1 ? '' : 's'}${r.skipped ? `, ${r.skipped} without mapped parts skipped` : ''}.`) +
 					twinNote +
 					customNote +
+					ownNote +
 					warnNote +
 					lostNote
 			);
