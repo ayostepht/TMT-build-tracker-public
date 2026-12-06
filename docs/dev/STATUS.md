@@ -65,15 +65,33 @@ the sibling repository [ayostepht/TMT-Build-Tracker](https://github.com/ayosteph
 
 ## Open items
 
-- **Print tab, a part on several plates** (#57; sibling #151) [build-state]: grouped by
-  plate, a part is listed under every plate that holds it (`groupParts` is one-to-many for
-  plates); the row's chip, Plate section and plate actions follow the heading and only the
-  first row carries `#part-<slug>`. Still first-plate for a split part: `plateOf`,
-  `partGrams` and the stats code; a run on one plate marks the whole part.
-- **Flaky spec** [e2e-playwright]: `print-some-pieces.spec.ts:530` ("Ticking an on-printer
-  piece by hand takes it off the print") sometimes reads 3/9 instead of 4/9 pieces after two
-  ticks sent back to back, on `main` as well. Not yet known whether the test only needs to
-  wait between the ticks or the server can lose one of two quick ticks.
+- **A part on several plates** (#57, #59, #60; sibling #151, #155, #160, #162)
+  [build-state, plates-3mf]: grouped by plate, a part is listed under every plate that
+  holds it; each plate records which pieces of the part it carries
+  (`build_plates.part_pieces`, migration `0004`; `{}` = the whole part) and is tracked on
+  its own; "Keep my plates" gives a matching uploaded plate its own file time and grams; a
+  part on several figure-less plates counts once; the Now printing card follows the plate
+  its live job is linked to (`BuildView.liveJobPlates`). A solo plate (one part, one run)
+  has no heading badge: specs that need one use a plate with two or more parts. Open: a
+  live linked job whose plate holds no Printing part has no card; no e2e for a job on the
+  second plate; `stats.ts` and the "Not printing" undo toast use the first plate; a job on
+  a plate with a split part plus other parts shows no piece list; multi-run and twin
+  plates record no pieces (`twin-repair.ts` does not reset `part_pieces`); the arranger's
+  name pairing ran against seed footprints only; never run against a real printer.
+- **Piece ticks** (#61) [build-state]: the UI sends one change (`comp: { index, on }`),
+  merged on the server by `mergePieceTick`; the whole-map `comps` body stays for old
+  clients and can be dropped after enough deploys.
+- **Printers** (#58; sibling #150, #139, #154) [printers]: an existing printer can change
+  kind from its Edit form (link to link carries only the link); `updatePrinter` runs under
+  `quota:printers:<org>` with the row locked; the supervisor drops statuses and events of
+  replaced connections. Klipper through a link reads `temperature_sensor chamber` and
+  `/server/files/metadata`; `octoeverywhere-klipper` is verified on hardware, OctoPrint is
+  the only Experimental option. Open: `printer_jobs` has no "one active job per printer"
+  guard (an advisory lock in `processStatus` or a partial unique index); replacing a link
+  with one of the same type keeps the old status for one cycle; no e2e seam for live link
+  printers; the Edit form's setup steps still end "then Add printer".
+- Cloud sessions [e2e-playwright]: the pinned Playwright wants a newer Chromium than the
+  container has; agents use an untracked config that only sets `executablePath`.
 - **Share a picture** (#41, a999ad6; sibling #99) [design-studio-ui]: Design tab button,
   in-browser PNG/JPEG for the family or social media (square, portrait, tall; text sections
   on portrait and tall). Nothing is uploaded; it also shows in the demo (maintainer,

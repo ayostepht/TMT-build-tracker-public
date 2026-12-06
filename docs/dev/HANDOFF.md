@@ -15,9 +15,13 @@ _Updated 2026-12-06. Rewrite in place; see "Handoff doc" in `CLAUDE.md`. Durable
   and backward-compatible (add columns and tables, with defaults; backfill in the migration;
   drop or rename only in a later migration after the code stops using the old shape). No
   migration that deletes or rewrites user rows without the maintainer's yes. Every pull
-  request that adds a migration says so in its description, and before it merges the
-  maintainer takes a `pg_dump` and the migration is rehearsed on a restored copy (deploy
-  routine in `docs/dev/dev-environments.md`). Startup and seeding never overwrite
+  request that adds a migration says so in its description. **Merges do not wait for the
+  maintainer (maintainer, 2026-12-06):** the live site only changes when the image is
+  pulled, so a pull request this project opened merges once the routine was followed and
+  `public-ci` is green, a migration included; the `pg_dump` and the rehearsal of the
+  migration on a restored copy are steps of the deploy, done by the session that upgrades
+  the live container (deploy routine in `docs/dev/dev-environments.md`, steps 2 and 3),
+  before the image is pulled. Startup and seeding never overwrite
   user-owned rows. Stricter input checks never make existing stored values fail to load.
 - **Who merges where** (maintainer, 2026-11-21): each developer merges only in their own
   repository and opens pull requests in the other. This session merges here; in the
@@ -28,6 +32,64 @@ _Updated 2026-12-06. Rewrite in place; see "Handoff doc" in `CLAUDE.md`. Durable
 
 ## State
 
+- **Port of the sibling's changes since its #151 (2026-12-06).** A project-manager session
+  ran two sub-sessions and writes this file. Nothing goes to the sibling from this work.
+  - **Merged: #59** (73dd6ac, no migration; sibling #115, #155, #160): one status badge on
+    single-part plates and "Print some pieces…" in every part menu; "Keep my plates" gives
+    each matching uploaded plate its own file time and grams; a part on several figure-less
+    plates counts once; the Now printing card follows the plate its live job is linked to
+    (`BuildView.liveJobPlates`). Specs that need a plate heading badge must use a plate with
+    two or more parts. `public-ci` green on `main`, image published.
+  - **Merged: #58** (807bc50, no migration; sibling #150, the Moonraker part of #139, #154):
+    an existing printer can change its connection type from the Edit form (link to link
+    carries only the saved link; to and from "Not connected"); Klipper through a link reads
+    chamber temperature and the file's slicer time and layer total;
+    `octoeverywhere-klipper` is verified on hardware. Verifier and security review ran
+    twice (three lows, all fixed: `updatePrinter` runs under the team's printer lock with
+    the row locked; the supervisor drops statuses and events of a replaced connection). Not
+    run against a real printer or link. Open notes: `printer_jobs` has no "one active job
+    per printer" guard (predates the port); replacing a link with one of the same type keeps
+    the old status for one cycle.
+  - **Merged: #60** (55a03f2; sibling #162; **migration `0004_plate_part_pieces`**): a part
+    split over several plates is tracked plate by plate. The migration is one statement,
+    `ALTER TABLE "build_plates" ADD COLUMN "part_pieces" jsonb DEFAULT '{}'::jsonb NOT NULL`
+    (additive, no rewrite, no backfill; `{}` means the whole part on this plate, as before).
+    Rehearsed locally from `0003` on rows with data: every existing value unchanged, second
+    run a no-op. Fixed in it: a refused automatic printer link no longer writes a "started
+    printing a file" activity row (`mutateBuildSystem` honours `Outcome.skip`). Demo users
+    may set pieces on their sandbox build; `/privacy` unchanged. Still open, as in the
+    sibling: a live linked job whose plate holds no Printing part has no card; no e2e for a
+    job on the second plate; `stats.ts` and the "Not printing" undo toast use the first
+    plate; multi-run and twin plates record no pieces; printer jobs on a split plate never
+    ran against a real printer.
+  - **Merged: #61** (d6bb70e, no migration; found by the port, live since 2026-11-20): two
+    quick ticks on a multi-piece part could lose the first, because each tick sent the
+    part's whole tick map from the last fetched view. The checkbox now sends one change
+    (`comp: { index, on }`) that `updatePart` merges under the build lock
+    (`mergePieceTick`); the whole-map `comps` body stays for old clients and can go after
+    enough deploys. This was the "flaky" `print-some-pieces.spec.ts` test.
+  - **Sibling:** a session there ports the tick fix and the `Outcome.skip` hardening on its
+    branch `fix/piece-tick-lost-update`; its pull request waits behind that repository's
+    tire-count fix, and its own orchestrator decides the order.
+  - **For the session that upgrades the live site.** The image from `main` 55a03f2 on holds
+    migration `0004`. Before pulling: `pg_dump` and a tar of `/data`, restore the dump into
+    a scratch Postgres, start the new image against the copy and check it migrates and
+    answers `/api/health` (deploy routine steps 2 and 3 in
+    `docs/dev/dev-environments.md`). Expect 5 rows in `drizzle.__drizzle_migrations` and
+    existing builds opening with their plates unchanged. **Rollback image: `sha-807bc50`**
+    (the commit before the migration; published). A rollback needs no database restore:
+    the older code was run against a database already migrated to `0004` and started,
+    inserted and updated plates normally; it ignores `part_pieces`, so plate-by-plate
+    tracking is out of view until the new image is back. Not tested: a plate the old code
+    deletes and re-inserts comes back with `{}`. After the pull, with the maintainer: on
+    their real Centauri Carbon, chamber temperature, time left, layer total and one switch
+    between link types; the second plate's printer on the Overview; re-upload the sliced
+    file and check each harness plate has its own figures and "n of y pieces"; marking one
+    plate Printed leaves the other unchanged.
+  - Not ported, on purpose: Snapmaker U1, the COSMOS network option, `:PORT/path` camera
+    addresses, Spoolman per printer (LAN or Spoolman only).
+  - Cloud sessions: the pinned Playwright wants a newer Chromium than the container has;
+    agents use an untracked config that only sets `executablePath`. CI is unaffected.
 - **Live: the code of `main` through #55** (twelfth deploy, confirmed by the maintainer
   2026-12-01: "Works great on hosted"; see `docs/dev/CHANGELOG.md`). Before it: `main` a84c7bf (tenth deploy, confirmed
   2026-11-29: "deployed and looking great"). It holds everything through #46: the color
@@ -139,12 +201,13 @@ _Updated 2026-12-06. Rewrite in place; see "Handoff doc" in `CLAUDE.md`. Durable
 
 ## Next step
 
-0. After the maintainer pulls the image with #57: ask whether their split Harness and
-   Straps shows under both plates on the live site. Then look at the flaky spec above.
-1. Nothing is waiting to be deployed: the maintainer pulled the image with everything through
-   #55 on 2026-12-01. The entries above that say "not yet on the live site" are live now.
-   Not confirmed by the maintainer: that their build's total print time is about 322 h after
-   #52, and sign-in after the framework updates. The sibling has #50 as its #132.
+0. **Deploy:** `main` holds #57 to #61, not yet pulled. The image carries migration
+   `0004`: follow "For the session that upgrades the live site" under State (backup,
+   rehearsal on a restored copy, then pull; rollback image `sha-807bc50`). Then the checks
+   with the maintainer listed there, and whether their split Harness and Straps shows under
+   both plates (#57).
+1. Not confirmed by the maintainer from earlier deploys: that their build's total print
+   time is about 322 h after #52, and sign-in after the framework updates.
 2. Offer the sibling's developer, as pull requests into its `edge` (its developer merges):
    the keep-alive default and e2e read retry (#32) and the test temp cleanup (#35).
 3. Small follow-ups in STATUS, each its own pull request: `printer-match.ts` uses the
