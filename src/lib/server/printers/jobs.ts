@@ -8,15 +8,18 @@
 import { and, desc, eq, inArray, isNotNull, isNull, ne, or } from 'drizzle-orm';
 import { fileMentionsBuild, matchPlate, plateRunGrams } from '#lib/domain/printer-match.ts';
 import {
+	betweenRuns,
 	jobNeverStarted,
 	MAX_PIECES,
 	pieceListError,
 	piecesLeft,
+	printingPieces,
 	stopPrinting
 } from '#lib/domain/actions.ts';
 import { releaseUnstarted } from '#lib/domain/recompute.ts';
 import { progressGrams } from '#lib/domain/logrun.ts';
 import { defaultRunParts } from '#lib/domain/run-choice.ts';
+import { platePieces, splitPlates } from '#lib/domain/plate-pieces.ts';
 import { sanePrintSeconds, today } from '#lib/domain/format.ts';
 import type { BuildView, PartPatch } from '#lib/domain/types.ts';
 import type { PrinterExpectedView, PrinterJobView, PrinterStatus } from '#lib/printers/status.ts';
@@ -32,7 +35,7 @@ import {
 } from '../builds/actions';
 import { MAX_RUN_GRAMS, runGramsMessage } from '../builds/actions';
 import { loadBuildView } from '../builds/view';
-import { first, one, type Db, type DbOrTx, type Tx } from '../db';
+import { advisoryLock, first, one, type Db, type DbOrTx, type Tx } from '../db';
 import { builds, printerJobs, printers } from '../db/schema';
 import { emitBuildEvent } from '../events';
 import { getExpected, getOrgSettings, setExpected } from '../org-settings';
@@ -92,6 +95,87 @@ function sameList(
 	const x = a?.length ? [...a].sort((p, q) => p - q) : [];
 	const y = b?.length ? [...b].sort((p, q) => p - q) : [];
 	return x.length === y.length && x.every((v, i) => v === y[i]);
+}
+
+/**
+ * The pieces of `slug` that plate `plateNumber` still has to print when the part is split over plates
+ * (`platePieces`): the plate's own pieces that are not ticked. Null when the part is not split there or
+ * the plate has nothing left (then the job is handled as before). `printer_jobs.comps` holds one part's
+ * pieces, so this is what a single-part job on such a plate carries; on a plate that also holds other
+ * parts the job has no list, and `linkPatches` / the run log (`expandPlateRun`) apply the plate's
+ * pieces to the split part and the whole part to the others.
+ */
+export function plateLeftPieces(
+	view: BuildView,
+	plateNumber: number,
+	slug: string
+): number[] | null {
+	const mine = platePieces(view, plateNumber, slug);
+	if (!mine) return null;
+	const left = mine.filter((i) => !view.state[slug]?.comps?.[String(i)]);
+	return left.length ? left : null;
+}
+
+/**
+ * First version: two plates of one split part never print at the same time. A message when linking or
+ * expecting `plateNumber` for one of `slugs` would put a second plate of a split part on a printer: another
+ * plate's pieces are Printing, or another live job (not `jobId`) is linked to another plate of the part.
+ * Null when fine. Same wording as the plate start in `printingAction`.
+ *
+ * It is a check before a write: callers that link run it inside the build's transaction, under the
+ * `build:<id>` advisory lock `mutateBuild` takes, on the locked view (see `attach`).
+ */
+export async function splitPlateBusy(
+	db: DbOrTx,
+	view: BuildView,
+	plateNumber: number,
+	slugs: readonly string[],
+	jobId?: string
+): Promise<string | null> {
+	const live = (
+		await db
+			.select()
+			.from(printerJobs)
+			.where(
+				and(
+					eq(printerJobs.buildId, view.build.id),
+					inArray(printerJobs.status, ['printing', 'paused'])
+				)
+			)
+	).filter((j) => j.id !== jobId && j.plateNumber != null && j.plateNumber !== plateNumber);
+	for (const slug of slugs) {
+		const mine = platePieces(view, plateNumber, slug);
+		if (!mine) continue;
+		const name = view.parts.find((p) => p.slug === slug)?.name ?? slug;
+		let where: number | null = null;
+		const st = view.state[slug];
+		const on =
+			st?.status === 'Printing' && !betweenRuns(view, slug) ? printingPieces(view, slug) : null;
+		if (on && !on.some((i) => mine.includes(i))) {
+			// A piece list that is not this plate's: another plate is on a printer. (A job being moved
+			// from that plate to this one is released by its own relink, so it is not blocked here.)
+			const owner = splitPlates(view, slug).find((p) =>
+				platePieces(view, p.number, slug)!.some((i) => on.includes(i))
+			);
+			const own = jobId
+				? await first(db.select().from(printerJobs).where(eq(printerJobs.id, jobId)))
+				: undefined;
+			const ownMove =
+				own?.buildId === view.build.id &&
+				own.plateNumber === owner?.number &&
+				(own.partSlugs ?? []).includes(slug);
+			if (!ownMove) where = owner?.number ?? -1;
+		}
+		if (where === null) {
+			const j = live.find(
+				(x) => (x.partSlugs ?? []).includes(slug) && platePieces(view, x.plateNumber!, slug)
+			);
+			if (j) where = j.plateNumber;
+		}
+		if (where !== null)
+			return `${name} is already printing${where > 0 ? ` (plate ${where})` : ''}. Finish or take that print off the printer before starting plate ${plateNumber}.`;
+	}
+	return null;
 }
 
 /**
@@ -168,7 +252,8 @@ export function fittingComps(
 function lockedComps(
 	view: BuildView,
 	slugs: readonly string[],
-	chosen: readonly number[] | undefined
+	chosen: readonly number[] | undefined,
+	plateDefault: readonly number[] | null = null
 ): number[] | null {
 	const slug = slugs.length === 1 ? slugs[0] : undefined;
 	if (slug === undefined) return null;
@@ -179,6 +264,8 @@ function lockedComps(
 		if (chosen.length === piecesLeft(view, slug).length) return null;
 		return fittingComps(view, slugs, chosen);
 	}
+	// A split plate's own unticked pieces (explicit lists above win).
+	if (plateDefault) return fittingComps(view, slugs, plateDefault);
 	return st?.status === 'Printing' && st.printingComps?.length
 		? fittingComps(view, slugs, st.printingComps)
 		: null;
@@ -248,15 +335,18 @@ function linkPatches(
 	startedAt: Date,
 	estSeconds: number | null,
 	heldByOther: ReadonlySet<string> = new Set(),
-	comps: readonly number[] | null = null
+	comps: readonly number[] | null = null,
+	plateNumber: number | null = null
 ): PartPatch[] {
 	const iso = startedAt.toISOString();
 	const out: PartPatch[] = [];
 	// The piece list follows the job: only a single part carries one.
-	const want = slugs.length === 1 && comps?.length ? [...comps] : null;
+	const only = slugs.length === 1 && comps?.length ? [...comps] : null;
 	for (const slug of slugs) {
 		const st = view.state[slug];
 		if (!st) continue;
+		// A part split over plates carries this plate's unticked pieces (also next to other parts).
+		const want = only ?? (plateNumber != null ? plateLeftPieces(view, plateNumber, slug) : null);
 		const p: PartPatch = { slug };
 		const have = st.printingComps?.length ? st.printingComps : null;
 		if (st.status !== 'Printing') {
@@ -292,7 +382,11 @@ async function heldByOtherJobs(tx: DbOrTx, buildId: string, jobId: string): Prom
 	return new Set(rows.flatMap((r) => r.partSlugs ?? []));
 }
 
-/** Attach a job to a plate: parts go to Printing with the job's start time. */
+/**
+ * Attach a job to a plate: parts go to Printing with the job's start time. Returns false when nothing
+ * was linked: an automatic (file name) link never takes a plate of a split part while another plate of
+ * it is on a printer, and a hand link in that case is refused with 409 (rolled back).
+ */
 async function attach(
 	db: Db,
 	printer: PrinterRow,
@@ -301,7 +395,7 @@ async function attach(
 	status: PrinterStatus,
 	auto: boolean,
 	userId?: string
-): Promise<void> {
+): Promise<boolean> {
 	const plate = c.view.plates.find((p) => p.number === c.plate)!;
 	const printingNow = plate.parts.filter((s) => c.view.state[s]?.status === 'Printing');
 	const slugs = c.partSlugs?.length
@@ -323,14 +417,27 @@ async function attach(
 		fileName: job.fileName,
 		auto
 	};
+	let linked = true;
 	const body = async (tx: Tx, view: BuildView) => {
+		// A second plate of a split part is refused while another is on a printer. On the locked view and
+		// inside the transaction, under the build lock `mutateBuild` took, so two links cannot both pass.
+		const live = job.status === 'printing' || job.status === 'paused';
+		const busy = live ? await splitPlateBusy(tx, view, c.plate, slugs, job.id) : null;
+		if (busy) {
+			if (!auto) throw new ApiError(409, busy);
+			linked = false;
+			return { kind: 'printer.job.start', skip: true };
+		}
 		// Pieces: on the locked `view`, so the job row and the patches are written from the same list.
-		const comps = lockedComps(view, slugs, c.comps);
+		// A single part split over plates: the job is that plate's still unticked pieces.
+		const plateDefault = slugs.length === 1 ? plateLeftPieces(view, c.plate, slugs[0]) : null;
+		const comps = lockedComps(view, slugs, c.comps, plateDefault);
+		// The printer's run time is the plate's own unless the job is a hand-picked part of the plate.
+		const wholePlate = !comps || (!!plateDefault && sameList(comps, plateDefault));
 		await tx
 			.update(printerJobs)
 			.set({ buildId: c.view.build.id, plateNumber: c.plate, partSlugs: slugs, comps })
 			.where(eq(printerJobs.id, job.id));
-		const live = job.status === 'printing' || job.status === 'paused';
 		const patches = live
 			? linkPatches(
 					view,
@@ -338,12 +445,13 @@ async function attach(
 					started,
 					est,
 					await heldByOtherJobs(tx, c.view.build.id, job.id),
-					comps
+					comps,
+					c.plate
 				)
 			: [];
 		// the run time the printer reported is the plate's time too (never over a typed one);
-		// a piece print's time is that of some pieces, never the plate's
-		if (live && est && !comps && patches.some((p) => p.runEstSeconds === est))
+		// a piece print's time is that of some pieces, never the plate's (a split plate's is its own)
+		if (live && est && wholePlate && patches.some((p) => p.runEstSeconds === est))
 			await syncPlateTime(tx, c.view.build.id, view, slugs, est, 'printer');
 		return {
 			kind: auto ? 'printer.job.start' : 'printer.job.link',
@@ -362,10 +470,12 @@ async function attach(
 				body(tx, view)
 			);
 	}
+	if (!linked) return false;
 	// Only once the link is committed: a refused link (409, rolled back) leaves the pending
 	// expectation in place so the retry still knows the plate. Takes its own org-settings lock
 	// after the build lock was released, so there is no lock nesting.
 	await setExpected(db, printer.organizationId, printer.id, null);
+	return true;
 }
 
 const EXPECTED_MAX_AGE_MS = 12 * 3600_000;
@@ -391,6 +501,18 @@ export async function expectOnPrinterJob(
 	const printer = await first(db.select().from(printers).where(eq(printers.id, printerId)));
 	if (!printer) throw new ApiError(404, 'Not found');
 	const j = await activeJob(db, printerId);
+	// Another plate of a split part is on a printer: refuse the suggestion. Checked under the build lock;
+	// the expectation is only a suggestion, and the link itself checks again in its own transaction.
+	const busy = await db.transaction(async (tx) => {
+		await advisoryLock(tx, `build:${e.buildId}`);
+		const actor = await getMemberActor(tx, printer.organizationId);
+		const ev = actor ? await loadBuildView(tx, e.buildId, actor) : null;
+		const plate = ev?.plates.find((p) => p.number === e.plate);
+		return ev && plate
+			? splitPlateBusy(tx, ev, e.plate, e.partSlugs?.length ? e.partSlugs : plate.parts, j?.id)
+			: null;
+	});
+	if (busy) throw new ApiError(409, busy);
 	await setExpected(db, printer.organizationId, printerId, {
 		buildId: e.buildId,
 		plate: e.plate,
@@ -447,8 +569,7 @@ async function createJob(
 		})
 		.returning();
 	const c = await findPlateForFile(db, printer, job.fileName);
-	if (c) await attach(db, printer, job, c, s, true);
-	else await bindExpected(db, printer, job);
+	if (!c || !(await attach(db, printer, job, c, s, true))) await bindExpected(db, printer, job);
 	return one(db.select().from(printerJobs).where(eq(printerJobs.id, job.id)));
 }
 
@@ -607,8 +728,7 @@ export async function processStatus(
 			) {
 				const c = await findPlateForFile(db, printer, active.fileName);
 				if (c) {
-					await attach(db, printer, active, c, s, true);
-					changed = true;
+					if (await attach(db, printer, active, c, s, true)) changed = true;
 				}
 			}
 		}
