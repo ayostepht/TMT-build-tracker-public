@@ -1,6 +1,6 @@
 # Orchestrator handoff
 
-_Updated 2026-11-30. Rewrite in place; see "Handoff doc" in `CLAUDE.md`. Durable facts go to
+_Updated 2026-12-06. Rewrite in place; see "Handoff doc" in `CLAUDE.md`. Durable facts go to
 `docs/dev/STATUS.md`._
 
 ## Rules in force right now
@@ -124,8 +124,14 @@ _Updated 2026-11-30. Rewrite in place; see "Handoff doc" in `CLAUDE.md`. Durable
 - Sibling: the picker fix (its #98), the filament brands (#100) and Share a picture (#101,
   #102, #104) are merged there and released as its 0.9.4; custom parts are on its `edge`
   (#114, #117, #122, #124, #126).
-- No pull requests open here, and none open in the sibling from this project (its #92, #94
-  and #96 are merged). Worktrees and screenshots are session-local.
+- **Open here: #57 (branch `fix/print-split-part`, 79b95d2), "Print tab: list a part under
+  every plate that holds it"**, a port of the sibling's #151 (merged on its `edge`). No
+  migration. Verified (check, lint, unit, build, the Print tab specs); what is left: `public-ci`
+  green on its head, then merge (merging is deploying). `print-some-pieces.spec.ts:530` is
+  flaky on `main` too (the count reads 3/9 instead of 4/9 after two quick ticks): not from
+  this change, see STATUS "Open items".
+- No other pull requests open here, and none open in the sibling from this project (its #92,
+  #94 and #96 are merged). Worktrees and screenshots are session-local.
 - Sibling repository: the arranger is merged there (its #92 and #94) and it has the piece
   prints (#93); its resource-limit back-port branch `fix/resource-limits` is still open.
   Not yet offered there: the keep-alive default and e2e read retry (#32), the test temp
@@ -134,6 +140,8 @@ _Updated 2026-11-30. Rewrite in place; see "Handoff doc" in `CLAUDE.md`. Durable
 
 ## Next step
 
+0. Merge #57 once `public-ci` is green on its head commit, then ask the maintainer whether
+   their split Harness and Straps shows under both plates on the live site.
 1. Nothing is waiting to be deployed: the maintainer pulled the image with everything through
    #55 on 2026-12-01. The entries above that say "not yet on the live site" are live now.
    Not confirmed by the maintainer: that their build's total print time is about 322 h after

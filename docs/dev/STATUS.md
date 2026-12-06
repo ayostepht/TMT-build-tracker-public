@@ -65,6 +65,15 @@ the sibling repository [ayostepht/TMT-Build-Tracker](https://github.com/ayosteph
 
 ## Open items
 
+- **Print tab, a part on several plates** (#57; sibling #151) [build-state]: grouped by
+  plate, a part is listed under every plate that holds it (`groupParts` is one-to-many for
+  plates); the row's chip, Plate section and plate actions follow the heading and only the
+  first row carries `#part-<slug>`. Still first-plate for a split part: `plateOf`,
+  `partGrams` and the stats code; a run on one plate marks the whole part.
+- **Flaky spec** [e2e-playwright]: `print-some-pieces.spec.ts:530` ("Ticking an on-printer
+  piece by hand takes it off the print") sometimes reads 3/9 instead of 4/9 pieces after two
+  ticks sent back to back, on `main` as well. Not yet known whether the test only needs to
+  wait between the ticks or the server can lose one of two quick ticks.
 - **Share a picture** (#41, a999ad6; sibling #99) [design-studio-ui]: Design tab button,
   in-browser PNG/JPEG for the family or social media (square, portrait, tall; text sections
   on portrait and tall). Nothing is uploaded; it also shows in the demo (maintainer,
