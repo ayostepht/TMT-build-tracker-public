@@ -50,26 +50,43 @@ _Updated 2026-12-06. Rewrite in place; see "Handoff doc" in `CLAUDE.md`. Durable
     run against a real printer or link. Open notes: `printer_jobs` has no "one active job
     per printer" guard (predates the port); replacing a link with one of the same type keeps
     the old status for one cycle.
-  - **In progress: lost piece ticks** (found by the port, live since 2026-11-20, same code
-    in the sibling): two quick ticks on a multi-piece part can lose the first, because each
-    tick sends the part's whole tick map from the last fetched view (`PartRow.svelte`).
-    This is the "flaky" `print-some-pieces.spec.ts` test. A small pull request off `main`
-    is being built; it merges when green.
-  - **In progress: pieces per plate** (branch `feat/plate-part-pieces`; sibling #162;
-    **migration `0004`**, `build_plates.part_pieces` jsonb with a default, additive;
-    rehearsed locally from `0003` on rows with data). Merges when green, after the tick
-    fix. Found on the way and fixed there: a refused automatic printer link still wrote a
-    "started printing a file" activity row (`mutateBuildSystem` ignored `Outcome.skip`).
-  - **To offer the sibling** (its developer merges; needs the maintainer's yes first): the
-    lost-tick fix and the `Outcome.skip` fix.
-  - **For the session that upgrades the live site:** once the migration pull request is on
-    `main`, the image holds migration `0004`. Before pulling: `pg_dump`, restore it into a
-    scratch database, start the new image against the copy and check it migrates and
-    starts (deploy routine steps 2 and 3). Rollback image for the schema before `0004`:
-    `sha-807bc50` or whichever commit precedes the migration merge (check `main`). After
-    the pull, with the maintainer on their real Centauri Carbon: chamber temperature, time
-    left, layer total, one switch between link types; the second plate's printer on the
-    Overview; re-upload the sliced file and check each harness plate has its own figures.
+  - **Merged: #60** (55a03f2; sibling #162; **migration `0004_plate_part_pieces`**): a part
+    split over several plates is tracked plate by plate. The migration is one statement,
+    `ALTER TABLE "build_plates" ADD COLUMN "part_pieces" jsonb DEFAULT '{}'::jsonb NOT NULL`
+    (additive, no rewrite, no backfill; `{}` means the whole part on this plate, as before).
+    Rehearsed locally from `0003` on rows with data: every existing value unchanged, second
+    run a no-op. Fixed in it: a refused automatic printer link no longer writes a "started
+    printing a file" activity row (`mutateBuildSystem` honours `Outcome.skip`). Demo users
+    may set pieces on their sandbox build; `/privacy` unchanged. Still open, as in the
+    sibling: a live linked job whose plate holds no Printing part has no card; no e2e for a
+    job on the second plate; `stats.ts` and the "Not printing" undo toast use the first
+    plate; multi-run and twin plates record no pieces; printer jobs on a split plate never
+    ran against a real printer.
+  - **Open: #61, lost piece ticks** (branch `fix/piece-tick-lost-update`, no migration;
+    found by the port, live since 2026-11-20): two quick ticks on a multi-piece part could
+    lose the first, because each tick sent the part's whole tick map from the last fetched
+    view. The checkbox now sends one change (`comp: { index, on }`) that `updatePart`
+    merges under the build lock; the whole-map `comps` body stays for old clients. This was
+    the "flaky" `print-some-pieces.spec.ts` test: until #61 is on `main`, an `e2e` run can
+    go red on it; re-run the job. Merges when `public-ci` is green with `main` merged in.
+  - **Sibling:** a session there ports the tick fix and the `Outcome.skip` hardening on its
+    branch `fix/piece-tick-lost-update`; its pull request waits behind that repository's
+    tire-count fix, and its own orchestrator decides the order.
+  - **For the session that upgrades the live site.** The image from `main` 55a03f2 on holds
+    migration `0004`. Before pulling: `pg_dump` and a tar of `/data`, restore the dump into
+    a scratch Postgres, start the new image against the copy and check it migrates and
+    answers `/api/health` (deploy routine steps 2 and 3 in
+    `docs/dev/dev-environments.md`). Expect 5 rows in `drizzle.__drizzle_migrations` and
+    existing builds opening with their plates unchanged. **Rollback image: `sha-807bc50`**
+    (the commit before the migration; published). A rollback needs no database restore:
+    the older code was run against a database already migrated to `0004` and started,
+    inserted and updated plates normally; it ignores `part_pieces`, so plate-by-plate
+    tracking is out of view until the new image is back. Not tested: a plate the old code
+    deletes and re-inserts comes back with `{}`. After the pull, with the maintainer: on
+    their real Centauri Carbon, chamber temperature, time left, layer total and one switch
+    between link types; the second plate's printer on the Overview; re-upload the sliced
+    file and check each harness plate has its own figures and "n of y pieces"; marking one
+    plate Printed leaves the other unchanged.
   - Not ported, on purpose: Snapmaker U1, the COSMOS network option, `:PORT/path` camera
     addresses, Spoolman per printer (LAN or Spoolman only).
   - Cloud sessions: the pinned Playwright wants a newer Chromium than the container has;
