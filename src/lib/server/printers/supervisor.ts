@@ -185,6 +185,8 @@ export class Supervisor {
 			const jobsChanged =
 				s.state !== 'offline' &&
 				(await processStatus(this.db, printerId, s, new Date(now))).changed;
+			// Replaced or removed while the job was being processed (its write stays): no events.
+			if (!current()) return;
 			// A job started, linked or finished: open pages reload their job list (the Now printing tile).
 			if (jobsChanged) emitPrinterEvent(row.org, { type: 'job', printerId });
 			emitPrinterEvent(row.org, {
