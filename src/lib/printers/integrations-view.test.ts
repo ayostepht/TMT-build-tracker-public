@@ -23,11 +23,11 @@ describe('chooser groups', () => {
 		expect(g[1].entries[0].description).toBe('A name only, for logging by hand');
 	});
 
-	it("the link's Klipper and OctoPrint types are experimental: the form shows the tag", () => {
+	it("only the link's OctoPrint type is experimental: the form shows the tag", () => {
 		const link = CONNECTION_OPTIONS.filter((o) => o.via === 'link');
 		expect(link.map((o) => [o.linkPrinterType, isExperimental(o)])).toEqual([
 			['Elegoo', false],
-			['Klipper', true],
+			['Klipper', false],
 			['OctoPrint', true]
 		]);
 		const by = Object.fromEntries(
