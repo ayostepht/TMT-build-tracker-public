@@ -35,7 +35,7 @@ export function platePieces(
 ): number[] | null {
 	const pl = typeof plate === 'number' ? view.plates.find((p) => p.number === plate) : plate;
 	const raw = pl?.partPieces?.[slug];
-	if (!pl || !raw?.length || !pl.parts.includes(slug)) return null;
+	if (!pl || !Array.isArray(raw) || !raw.length || !pl.parts.includes(slug)) return null;
 	if (pl.perPartRuns || Math.max(1, pl.runs || 1) > 1) return null;
 	const n = view.parts.find((p) => p.slug === slug)?.components.length ?? 0;
 	if (n < 2) return null;

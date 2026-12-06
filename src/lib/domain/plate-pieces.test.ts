@@ -85,6 +85,12 @@ describe('platePieces and progress', () => {
 		expect(platePieces(mk([plate(1, ['h'], { h: [7] })], { h: st() }), 1, 'h')).toBeNull();
 		expect(platePieces(mk([plate(1, ['h'])], { h: st() }), 1, 'h')).toBeNull();
 	});
+	it('treats a stored value that is not an array as absent', () => {
+		const bad = { h: { length: 1 } } as unknown as Record<string, number[]>;
+		const v = mk([plate(1, ['h'], bad)], { h: st() });
+		expect(platePieces(v, 1, 'h')).toBeNull();
+		expect(prunePartPieces(['h'], bad)).toEqual({});
+	});
 	it('derives n of y and the status per plate from the ticks', () => {
 		const half = mk(v.plates as never, { h: st({ comps: { '0': true, '1': true, '2': true } }) });
 		expect(platePartProgress(half, 1, 'h')).toMatchObject({ status: 'Printed', done: 2, of: 2 });

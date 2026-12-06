@@ -1494,6 +1494,7 @@ export async function mutateBuildSystem(
 		const view = await loadBuildView(tx, buildId, viewAs);
 		if (!view) throw new ApiError(404, 'Not found');
 		const o = await fn(tx, view, now);
+		if (o.skip) return o;
 		if (view.build.kind === 'draft' && !draftAllows(o.kind))
 			throw new ApiError(400, 'Drafts have no build tracking. Make it a build first.');
 		if (o.patches?.length) await applyPatches(tx, buildId, o.patches, now);
@@ -1508,7 +1509,8 @@ export async function mutateBuildSystem(
 		await pruneActivity(tx, buildId);
 		return o;
 	});
-	emitBuildEvent(buildId, { type: 'changed', kind: out.kind, by, at: now.toISOString() });
+	if (!out.skip)
+		emitBuildEvent(buildId, { type: 'changed', kind: out.kind, by, at: now.toISOString() });
 	return out;
 }
 

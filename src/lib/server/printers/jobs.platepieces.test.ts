@@ -13,6 +13,7 @@ import type { PrinterStatus } from '#lib/printers/status.ts';
 import { first, type Db } from '../db';
 import { createTestDb, dropTestDb } from '../db/testing';
 import {
+	activity,
 	buildPlates,
 	builds,
 	member,
@@ -297,6 +298,23 @@ describe('the second plate of a split part while the first is on a printer', () 
 		const j2 = (await jobs()).find((j) => j.printerId === printer2)!;
 		expect(j2.buildId).toBeNull();
 		expect((await view()).state[H].printingComps).toEqual(A);
+	});
+	it('a skipped automatic link writes no activity row, however often it is retried', async () => {
+		await linkTo(await startJob(), 18);
+		await db
+			.update(buildPlates)
+			.set({ name: 'Harness Plate Beta' })
+			.where(and(eq(buildPlates.buildId, buildId), eq(buildPlates.number, 90)));
+		const count = async () =>
+			(await db.select().from(activity).where(eq(activity.buildId, buildId))).length;
+		const before = await count();
+		const file = { ...printing(5, 300), fileName: 'Harness Plate Beta.gcode' };
+		await processStatus(db, printer2, file, at(6));
+		// a progress step retries the link (every 10%)
+		await processStatus(db, printer2, { ...file, progress: 15 }, at(7));
+		await processStatus(db, printer2, { ...file, progress: 25 }, at(8));
+		expect(await count()).toBe(before);
+		expect((await jobs()).find((j) => j.printerId === printer2)!.buildId).toBeNull();
 	});
 	it('relinking the same job from one plate to the other is not blocked by itself', async () => {
 		const jobId = await startJob();
