@@ -139,7 +139,7 @@ describe('an unsliced project applied as plates, then the sliced file as print t
 		expect(timeStats(await view(id)).totalSec).toBe(0);
 	});
 
-	it('every plate takes its learned time ("from your slice"); the total is the file\'s', async () => {
+	it("every plate shows its own file time and grams (from your slice); the total is the file's", async () => {
 		const id = await createBuild(
 			db,
 			{ organizationId: 'org1', templateId, designId: null, name: 'B' },
@@ -151,12 +151,12 @@ describe('an unsliced project applied as plates, then the sliced file as print t
 		for (const [i, [, seconds]] of SLICE.entries()) {
 			const pl = v.plates.find((p) => p.number === i + 1)!;
 			expect(pl.estSeconds, `plate ${pl.number}`).toBe(seconds);
-			expect(pl.estSource).toBe('learned');
-			expect(pl.gramsSource).toBe('slice');
+			expect(pl.estSource).toBe('slicer');
+			expect(pl.gramsSource).toBe('file');
 		}
-		// exact: one object per plate, so the learned shares add back to the plate's seconds (no rounding drift)
+		// exact: one object per plate, so the shares add back to the plate's seconds (no rounding drift)
 		expect(timeStats(v).totalSec).toBe(1_158_384);
-		expect(timeStats(v).learned).toBe(true);
+		expect(timeStats(v).learned).toBe(false);
 	});
 
 	it('a plate that has its own slicer seconds keeps them', async () => {
@@ -183,7 +183,7 @@ describe('an unsliced project applied as plates, then the sliced file as print t
 		expect((await view(id)).plates.every((p) => p.estSource === 'slicer')).toBe(true);
 	});
 
-	it('a twin (per-part-run) plate shows the learned time of one print, and the total stays right', async () => {
+	it('a twin (per-part-run) plate shows the file time of one print, and the total stays right', async () => {
 		const id = await createBuild(
 			db,
 			{ organizationId: 'org1', templateId, designId: null, name: 'B' },
@@ -191,7 +191,7 @@ describe('an unsliced project applied as plates, then the sliced file as print t
 		);
 		await unslicedThenTemplate(id, true);
 		const rim = (await view(id)).plates.find((p) => p.number === 1)!;
-		expect(rim).toMatchObject({ perPartRuns: true, runs: 2, estSource: 'learned' });
+		expect(rim).toMatchObject({ perPartRuns: true, runs: 2, estSource: 'slicer' });
 		expect(rim.estSeconds).toBe(35000);
 		// 2 rim halves x 2 runs, each print 35000 s, plus the 24 other plates
 		expect(timeStats(await view(id)).totalSec).toBe(35000 * 4 + 1_158_384);
@@ -219,7 +219,7 @@ describe('the same sequence with the sliced file sent through the browser slim p
 		expect(names).toContain('Metadata/slice_info.config');
 	});
 
-	it("every plate takes its learned time and the total is the file's, as with the full file", async () => {
+	it("every plate shows its own file time and the total is the file's, as with the full file", async () => {
 		const full = createBuildArgs();
 		const a = await createBuild(db, full, 'owner');
 		await unslicedThenTemplate(a);
@@ -228,20 +228,20 @@ describe('the same sequence with the sliced file sent through the browser slim p
 		const ra = await plateRows(a);
 		const rb = await plateRows(b);
 		expect(rb).toEqual(ra);
-		expect(rb.every((r) => r.src === 'learned')).toBe(true);
+		expect(rb.every((r) => r.src === 'slicer')).toBe(true);
 		const vb = await view(b);
 		expect(timeStats(vb).totalSec).toBe(1_158_384);
-		expect(timeStats(vb).learned).toBe(true);
+		expect(timeStats(vb).learned).toBe(false);
 	});
 
-	it('a twin plate keeps its learned time of one print on the slim path too', async () => {
+	it('a twin plate shows the file time of one print on the slim path too', async () => {
 		const id = await createBuild(db, createBuildArgs(), 'owner');
 		await unslicedThenTemplate(id, true, slimmed);
 		const rim = (await view(id)).plates.find((p) => p.number === 1)!;
 		expect(rim).toMatchObject({
 			perPartRuns: true,
 			runs: 2,
-			estSource: 'learned',
+			estSource: 'slicer',
 			estSeconds: 35000
 		});
 		expect(timeStats(await view(id)).totalSec).toBe(35000 * 4 + 1_158_384);

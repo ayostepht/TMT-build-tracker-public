@@ -440,6 +440,8 @@ export const applyPlateUpload = (
 		warnings: string[];
 		/** Plates of custom parts written at their file number ('plates') or updated in place ('template'). */
 		customPlates: number;
+		/** 'template': uploaded plates that took their own file plate's time and grams. */
+		ownFigurePlates?: number;
 	}>('POST', `${b(buildId)}/plates/upload/${encodeURIComponent(uploadId)}/apply`, body);
 /** Forget the per-part data learned from a sliced file (plates stay). */
 export const forgetPrintTemplate = (buildId: string) =>
