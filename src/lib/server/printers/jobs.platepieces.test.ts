@@ -261,6 +261,18 @@ describe('the second plate of a split part while the first is on a printer', () 
 		expect((await view()).state[H].printingComps).toEqual(A);
 		expect((await jobs()).find((j) => j.id === j2)!.buildId).toBeNull();
 	});
+	it('refuses linking a finished job to the other plate while the first is Printing', async () => {
+		await linkTo(await startJob(), 18);
+		const j2 = await run2(printing(5, 300));
+		await processStatus(
+			db,
+			printer2,
+			{ state: 'done', progress: 100, fileName: 'whatever.gcode', layer: 50 },
+			at(30)
+		);
+		expect(await code(() => linkTo(j2, 90))).toBe(409);
+		expect((await view()).state[H].printingComps).toEqual(A);
+	});
 	it('refuses the expectation for the other plate, naming the plate', async () => {
 		await linkTo(await startJob(), 18);
 		await run2(printing(5, 300));

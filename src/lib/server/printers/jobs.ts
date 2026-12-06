@@ -421,8 +421,7 @@ async function attach(
 	const body = async (tx: Tx, view: BuildView) => {
 		// A second plate of a split part is refused while another is on a printer. On the locked view and
 		// inside the transaction, under the build lock `mutateBuild` took, so two links cannot both pass.
-		const live = job.status === 'printing' || job.status === 'paused';
-		const busy = live ? await splitPlateBusy(tx, view, c.plate, slugs, job.id) : null;
+		const busy = await splitPlateBusy(tx, view, c.plate, slugs, job.id);
 		if (busy) {
 			if (!auto) throw new ApiError(409, busy);
 			linked = false;
@@ -438,6 +437,7 @@ async function attach(
 			.update(printerJobs)
 			.set({ buildId: c.view.build.id, plateNumber: c.plate, partSlugs: slugs, comps })
 			.where(eq(printerJobs.id, job.id));
+		const live = job.status === 'printing' || job.status === 'paused';
 		const patches = live
 			? linkPatches(
 					view,
