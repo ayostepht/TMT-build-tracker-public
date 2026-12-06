@@ -1,6 +1,12 @@
 <script lang="ts">
 	import { PART_STATUSES, type PartDef, type PrintRun } from '#lib/domain/types.ts';
-	import { fmt, partGrams, plateOf } from '#lib/domain/index.ts';
+	import {
+		fmt,
+		partGrams,
+		plateOf,
+		platePartProgress,
+		platePieceShare
+	} from '#lib/domain/index.ts';
 	import { parseGrams, partRuns } from '#lib/domain/logrun.ts';
 	import { loggedPieces, printingPieces, runTargets } from '#lib/domain/actions.ts';
 	import { updatePart } from '#lib/client/api.ts';
@@ -12,6 +18,7 @@
 	import { isSoloPlate } from './solo-plate.ts';
 	import PartPiecesAction, { piecesOffered } from './PartPiecesAction.svelte';
 	import StatusBadge from './StatusBadge.svelte';
+	import PlatePiecesSheet from './PlatePiecesSheet.svelte';
 	import StartOnPrinter from './StartOnPrinter.svelte';
 	import { focusIn } from '#lib/client/focus.ts';
 	import { printerStoreFor } from '#lib/client/printer-store.svelte.ts';
@@ -53,6 +60,22 @@
 	// Every plate holding the part: the chip names them all unless a plate group already says which.
 	const allPlates = $derived(ctx.view.plates.filter((p) => p.parts.includes(part.slug)));
 	const onPrinter = $derived(printingPieces(ctx.view, part.slug));
+	// Listed under a plate that carries only some of this part's pieces: that plate's own status and
+	// "n of y pieces" (null for a whole part, or outside a plate group).
+	const prog = $derived(
+		plateNumber != null ? platePartProgress(ctx.view, plateNumber, part.slug) : null
+	);
+	const rowStatus = $derived(prog?.status ?? st?.status ?? 'To print');
+	let assignOpen = $state(false);
+	let splitLogOpen = $state(false);
+	// "Pieces on this plate…" applies to a multi-piece part that is on two or more plates.
+	const canAssign = $derived(
+		ctx.canEdit &&
+			ctx.view.build.kind === 'build' &&
+			part.components.length >= 2 &&
+			allPlates.length >= 2 &&
+			!allPlates.some((p) => p.perPartRuns || p.runs > 1)
+	);
 	// Pieces a Success print log covers: ticked and locked until that log is deleted or undone.
 	const locked = $derived(new Set(loggedPieces(ctx.view, part.slug)));
 	const doneComps = $derived(
@@ -75,12 +98,31 @@
 			const takeOff = s === 'To print' && st?.status === 'Printing';
 			if (s === 'Printing' || s === 'Printed' || takeOff) return plateCtl.pick(s);
 		}
+		// A part split over plates, listed under one of them: its status acts on that plate's pieces.
+		if (prog && plate && !solo) {
+			if (s === 'Printing') {
+				if (hasPrinter) where = true;
+				else void ctx.startParts([part.slug], part.name, undefined, plate.number);
+				return;
+			}
+			if (s === 'Printed') {
+				splitLogOpen = true;
+				return;
+			}
+			if (s === 'To print' && prog.status === 'Printing') {
+				void ctx.takeOffParts([part.slug], part.name);
+				return;
+			}
+		}
 		if (s === 'Printing' && hasPrinter && plate) where = true;
 		else void ctx.setPartStatus(part.slug, s as (typeof PART_STATUSES)[number]);
 	}
 
 	// Weight: typed > your slice > MakeGood BOM (domain/accounting.ts partGrams); unknown offers "Add weight".
 	const gi = $derived(partGrams(ctx.view, part.slug));
+	// Under a plate that carries only some pieces: that plate's share of the part's grams (by piece
+	// count, as the plate's own figure is); the whole figure elsewhere.
+	const share = $derived(prog && plate ? platePieceShare(ctx.view, plate, part.slug) : 1);
 	const typedG = $derived(st?.manualGrams ?? null);
 	let weightOpen = $state(false);
 	let wDraft = $state('');
@@ -160,7 +202,7 @@
 	class:flash={focus}
 	class:just-now-row={justNow}
 	id={anchor ? `part-${part.slug}` : undefined}
-	data-s={st?.status}
+	data-s={rowStatus}
 	data-id={part.slug}
 >
 	<div class="row-main">
@@ -192,11 +234,10 @@
 					<span
 						class="num"
 						data-testid="part-weight"
-						title="All {part.qty && part.qty > 1 ? `${part.qty} copies` : 'copies'}{gi.source ===
-						'bom'
-							? ', estimate from the MakeGood kit'
-							: ''}"
-						>{gi.source === 'bom' ? '~' : ''}{fmt(gi.total)} g{gi.source === 'user'
+						title="{share < 1 ? 'The pieces on this plate, all' : 'All'} {part.qty && part.qty > 1
+							? `${part.qty} copies`
+							: 'copies'}{gi.source === 'bom' ? ', estimate from the MakeGood kit' : ''}"
+						>{gi.source === 'bom' ? '~' : ''}{fmt(gi.total * share)} g{gi.source === 'user'
 							? ' · your entry'
 							: gi.source === 'slice'
 								? ' · from your slice'
@@ -205,8 +246,12 @@
 									: ''}</span
 					>
 				{/if}
-				{#if justNow}<span class="just-now" data-testid="printed-just-now">Printed just now</span
-					>{:else if st?.printedOn}<span>printed {st.printedOn}</span>{/if}
+				{#if justNow && rowStatus === 'Printed'}<span
+						class="just-now"
+						data-testid="printed-just-now">Printed just now</span
+					>{:else if st?.printedOn && (!prog || prog.status === 'Printed')}<span
+						>printed {st.printedOn}</span
+					>{/if}
 			</div>
 		</div>
 		<div class="settings">
@@ -224,24 +269,36 @@
 				>{/if}
 			{#if part.brim}<span class="pset hot">{part.brim} brim</span>{/if}
 			{#if part.components.length}
-				<span class="pset" class:hot={doneComps < part.components.length} data-testid="part-pieces"
-					>{doneComps}/{part.components.length} pieces{onPrinter
-						? ` · ${onPrinter.length} printing`
-						: ''}</span
-				>
+				{#if prog}
+					<span class="pset" class:hot={prog.done < prog.of} data-testid="part-pieces"
+						>{prog.done} of {prog.of} pieces{rowStatus === 'Printing' && onPrinter
+							? ` · ${onPrinter.length} printing`
+							: ''}</span
+					>
+				{:else}
+					<span
+						class="pset"
+						class:hot={doneComps < part.components.length}
+						data-testid="part-pieces"
+						>{doneComps}/{part.components.length} pieces{onPrinter
+							? ` · ${onPrinter.length} printing`
+							: ''}</span
+					>
+				{/if}
 			{/if}
 		</div>
 		<div class="pr-actions">
 			{#if part.components.length}
 				<PartPiecesAction
 					slug={part.slug}
+					{plateNumber}
 					bind:picking={piecesPicking}
 					onwhole={() => pickStatus('Printing')}
 				/>
 			{/if}
 			<StatusBadge
 				label={part.name}
-				status={st?.status ?? 'To print'}
+				status={rowStatus}
 				options={[...PART_STATUSES]}
 				interactive={ctx.canEdit}
 				onpick={pickStatus}
@@ -256,7 +313,17 @@
 								}
 							]
 						: []),
-					...(part.components.length && piecesOffered(ctx, part.slug)
+					...(canAssign
+						? [
+								{
+									label: plateNumber != null ? 'Pieces on this plate…' : 'Pieces per plate…',
+									testid: 'part-plate-pieces',
+									ariaLabel: `Which pieces of ${part.name} are on which plate`,
+									run: () => (assignOpen = true)
+								}
+							]
+						: []),
+					...(part.components.length && piecesOffered(ctx, part.slug, plateNumber)
 						? [
 								{
 									label: 'Print some pieces…',
@@ -312,6 +379,21 @@
 	{/if}
 	{#if solo && ctx.canEdit && plate}
 		<PlateControl bind:this={plateCtl} {plate} pieces={false} bare />
+	{/if}
+	{#if canAssign}
+		<PlatePiecesSheet slug={part.slug} bind:open={assignOpen} {plateNumber} />
+	{/if}
+	{#if ctx.canEdit && prog && plate}
+		<LogRunSheet
+			bind:open={splitLogOpen}
+			quick
+			plateNumber={plate.number}
+			slugs={[part.slug]}
+			comps={onPrinter ?? prog.pieces}
+			startedAt={prog.status === 'Printing' ? (st?.startedAt ?? null) : null}
+			title="Log a print: {prog.of} of {part.components
+				.length} pieces of {part.name}, plate {plate.number}"
+		/>
 	{/if}
 	{#if ctx.canEdit && plate}
 		<StartOnPrinter

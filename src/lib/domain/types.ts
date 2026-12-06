@@ -133,6 +133,8 @@ export interface Plate {
 	baseEstSource?: 'slicer' | 'learned' | 'profile' | 'estimate' | null;
 	/** The estimate includes a gram-based guess for a part that is on no MakeGood plate. */
 	estRough?: boolean;
+	/** Part slug -> the piece indexes of that part printed on THIS plate (see domain/plate-pieces.ts). Absent slug = the whole part. */
+	partPieces?: Record<string, number[]>;
 }
 
 /** Where a grams figure comes from. 'slice' = learned from the build's own slice (print template). */

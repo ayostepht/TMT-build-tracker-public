@@ -1,5 +1,5 @@
 <script lang="ts" module>
-	import { canPrintPieces } from '#lib/domain/index.ts';
+	import { canPrintPieces, piecesLeft, platePieces, printingPieces } from '#lib/domain/index.ts';
 	import type { BuildCtx } from './build-context.svelte.ts';
 
 	/**
@@ -8,13 +8,22 @@
 	 * the printer, on a plate that prints once or on none). The menu entry of the status badge shows
 	 * exactly when this is true.
 	 */
-	export function piecesOffered(ctx: BuildCtx, slug: string): boolean {
-		return ctx.canEdit && ctx.view.build.kind === 'build' && canPrintPieces(ctx.view, slug);
+	export function piecesOffered(ctx: BuildCtx, slug: string, plateNumber?: number | null): boolean {
+		if (!ctx.canEdit || ctx.view.build.kind !== 'build') return false;
+		// Under a plate that carries only some pieces of the part: only that plate's pieces count.
+		const mine = plateNumber != null ? platePieces(ctx.view, plateNumber, slug) : null;
+		if (!mine) return canPrintPieces(ctx.view, slug);
+		const st = ctx.view.state[slug];
+		return (
+			!!st &&
+			(st.status === 'To print' || st.status === 'Reprint') &&
+			!printingPieces(ctx.view, slug) &&
+			piecesLeft(ctx.view, slug).filter((i) => mine.includes(i)).length >= 2
+		);
 	}
 </script>
 
 <script lang="ts">
-	import { piecesLeft } from '#lib/domain/index.ts';
 	import { printerStoreFor } from '#lib/client/printer-store.svelte.ts';
 	import { getBuildCtx } from './build-context.svelte.ts';
 	import StartOnPrinter from './StartOnPrinter.svelte';
@@ -36,10 +45,13 @@
 	 */
 	let {
 		slug,
+		plateNumber = null,
 		onwhole,
 		picking = $bindable(false)
 	}: {
 		slug: string;
+		/** The plate whose group lists this part: a part split over plates offers only that plate's pieces. */
+		plateNumber?: number | null;
 		/** Every piece still to print was picked: run the part's normal Printing action. */
 		onwhole: () => void;
 		/** Open the pick sheet (set by the parent's menu entry). */
@@ -55,7 +67,9 @@
 	let whereComps = $state<number[]>([]);
 
 	const part = $derived(ctx.view.parts.find((p) => p.slug === slug));
-	const left = $derived(piecesLeft(ctx.view, slug));
+	// Pieces of the plate this row sits under (null: the whole part).
+	const mine = $derived(plateNumber != null ? platePieces(ctx.view, plateNumber, slug) : null);
+	const left = $derived(piecesLeft(ctx.view, slug).filter((i) => !mine || mine.includes(i)));
 	const items = $derived<PickItem[]>(
 		left.map((i) => ({
 			id: String(i),
@@ -63,7 +77,11 @@
 			hint: part?.components[i]?.settings
 		}))
 	);
-	const plate = $derived(ctx.view.plates.find((p) => p.parts.includes(slug)) ?? null);
+	const plate = $derived(
+		(mine ? ctx.view.plates.find((p) => p.number === plateNumber) : null) ??
+			ctx.view.plates.find((p) => p.parts.includes(slug)) ??
+			null
+	);
 	const label = (k: number) =>
 		`${k} of ${part?.components.length ?? k} pieces of ${part?.name ?? slug}`;
 	// "3 of 9 pieces of Harness and Straps: Harness Right, Harness Left, Buckle Holder ×5" for the printer dialog.

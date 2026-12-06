@@ -30,6 +30,8 @@ import { pieceBrimMm, type PrintFootprint } from '#lib/domain/print-footprint.ts
 import type { LearnedTime } from '#lib/domain/time-estimate.ts';
 import type { BuildView } from '#lib/domain/types.ts';
 import { kitOnly } from '#lib/domain/custom.ts';
+import { arrangedPartPieces } from '#lib/domain/arranged-pieces.ts';
+import { prunePartPieces } from '#lib/domain/plate-pieces.ts';
 import { layoutBed } from '#lib/printers/layout-bed.ts';
 import { effectiveKeepOut } from '#lib/printers/printer.ts';
 import { asc } from 'drizzle-orm';
@@ -565,7 +567,16 @@ export async function writePlan(
 	buildId: string,
 	plan: Plan,
 	/** Planner version stamped on the plates (`PLANNER_VERSION`); older ones only for tests of stored arrangements. */
-	version: number = PLANNER_VERSION
+	version: number = PLANNER_VERSION,
+	/**
+	 * The build's parts and the footprints the plan was made with: a part whose pieces land on two or more of
+	 * the arranged plates then records its pieces per plate (`arrangedPartPieces`). Without it, or when the
+	 * pieces cannot be paired by name, nothing is written and the part counts whole.
+	 */
+	pieces?: {
+		parts: Parameters<typeof arrangedPartPieces>[1];
+		footprints: Map<string, PrintFootprint>;
+	}
 ): Promise<number> {
 	const tplId = (
 		await first(tx.select({ t: builds.templateId }).from(builds).where(eq(builds.id, buildId)))
@@ -587,6 +598,9 @@ export async function writePlan(
 		buildId,
 		plan.result.plates.map((pl) => ({ number: pl.number, parts: pl.parts }))
 	);
+	const piecesOf = pieces
+		? arrangedPartPieces(plan.result.plates, pieces.parts, pieces.footprints)
+		: {};
 	const reattachCustom = await detachCustomPlates(tx, buildId);
 	await tx.delete(buildPlates).where(eq(buildPlates.buildId, buildId));
 	for (const pl of plan.result.plates)
@@ -598,6 +612,7 @@ export async function writePlan(
 			runs: pl.runs,
 			perPartRuns: !!pl.perPartRuns,
 			parts: pl.parts,
+			partPieces: prunePartPieces(pl.parts, piecesOf[pl.number]),
 			...carryManuals(
 				manualFor(pl.number, pl.parts, { runs: pl.runs, perPartRuns: !!pl.perPartRuns })
 			),
@@ -642,7 +657,7 @@ export async function autoRearrange(
 		await loadKitSource(tx, view)
 	);
 	if (!plan) return false;
-	await writePlan(tx, buildId, plan);
+	await writePlan(tx, buildId, plan, undefined, { parts: view.parts, footprints });
 	return true;
 }
 
