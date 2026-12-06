@@ -444,6 +444,8 @@ export const MAX_RUN_GRAMS = 100000;
 export const runGramsMessage = (field: string): string =>
 	`${field} must be at most ${MAX_RUN_GRAMS} g`;
 
+// Demo users may tick pieces on purpose: tracking mutations are open to the demo sandbox
+// (`requireNotDemo` is only for uploads, printers, teams, invitations, gallery sharing and export).
 export async function updatePart(
 	db: Db,
 	buildId: string,

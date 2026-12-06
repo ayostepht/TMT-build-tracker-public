@@ -173,12 +173,17 @@ export function keepLoggedTicks(
  * server inside the build lock so two quick ticks (or two devices) never overwrite each other.
  */
 export function mergePieceTick(
-	view: Pick<BuildView, 'state'>,
+	view: Pick<BuildView, 'state' | 'parts'>,
 	slug: string,
 	index: number,
 	on: boolean
 ): Record<string, boolean> {
-	return { ...view.state[slug]?.comps, [String(index)]: on };
+	// Only the part's own piece indexes (0 … pieces-1) survive: stale keys in stored data are dropped.
+	const n = view.parts.find((p) => p.slug === slug)?.components.length ?? 0;
+	const merged: Record<string, boolean> = { ...view.state[slug]?.comps, [String(index)]: on };
+	return Object.fromEntries(
+		Object.entries(merged).filter(([k]) => /^\d+$/.test(k) && Number(k) < n)
+	);
 }
 
 /** Indexes of a part's pieces that are not ticked yet, in order. */
