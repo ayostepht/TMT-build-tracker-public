@@ -433,9 +433,11 @@
 									aria-describedby={locked.has(i) ? `${uid}-lock-${i}` : undefined}
 									onchange={(e) => {
 										const on = e.currentTarget.checked;
-										ctx.act(() =>
-											updatePart(ctx.id, part.slug, { comps: { ...st?.comps, [i]: on } })
-										);
+										// Only this piece goes to the server (it merges into the current ticks), so a
+										// quick second tick never overwrites the first. The count updates at once.
+										ctx.act(() => updatePart(ctx.id, part.slug, { comp: { index: i, on } }), {
+											patches: [{ slug: part.slug, comps: { ...st?.comps, [i]: on } }]
+										});
 									}}
 								/>
 								<span
