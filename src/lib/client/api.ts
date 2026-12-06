@@ -100,6 +100,16 @@ export const setVariant = (id: string, group: string, option: string) =>
 export const skipPartsApi = (id: string, slugs: string[], skip: boolean) =>
 	call('POST', `${b(id)}/parts/skip`, { slugs, skip });
 
+/**
+ * Set which pieces of a part are on which plate (`assignment`: plate number to piece indexes, over
+ * every plate holding the part), or `null` to clear it (the whole part on every plate again).
+ */
+export const setPartPiecesApi = (
+	id: string,
+	slug: string,
+	assignment: Record<number, number[]> | null
+) => call('POST', `${b(id)}/plates/pieces`, { slug, assignment });
+
 export const setPartStatus = (id: string, slug: string, status: PartStatus, printedOn?: string) =>
 	call('POST', `${b(id)}/parts/${encodeURIComponent(slug)}/status`, {
 		status,
@@ -196,6 +206,11 @@ export const printing = (
 		 * still to print is the same as leaving it out.
 		 */
 		comps?: number[];
+		/**
+		 * `start` only: the plate being started. A part split over plates (its pieces recorded per plate)
+		 * prints only that plate's pieces; refused while another plate of the same part is on a printer.
+		 */
+		plateNumber?: number;
 	}
 ) => call('POST', `${b(id)}/printing`, body);
 

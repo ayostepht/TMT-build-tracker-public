@@ -12,6 +12,7 @@ import { isPieceRun, printingPieces, runTargets } from './actions.ts';
 import { isCustomPlate, partBySlug } from './custom.ts';
 import { fmtH } from './format.ts';
 import { paceOf, type Pace } from './pace.ts';
+import { platePieceShare, platePieces } from './plate-pieces.ts';
 import type {
 	BuildView,
 	FilamentRole,
@@ -294,6 +295,11 @@ export function plateGrams(view: BuildView, plate: Plate): GramsInfo {
 	// A part on several plates that all fall back to part sums counts once: each plate takes its share.
 	const infos = slugs.map((s) => {
 		const g = partGrams(view, s);
+		// A part split over plates (their pieces are recorded) counts each plate's share by piece count.
+		if (!plate.perPartRuns && platePieces(view, plate, s)) {
+			const f = platePieceShare(view, plate, s);
+			return { ...g, perRun: g.perRun * f, total: g.total * f };
+		}
 		const k = fallbackPlateCount(view, s);
 		if (plate.perPartRuns || k < 2) return g;
 		return { ...g, perRun: g.perRun / k, total: g.total / k };
@@ -361,10 +367,14 @@ export function subsetShare(
 	if (plate.perPartRuns) return 1;
 	const all = plate.parts.filter((s) => view.parts.some((p) => p.slug === s));
 	const mine = all.filter((s) => slugs.includes(s));
-	const f = (s: string) => fractions[s] ?? 1;
+	// A part split over plates weighs only this plate's pieces here, and its printing fraction (of the
+	// whole part) is read against those pieces.
+	const mineOf = (s: string) => platePieceShare(view, plate, s);
+	const f = (s: string) => Math.min(1, (fractions[s] ?? 1) / mineOf(s));
 	const pieces = mine.some((s) => f(s) < 1);
 	if (!mine.length || (mine.length >= all.length && !pieces)) return 1;
 	const w = partWeights(view, all);
+	for (const s of all) w[s] *= mineOf(s);
 	const total = all.reduce((a, s) => a + w[s], 0);
 	const share = total > 0 ? mine.reduce((a, s) => a + w[s] * f(s), 0) / total : 0;
 	// Nothing weighs anything: split by part count rather than give a real print no time.
@@ -426,8 +436,15 @@ export function estTotal(view: BuildView, u: Unit): number {
 	return estPerRun(view, u) * u.runs;
 }
 
+/** A part is done on a plate: Printed, or (split over plates) every piece of that plate ticked. */
+export function partDoneOn(view: BuildView, plateNumber: number, slug: string): boolean {
+	if (view.state[slug]?.status === 'Printed') return true;
+	const mine = plateNumber > 0 ? platePieces(view, plateNumber, slug) : null;
+	return !!mine && mine.every((i) => view.state[slug]?.comps?.[String(i)]);
+}
+
 export function unitDone(view: BuildView, u: Unit): boolean {
-	return u.parts.every((p) => view.state[p.slug]?.status === 'Printed');
+	return u.parts.every((p) => partDoneOn(view, u.plate, p.slug));
 }
 
 /** Plate-log runs that belong to the unit (perPartRuns units only see their own part's runs). */
@@ -448,21 +465,24 @@ export function unitWins(view: BuildView, u: Unit, extra: PrintRun[] = []): numb
 }
 
 function unitLogged(view: BuildView, u: Unit): PrintRun[] {
-	// A plate-less part run belongs to the lowest plate holding the part, so it counts once.
-	const slugs = new Set(
-		u.parts
-			.map((p) => p.slug)
-			.filter((s) => {
-				const first = Math.min(
-					...view.plates.filter((pl) => pl.parts.includes(s)).map((pl) => pl.number)
-				);
-				return !Number.isFinite(first) || first === u.plate;
-			})
-	);
-	const partLog = view.runs.filter(
-		(r) => r.plateNumber == null && r.partSlug != null && slugs.has(r.partSlug)
-	);
-	return [...unitEntries(view, u), ...partLog];
+	// A plate-less part run belongs to the lowest plate holding the part, so it counts once. A piece run
+	// of a part split over plates belongs to the plate holding most of its pieces.
+	const owns = (r: PrintRun): boolean => {
+		if (r.plateNumber != null || r.partSlug == null || !u.parts.some((p) => p.slug === r.partSlug))
+			return false;
+		const holding = view.plates
+			.filter((pl) => pl.parts.includes(r.partSlug!))
+			.sort((a, b) => a.number - b.number);
+		if (!holding.length) return true;
+		if (r.comps?.length) {
+			const hit = (pl: Plate) =>
+				platePieces(view, pl, r.partSlug!)?.filter((i) => r.comps!.includes(i)).length ?? 0;
+			const best = holding.reduce((a, pl) => (hit(pl) > hit(a) ? pl : a), holding[0]);
+			if (hit(best) > 0) return best.number === u.plate;
+		}
+		return holding[0].number === u.plate;
+	};
+	return [...unitEntries(view, u), ...view.runs.filter(owns)];
 }
 
 export interface Use {
@@ -488,7 +508,7 @@ export function unitUse(view: BuildView, u: Unit): Use {
 		else lost += g;
 	}
 	if (unitDone(view, u)) {
-		kept += estPerRun(view, u) * Math.max(0, u.runs - measuredRuns(view, log));
+		kept += estPerRun(view, u) * Math.max(0, u.runs - measuredRuns(view, log, u.plate));
 	}
 	return { kept, lost };
 }
@@ -497,11 +517,15 @@ export function unitUse(view: BuildView, u: Unit): Use {
  * How many runs of a unit its successful logs with grams stand for: one each, a piece run the share
  * of the part's pieces it covered (three runs of 3 of 9 pieces are one run of the part).
  */
-function measuredRuns(view: BuildView, log: PrintRun[]): number {
+function measuredRuns(view: BuildView, log: PrintRun[], plate = 0): number {
 	let n = 0;
 	for (const r of log) {
 		if (r.result !== 'Success' || !(Number(r.grams) > 0)) continue;
-		n += isPieceRun(r) && r.partSlug ? pieceShare(view, r.partSlug, r.comps) : 1;
+		const mine =
+			isPieceRun(r) && r.partSlug && plate > 0 ? platePieces(view, plate, r.partSlug) : null;
+		if (mine)
+			n += Math.min(1, (r.comps ?? []).filter((i) => mine.includes(i)).length / mine.length);
+		else n += isPieceRun(r) && r.partSlug ? pieceShare(view, r.partSlug, r.comps) : 1;
 	}
 	return n;
 }
@@ -547,7 +571,7 @@ export function unitUseByRole(view: BuildView, u: Unit): Record<string, Use> {
 		}
 	}
 	if (unitDone(view, u)) {
-		const extra = estPerRun(view, u) * Math.max(0, u.runs - measuredRuns(view, log));
+		const extra = estPerRun(view, u) * Math.max(0, u.runs - measuredRuns(view, log, u.plate));
 		if (extra > 0) for (const [role, w] of Object.entries(shares)) add(role, extra * w, 0);
 	}
 	return out;
@@ -558,15 +582,25 @@ export function unitUseByRole(view: BuildView, u: Unit): Record<string, Use> {
  * with some (not all) of its pieces ticked counts only its unticked pieces (by count: pieces carry no
  * weights). 1 when nothing is reduced or nothing is left (done units are handled by their callers).
  */
-export function leftShare(view: BuildView, slugs: readonly string[]): number {
+export function leftShare(view: BuildView, slugs: readonly string[], plateNumber?: number): number {
 	const all = [...slugs];
 	const w = partWeights(view, all);
+	const plate = plateNumber ? plateByNumber(view, plateNumber) : undefined;
+	if (plate) for (const s of all) w[s] *= platePieceShare(view, plate, s);
 	const total = all.reduce((a, s) => a + w[s], 0);
 	let left = 0;
 	let reduced = false;
 	for (const s of all) {
 		let f = 1;
-		if (view.state[s]?.status === 'Printed') f = 0;
+		const mine = plate ? platePieces(view, plate, s) : null;
+		if (mine) {
+			// Split over plates: only this plate's unticked pieces are left (Printed = none).
+			const ticked =
+				view.state[s]?.status === 'Printed'
+					? mine.length
+					: mine.filter((i) => view.state[s]?.comps?.[String(i)]).length;
+			f = (mine.length - ticked) / mine.length;
+		} else if (view.state[s]?.status === 'Printed') f = 0;
 		else {
 			const n = view.parts.find((p) => p.slug === s)?.components.length ?? 0;
 			const ticked = n < 2 ? 0 : piecesTicked(view, s);
@@ -596,7 +630,8 @@ function unprintedShare(view: BuildView, u: Unit): number {
 	if (pl?.perPartRuns) return 1;
 	return leftShare(
 		view,
-		u.parts.map((p) => p.slug)
+		u.parts.map((p) => p.slug),
+		u.plate
 	);
 }
 
@@ -731,11 +766,11 @@ function plateRunsLeft(view: BuildView, pl: Plate): number {
 			0
 		);
 	}
-	if (pl.parts.every((s) => state(s) === 'Printed')) return 0;
+	if (pl.parts.every((s) => partDoneOn(view, pl.number, s))) return 0;
 	// After a Partial on a single-run plate only the unprinted parts' share is still to print, and a
 	// part with some pieces ticked counts its unticked pieces.
 	if (pl.runs <= 1) {
-		const share = leftShare(view, pl.parts);
+		const share = leftShare(view, pl.parts, pl.number);
 		if (share < 1) return share;
 	}
 	return Math.max(1, pl.runs - wins((r) => !r.partSlug));

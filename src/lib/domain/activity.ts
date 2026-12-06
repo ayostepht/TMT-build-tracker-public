@@ -212,9 +212,23 @@ function describeMarked(a: ActivityItem, view: Names): string {
 				n && Array.isArray(p.slugs) && p.slugs.length === 1
 					? `${pieces(n)} of ${part(p.slugs[0])}`
 					: parts(p.slugs);
+			const pn = num(p.plateNumber);
+			const where = pn !== null && !n ? ` (${plateRef(pn)})` : '';
 			return str(p.printer)
-				? `${who} put ${what} on ${str(p.printer)}`
-				: `${who} put ${what} on the printer`;
+				? `${who} put ${what}${where} on ${str(p.printer)}`
+				: `${who} put ${what}${where} on the printer`;
+		}
+		case 'plate.pieces': {
+			// Which pieces of a part are on which plate: payload `counts` = { plateNumber: pieceCount }.
+			const counts = obj(p.counts);
+			const bits = counts
+				? Object.entries(counts)
+						.filter(([k, v]) => /^\d+$/.test(k) && typeof v === 'number')
+						.map(([k, v]) => `${plateRef(Number(k))} has ${pieces(v as number)}`)
+				: [];
+			return bits.length
+				? `${who} set which pieces of ${part(p.slug)} are on each plate: ${list(bits)}`
+				: `${who} cleared the pieces per plate of ${part(p.slug)}; each plate prints the whole part again`;
 		}
 		case 'printing.stop':
 			return `${who} took ${parts(p.slugs)} off the printer${num(p.unlinkedJobs) ? '; the running print is no longer linked to it' : ''}`;
