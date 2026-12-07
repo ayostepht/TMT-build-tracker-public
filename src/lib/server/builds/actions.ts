@@ -73,6 +73,7 @@ import { isPersonalOrg } from '../teams';
 import { autoRearrangeBuild, REARRANGE_KINDS } from './arrange-plan';
 import { applyPatches, loadBuildView } from './view';
 import { isObj, type Obj } from '#lib/domain/guards.ts';
+import { carryLogTicks } from '#lib/domain/log-ticks.ts';
 import { MAX_PRINT_SECONDS, sanePrintSeconds } from '#lib/domain/format.ts';
 
 interface Outcome {
@@ -1364,6 +1365,7 @@ export async function undoRun(
 				printingComps = pc.length ? [...(pc as number[])].sort((a, b) => a - b) : null;
 			}
 			if (keep) continue;
+			const carried = carryLogTicks(view.state[slug], comps);
 			patches.push({
 				slug,
 				status: raw.status as PartStatus,
@@ -1371,7 +1373,9 @@ export async function undoRun(
 				printedOn: printedOn as string | null,
 				runEstSeconds,
 				comps,
-				printingComps: raw.status === 'Printing' ? printingComps : null
+				printingComps: raw.status === 'Printing' ? printingComps : null,
+				// The record of an earlier whole-plate log's ticks stays for the pieces still ticked.
+				...(carried ? { logTicks: carried } : {})
 			});
 		}
 		removed = rows.map((x) => x.id);

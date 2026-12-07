@@ -5,6 +5,7 @@
 import { today } from './format.ts';
 import { plateByNumber } from './accounting.ts';
 import { platePieces } from './plate-pieces.ts';
+import { carryLogTicks, withoutLogTicks } from './log-ticks.ts';
 import type {
 	BuildView,
 	PartPatch,
@@ -33,6 +34,8 @@ export function applyPatches(view: BuildView, patches: PartPatch[]): BuildView {
 		for (const [k, v] of Object.entries(fields)) {
 			if (v !== undefined) (next as Record<string, unknown>)[k] = v;
 		}
+		// A write of the ticks without a record ends the record (as the server stores it).
+		if (fields.comps !== undefined && fields.logTicks === undefined) delete next.logTicks;
 		state[slug] = next;
 	}
 	return { ...view, state };
@@ -77,6 +80,11 @@ export function setStatus(
 	if (status === 'To print') patch.printedOn = null;
 	// A status picked by hand ends any piece-level print: the pieces on the printer are no longer a list.
 	if (st.printingComps) patch.printingComps = null;
+	// Back to To print: the ticks a whole-plate log set go with it; hand ticks and pieces a Success piece
+	// run covers stay. (A patch with comps and no logTicks also ends the record.)
+	if (status === 'To print' && st.logTicks?.length) {
+		patch.comps = keepLoggedTicks(view, slug, withoutLogTicks(st.comps ?? {}, st.logTicks));
+	}
 	return [patch];
 }
 
@@ -276,6 +284,8 @@ export function setPieceTicks(
 	const st = view.state[slug];
 	if (!st) return [];
 	const patch: PartPatch = { slug, comps };
+	const carried = carryLogTicks(st, comps);
+	if (carried) patch.logTicks = carried;
 	const pc = st.printingComps;
 	if (pc?.length) {
 		const rest = pc.filter((i) => comps[String(i)] !== true);
@@ -532,6 +542,13 @@ export function applyRun(
 				if (!st.printedOn) patch.printedOn = run.date;
 				if (part?.components.length) {
 					patch.comps = Object.fromEntries(part.components.map((_, i) => [String(i), true]));
+					// Remember the pieces this log newly ticked (and keep what an earlier log recorded).
+					const cur = st.comps ?? {};
+					const log = new Set([
+						...(carryLogTicks(st, cur) ?? []),
+						...part.components.map((_, i) => i).filter((i) => !cur[String(i)])
+					]);
+					if (log.size) patch.logTicks = [...log].sort((a, b) => a - b);
 				}
 			} else if (st.status !== 'Printed') {
 				patch.status = 'Printing';
@@ -559,9 +576,11 @@ function applyPieceRun(
 	const base: PartPatch = { slug, startedAt: null, runEstSeconds: null, printingComps: null };
 	if (run.result === 'Success') {
 		const comps = withTicks(view, slug, run.comps ?? []);
+		const logTicks = carryLogTicks(st, comps);
+		const kept = logTicks ? { logTicks } : {};
 		return part.components.every((_, i) => comps[String(i)])
-			? [{ ...base, status: 'Printed', printedOn: run.date, comps }]
-			: [{ ...base, status: 'To print', comps }];
+			? [{ ...base, status: 'Printed', printedOn: run.date, comps, ...kept }]
+			: [{ ...base, status: 'To print', comps, ...kept }];
 	}
 	// Failed: nothing ticked, the part is flagged like any failed print. A Partial is not offered for
 	// pieces; if one arrives it only ends the print on the printer.

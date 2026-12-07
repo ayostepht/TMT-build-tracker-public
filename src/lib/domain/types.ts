@@ -96,6 +96,13 @@ export interface PartState {
 	runEstSeconds: number | null; // slicer time for the current run, while Printing
 	comps: Record<string, boolean>; // component index → checked
 	/**
+	 * Pieces a whole-plate Success log newly ticked (they were not ticked before it); deleting that log
+	 * or setting the part back to To print clears exactly these. Absent = no record (old rows, hand
+	 * ticks): nothing is cleared. Stored inside `build_parts.comps`, see `log-ticks.ts`. A patch that
+	 * sets `comps` without `logTicks` ends the record.
+	 */
+	logTicks?: number[];
+	/**
 	 * Piece indexes (into `PartDef.components`) that are on the printer right now ("Print some
 	 * pieces…"); the part is Printing. Null/absent = not a piece-level print (a whole-part print, or
 	 * nothing on the printer).

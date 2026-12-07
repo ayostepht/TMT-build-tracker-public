@@ -5,8 +5,8 @@
  * Reproduces what a maker sees on the Print tab when they "Keep my plates" with their slice, and pins what the
  * way out ("Pieces on this plate…" = `setPartPieces`) does from each starting state a real build can be in.
  * Tests marked BUG assert behaviour that is wrong today, so a fix has to change them on purpose. (The part row's
- * grams under a split part's plates, once a BUG here, now follow the plate's own figure: `partRowGrams`. The
- * stale-tick BUGs stay: stored rows cannot tell a hand tick from a log's, see the report of that change.)
+ * grams under a split part's plates, once a BUG here, now follow the plate's own figure: `partRowGrams`; the
+ * stale ticks a whole-plate log left behind are cleared by the record in `domain/log-ticks.ts`.)
  *
  * Server paths, by user action:
  *  - plate heading / solo part row "Printed" opens the log sheet and posts `addRun` (Success, plateNumber);
@@ -321,39 +321,38 @@ describe('c. awkward starting states', () => {
 		expect(used(v)).toEqual({ 1: { kept: 67, lost: 0 }, 2: { kept: 120, lost: 0 } });
 	});
 
-	it('BUG: deleting that whole-plate log from the print log leaves all 9 pieces ticked, so after the split both plates read Printed while the part is To print', async () => {
+	it('deleting that whole-plate log clears the ticks it set: after the split both plates read To print, 0 of n', async () => {
 		const id = await oldBuild();
 		const { runId } = await addRun(db, id, 'owner', { ...day, plateNumber: 1 });
 		await deleteRun(db, id, 'owner', runId);
 		let v = await view(id);
 		expect(v.state[HARNESS].status).toBe('To print');
-		// recompute puts the status back but keeps the ticks the whole-plate log made
-		expect(ticked(v)).toEqual(ALL);
+		expect(ticked(v)).toEqual([]);
+		expect(v.state[HARNESS].logTicks).toBeUndefined();
 		await setPartPieces(db, id, 'owner', SPLIT);
 		v = await view(id);
 		expect(v.state[HARNESS].status).toBe('To print');
-		// wrong: nothing is printed, yet each plate's own progress is "Printed" (and the headings count it done)
 		expect(progress(v)).toEqual([
-			{ status: 'Printed', done: 4, of: 4 },
-			{ status: 'Printed', done: 5, of: 5 }
+			{ status: 'To print', done: 0, of: 4 },
+			{ status: 'To print', done: 0, of: 5 }
 		]);
-		expect([1, 2].map((n) => partDoneOn(v, n, HARNESS))).toEqual([true, true]);
+		expect([1, 2].map((n) => partDoneOn(v, n, HARNESS))).toEqual([false, false]);
 	});
 
-	it('BUG: a hand "To print" after a whole-plate log has the same stale ticks', async () => {
+	it('a hand "To print" after a whole-plate log clears the ticks it set, so the split reads To print on both plates', async () => {
 		const id = await oldBuild();
 		await addRun(db, id, 'owner', { ...day, plateNumber: 1, grams: 67 });
 		await setPartStatus(db, id, 'owner', HARNESS, { status: 'To print' });
 		await setPartPieces(db, id, 'owner', SPLIT);
 		const v = await view(id);
 		expect(v.state[HARNESS].status).toBe('To print');
-		expect(ticked(v)).toEqual(ALL);
+		expect(ticked(v)).toEqual([]);
 		expect(progress(v)).toEqual([
-			{ status: 'Printed', done: 4, of: 4 },
-			{ status: 'Printed', done: 5, of: 5 }
+			{ status: 'To print', done: 0, of: 4 },
+			{ status: 'To print', done: 0, of: 5 }
 		]);
-		// the log still counts on plate 1 only: 67 kept there, plate 2 is "done" on the estimate
-		expect(used(v)).toEqual({ 1: { kept: 67, lost: 0 }, 2: { kept: 120, lost: 0 } });
+		// the log itself stays in the print log
+		expect(v.runs).toHaveLength(1);
 	});
 
 	it("with the split recorded each plate's part row shows that plate's own file figure, as accounting counts it", async () => {
