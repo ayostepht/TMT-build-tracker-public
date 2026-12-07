@@ -6,6 +6,7 @@
 import { applyRun, isPieceRun, plateWholeWins, runTargets, type RunOpts } from './actions.ts';
 import { plateByNumber } from './accounting.ts';
 import { readLegacyRuns } from './plate-pieces.ts';
+import { withoutLogTicks } from './log-ticks.ts';
 import type { BuildView, PartPatch, PartState, PrintRun } from './types.ts';
 
 /**
@@ -45,8 +46,12 @@ export function recomputeParts(
 			rs.filter((r) => r.result === 'Success' && isPieceRun(r) && r.partSlug === slug && r.comps);
 		const oldPieces = pieceSuccess(view.runs);
 		const touchesPieces = oldPieces.length > 0 || pieceSuccess(runs).length > 0;
+		// With piece runs in play the ticks are replayed from a base without the pieces a whole-plate log
+		// newly ticked either (`cur.logTicks`): the replay of that log, if it is still there, sets them again.
+		const record = cur.logTicks ?? [];
 		const baseTicks = { ...cur.comps };
 		for (const r of oldPieces) for (const i of r.comps ?? []) delete baseTicks[String(i)];
+		for (const i of record) delete baseTicks[String(i)];
 
 		let sim: PartState = {
 			...cur,
@@ -58,19 +63,23 @@ export function recomputeParts(
 			printingComps: null
 		};
 		let compsPatch: Record<string, boolean> | undefined;
+		let compsLog: number[] | undefined;
 		const seen: PrintRun[] = [];
 		for (const r of runs) {
 			if (runTargets(view, r).includes(slug)) {
 				const simView: BuildView = { ...view, state: { ...view.state, [slug]: sim }, runs: seen };
 				const p = applyRun(simView, r, new Date(), opts).find((x) => x.slug === slug);
 				if (p) {
-					const { slug: _s, comps, ...rest } = p;
+					const { slug: _s, comps, logTicks, ...rest } = p;
 					void _s;
 					sim = { ...sim, ...rest };
 					// A piece run's ticks carry on to the next run; a whole run's "all ticked" is only
 					// written back when it completes a part that was not Printed before.
 					if (comps && isPieceRun(r)) sim.comps = comps;
-					else if (comps) compsPatch = comps;
+					else if (comps) {
+						compsPatch = comps;
+						compsLog = logTicks;
+					}
 				}
 			}
 			seen.push(r);
@@ -95,12 +104,29 @@ export function recomputeParts(
 		if (printedOn !== cur.printedOn) patch.printedOn = printedOn;
 		if (startedAt !== cur.startedAt) patch.startedAt = startedAt;
 		if (runEstSeconds !== cur.runEstSeconds) patch.runEstSeconds = runEstSeconds;
-		if (status === 'Printed' && cur.status !== 'Printed' && compsPatch) patch.comps = compsPatch;
+		if (status === 'Printed' && cur.status !== 'Printed' && compsPatch) {
+			patch.comps = compsPatch;
+			if (compsLog?.length) patch.logTicks = compsLog;
+		}
 		if (touchesPieces) {
-			const ticks = status === 'Printed' && patch.comps ? patch.comps : sim.comps;
+			// A part a whole-plate log still completes takes that log's ticks (the base above left out its record).
+			const byLog =
+				status === 'Printed' && record.length > 0 && !patch.comps ? compsPatch : undefined;
+			const ticks = status === 'Printed' && patch.comps ? patch.comps : (byLog ?? sim.comps);
 			const same = (a: Record<string, boolean>, b: Record<string, boolean>) =>
 				[...new Set([...Object.keys(a), ...Object.keys(b)])].every((k) => !!a[k] === !!b[k]);
-			if (!same(ticks, cur.comps ?? {})) patch.comps = ticks;
+			if (!same(ticks, cur.comps ?? {})) {
+				patch.comps = ticks;
+				if (byLog && compsLog?.length) patch.logTicks = compsLog;
+			}
+		}
+		// No whole-plate log completes the part any more: the ticks such a log newly set go with it
+		// (hand ticks and pieces a remaining Success piece run covers stay). `comps` without `logTicks`
+		// also ends the record. A part still completed keeps its ticks and its record untouched.
+		if (record.length && status !== 'Printed') {
+			const covered = new Set(pieceSuccess(runs).flatMap((r) => r.comps ?? []));
+			const own = record.filter((i) => !covered.has(i));
+			patch.comps = withoutLogTicks(patch.comps ?? (touchesPieces ? sim.comps : cur.comps), own);
 		}
 		// The piece list goes with a print that is no longer on the printer.
 		if (cur.printingComps && !(keepPrinting && pieceOnPrinter)) patch.printingComps = null;
@@ -131,6 +157,7 @@ export function releaseUnstarted(view: BuildView, slugs: string[]): PartPatch[] 
 		if (p?.status) patch.status = p.status;
 		if (p?.printedOn !== undefined) patch.printedOn = p.printedOn;
 		if (p?.comps) patch.comps = p.comps;
+		if (p?.logTicks) patch.logTicks = p.logTicks;
 		return patch;
 	});
 }
