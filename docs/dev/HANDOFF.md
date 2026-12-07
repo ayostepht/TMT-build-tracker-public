@@ -132,15 +132,24 @@ _Updated 2026-12-07. Rewrite in place; see "Handoff doc" in `CLAUDE.md`. Durable
     `PartState.logTicks`); rows stored before have no record and behave as before. The
     previous image ignores the keys, so a rollback needs nothing (shown by a unit test, the
     old image was not run). Applies to the sibling too; not ported yet.
-  - **In flight, session "Hosted: marking one plate of a split part Printed marks both":**
-    "Keep my plates" records which pieces sit on which plate, prefilled from the file's
-    object names and confirmed by the maker (maintainer approved). Starting rules: nothing
-    recorded without the confirmation; a part is offered only when every plate holding it
-    was matched and the pieces add up to the whole part once; a part that is Printing, has a
-    live job, a tick or a print log is left alone with a pointer to "Pieces on this plate…";
-    an existing split is kept; the server checks of "Use these plates" are reused. Its pull
-    request has UI and stays open for the maintainer to see screenshots; it merges only on
-    the coordinator's go after that.
+  - **#77** (b941c02, 2026-12-07, no migration; image `sha-b941c02`, CI run 47861138913;
+    **not yet on the live site**; the maintainer saw the screenshots and said go):
+    "Keep my plates" can record which pieces of a part sit on which plate. The review shows
+    the pieces list for a multi-piece part on two or more of the build's own plates,
+    prefilled from the file's object names or from the recorded split; nothing is recorded
+    without the confirm tick, and an unconfirmed or incomplete list never blocks the upload.
+    A part is offered only when every plate holding it is matched by the file
+    (`matchesOwnPlate`), none prints more than once and every piece is on exactly one
+    plate; a part that is Printing, Printed, has a live job, a tick or a print log is left
+    alone with a pointer to "Pieces on this plate…". The server checks this under the build
+    lock (`recordKeptPieces` in `applyUpload`; never together with `arrange`) and refuses
+    the whole upload for a part it may not change. Security review: no findings. Open:
+    nothing was tried with a real sliced file (the prefill depends on the file's object
+    names); the Help page does not mention it; a part marked Printed by hand is not offered
+    (a narrower rule was not built); the "file does not match plate N" sentence has unit
+    tests only. Applies to the sibling, not ported. The branch
+    `screenshots/keep-plates-pieces` only holds the pull request's images and can be
+    deleted by the maintainer. That session's work (#68, #72, #77) is finished.
   - **#69** (6a1441e): `public-ci` runs e2e as four shards behind the `e2e` check and has a
     docs-only fast path for pull requests; see STATUS "CI".
   - **The maintainer confirmed the fourteenth deploy signed in (2026-12-07):** "Chamber NN°"
@@ -268,7 +277,7 @@ _Updated 2026-12-07. Rewrite in place; see "Handoff doc" in `CLAUDE.md`. Durable
 ## Next step
 
 0. A new coordinator session (one that does not take the trust card) starts with a HELLO
-   block for the Unraid session. Then: the pull request in flight.
+   block for the Unraid session. Then: a READY block for `main` b941c02 (#77, image `sha-b941c02`, CI run 47861138913, no migration, rollback `sha-d233726`; checks with the maintainer: upload their sliced file with "Keep my plates" on a build whose split part is not started, confirm the pieces list, and each plate then shows its own pieces on the Print tab; a started part shows the sentence instead). No pull request is open and no facilitator is running.
 1. Not confirmed by the maintainer from earlier deploys: that their build's total print
    time is about 322 h after #52, and sign-in after the framework updates.
 2. Port from the sibling, each its own pull request: its #186 (planner version 4: new plans
