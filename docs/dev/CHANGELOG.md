@@ -14,6 +14,15 @@ repository was split off on 2026-11-19) is in the sibling repository,
 
 ## 2026-12
 
+- **Seventeenth deploy, 2026-12-07 21:45 UTC.** Image `sha-bdd09d9` (= `latest`, `main`
+  bdd09d9: #82 at a52426a plus docs only; digest `sha256:a2529153…988ac4e29`, CI run
+  47913694948): #81 (a running, linked print always has a Now printing card; Help sections
+  for split parts, tires and number of prints) and #82 (finished builds step back in the
+  lists and return to printing when something is left to print). No migration (journal stays
+  at 5), after a `pg_dump` and a tar of `/data` (21:44 UTC). Live: healthy at revision
+  bdd09d9, health, `/login` and `/demo` 200, 39 tables with equal row counts before and
+  after, a clean log. Rollback: `sha-1aff4b3`, no database restore. The maintainer said go;
+  the five signed-in checks are not reported yet.
 - **Sixteenth deploy, 2026-12-07 16:59 UTC.** Image `sha-1aff4b3` (= `latest`, `main`
   1aff4b3: #77 at b941c02 plus docs only; digest `sha256:ba9f8f40…eba21b831e`, CI run
   47864540256): "Keep my plates" can record which pieces of a part are on which plate. No

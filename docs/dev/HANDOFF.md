@@ -32,10 +32,10 @@ _Updated 2026-12-07. Rewrite in place; see "Handoff doc" in `CLAUDE.md`. Durable
 
 ## State
 
-- **Merged 2026-12-07, waiting to be pulled (no migration in either): #81 and #82**, ports
-  from the sibling by two facilitator sessions. `main` a52426a, image `sha-a52426a`; the live
-  site still runs `sha-1aff4b3`, which is also the rollback image (same schema, nothing to
-  restore).
+- **Live since the seventeenth deploy (2026-12-07 21:45 UTC, image `sha-bdd09d9`, see
+  `docs/dev/CHANGELOG.md`; no migration in either): #81 and #82**, ports from the sibling by
+  two facilitator sessions (`main` a52426a plus docs). Rollback image `sha-1aff4b3` (same
+  schema, nothing to restore). The maintainer's signed-in checks are not reported yet.
   - **#81** (3561b24; sibling #183): a live linked printer job always has a Now printing card;
     when its plate has no Printing part it is a job-only card (`NowCard.jobOnly`: progress,
     camera, "Not this plate"). `nowPrinting(view)` builds one card per plate with a Printing
@@ -62,7 +62,7 @@ _Updated 2026-12-07. Rewrite in place; see "Handoff doc" in `CLAUDE.md`. Durable
     with a foreign-key error on an activity insert (`activity_build_id_builds_id_fk`,
     23503); the file was not captured, and it did not recur in five more whole-suite runs,
     three on `main` without the branch, or in CI.
-  - **After the pull, with the maintainer signed in:** a handed-off, fully printed build is
+  - **Still to check, with the maintainer signed in:** a handed-off, fully printed build is
     in "Finished (n)" and out of the Builds menu; a reprint on it brings it back with the
     printing badge; with a real linked print, log a plate while the printer still runs and
     check the card stays with progress, camera and "Not this plate"; the new Help sections.
@@ -313,10 +313,10 @@ _Updated 2026-12-07. Rewrite in place; see "Handoff doc" in `CLAUDE.md`. Durable
 
 ## Next step
 
-0. The live site runs `main` 1aff4b3 (image `sha-1aff4b3`, everything through #77 confirmed
-   by the maintainer). **Waiting to be pulled: `sha-a52426a`** (#81 and #82, no migration;
-   rollback `sha-1aff4b3`); the READY block for the Unraid session is written, pulling needs
-   the maintainer's OK. No pull request is open and no facilitator is running.
+0. The live site runs `main` bdd09d9 (image `sha-bdd09d9`, seventeenth deploy; rollback
+   `sha-1aff4b3`); nothing waits to be pulled. Not yet reported by the maintainer: the
+   signed-in checks of #81 and #82 (listed in State). No pull request is open and no
+   facilitator is running.
 1. Not confirmed by the maintainer from earlier deploys: that their build's total print
    time is about 322 h after #52, and sign-in after the framework updates.
 2. Port from the sibling, each its own pull request: its #186 (planner version 4: new plans

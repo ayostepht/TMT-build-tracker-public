@@ -29,12 +29,12 @@ the sibling repository [ayostepht/TMT-Build-Tracker](https://github.com/ayosteph
 - **Real users since 2026-11-20:** the site was shared with a first few makers. Updates
   must keep their data: additive, backward-compatible migrations only, a backup and a
   rehearsal before any migration reaches `main` (rules in `docs/dev/HANDOFF.md`).
-- **Live (sixteenth deploy, 2026-12-07 16:59 UTC):** `main` 1aff4b3, image `sha-1aff4b3`,
-  everything through #77, migrations through `0004_plate_part_pieces`. Everything through #77 was confirmed by the maintainer signed in. Rollback image `sha-d233726`.
-- **Merged, not yet pulled (2026-12-07):** `main` a52426a, image `sha-a52426a`: #81 (a
-  running, linked print always has a Now printing card; Help sections) and #82 (finished
-  builds step back in the lists and reopen when something is left to print). No migration;
-  rollback is the live image.
+- **Live (seventeenth deploy, 2026-12-07 21:45 UTC):** `main` bdd09d9, image `sha-bdd09d9`,
+  everything through #82, migrations through `0004_plate_part_pieces`. Everything through
+  #77 was confirmed by the maintainer signed in; #81 (a running, linked print always has a
+  Now printing card; Help sections) and #82 (finished builds step back in the lists and
+  reopen when something is left to print) are not confirmed yet. Rollback image
+  `sha-1aff4b3`.
 - **Earlier (tenth deploy, confirmed 2026-11-29):** the code of `main` a84c7bf, everything
   through #46, with migrations `0002_piece_prints` and `0003_custom_parts` applied (both
   additive). Since the seventh deploy: #38 and #39 (color picker), #40 (two filament
