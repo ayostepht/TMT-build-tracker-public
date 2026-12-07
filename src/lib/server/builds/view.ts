@@ -278,12 +278,14 @@ export async function loadBuildView(
 				pieces: sql<
 					number | null
 				>`CASE WHEN jsonb_typeof(${templatePrintGeometry.footprint} -> 'pieces') = 'array' THEN jsonb_array_length(${templatePrintGeometry.footprint} -> 'pieces') END`,
+				// The numbers come back as text (cut short) and are parsed below: a numeric cast in SQL
+				// could raise "out of range" on a stored 1e400 and fail the view of every build.
 				copies: sql<
-					number | null
-				>`CASE WHEN jsonb_typeof(${templatePrintGeometry.footprint} #> '{pieces,0,copies}') = 'number' THEN (${templatePrintGeometry.footprint} #>> '{pieces,0,copies}')::float8 END`,
+					string | null
+				>`CASE WHEN jsonb_typeof(${templatePrintGeometry.footprint} #> '{pieces,0,copies}') = 'number' THEN left(${templatePrintGeometry.footprint} #>> '{pieces,0,copies}', 40) END`,
 				runs: sql<
-					number | null
-				>`CASE WHEN jsonb_typeof(${templatePrintGeometry.footprint} -> 'runs') = 'number' THEN (${templatePrintGeometry.footprint} ->> 'runs')::float8 END`
+					string | null
+				>`CASE WHEN jsonb_typeof(${templatePrintGeometry.footprint} -> 'runs') = 'number' THEN left(${templatePrintGeometry.footprint} ->> 'runs', 40) END`
 			})
 			.from(templatePrintGeometry)
 			.where(eq(templatePrintGeometry.templateId, tpl.id))
@@ -366,7 +368,7 @@ export async function loadBuildView(
 				? copiesTotal({
 						copies: Number(r.copies ?? 1),
 						seed: r.note === 'seed',
-						runs: r.runs,
+						runs: r.runs == null ? null : Number(r.runs),
 						kitRuns: kitRuns.get(r.slug)
 					})
 				: 1;

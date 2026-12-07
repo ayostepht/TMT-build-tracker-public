@@ -496,6 +496,26 @@ describe('identical copies (the tires): any number per print', () => {
 		);
 		expect((await view(id)).parts.find((p) => p.slug === T)!.copies).toBeUndefined();
 	});
+
+	it('numbers outside double precision in a footprint never fail the view', async () => {
+		const id = await mk();
+		// raw text keeps the number as stored (1e400 is a valid jsonb numeric, not a valid float8)
+		for (const fp of [
+			'{"pieces": [{"copies": 1e400}]}',
+			'{"pieces": [{"copies": 8}], "runs": 1e400}',
+			'{"pieces": [{"copies": 8}], "runs": -1e400}',
+			'{"pieces": [{"copies": 1e300}], "runs": 1e300}'
+		]) {
+			await db.execute(
+				sql`UPDATE template_print_geometry SET footprint = ${fp}::jsonb, source_note = 'kitpack:1.0.0' WHERE slug = 'tires'`
+			);
+			const v = await view(id);
+			const copies = v.parts.find((p) => p.slug === T)!.copies;
+			// an unusable `runs` is ignored (the kit plate decides: 8 x 2); an unusable `copies` gives none
+			if (fp.includes('"runs": -1e400')) expect(copies, fp).toBe(16);
+			else expect(copies, fp).toBeUndefined();
+		}
+	});
 });
 
 describe('limits of a re-split', () => {
