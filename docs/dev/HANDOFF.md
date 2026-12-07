@@ -133,7 +133,7 @@ _Updated 2026-12-07. Rewrite in place; see "Handoff doc" in `CLAUDE.md`. Durable
     previous image ignores the keys, so a rollback needs nothing (shown by a unit test, the
     old image was not run). Applies to the sibling too; not ported yet.
   - **#77** (b941c02, 2026-12-07, no migration; image `sha-b941c02`, CI run 47861138913;
-    **not yet on the live site**; the maintainer saw the screenshots and said go):
+    live since the sixteenth deploy, 2026-12-07 16:59 UTC, as image `sha-1aff4b3`, the maintainer's two signed-in checks not reported yet; the maintainer saw the screenshots and said go):
     "Keep my plates" can record which pieces of a part sit on which plate. The review shows
     the pieces list for a multi-piece part on two or more of the build's own plates,
     prefilled from the file's object names or from the recorded split; nothing is recorded
@@ -277,7 +277,7 @@ _Updated 2026-12-07. Rewrite in place; see "Handoff doc" in `CLAUDE.md`. Durable
 ## Next step
 
 0. A new coordinator session (one that does not take the trust card) starts with a HELLO
-   block for the Unraid session. Then: a READY block for `main` b941c02 (#77, image `sha-b941c02`, CI run 47861138913, no migration, rollback `sha-d233726`; checks with the maintainer: upload their sliced file with "Keep my plates" on a build whose split part is not started, confirm the pieces list, and each plate then shows its own pieces on the Print tab; a started part shows the sentence instead). No pull request is open and no facilitator is running.
+   block for the Unraid session. Then: the maintainer's two signed-in checks of #77 on the live site (the pieces list with "Keep my plates" on a split part that is not started; the sentence instead on a started part; rollback `sha-d233726`). No pull request is open and no facilitator is running.
 1. Not confirmed by the maintainer from earlier deploys: that their build's total print
    time is about 322 h after #52, and sign-in after the framework updates.
 2. Port from the sibling, each its own pull request: its #186 (planner version 4: new plans

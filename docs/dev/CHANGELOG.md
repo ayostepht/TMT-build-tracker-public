@@ -14,6 +14,13 @@ repository was split off on 2026-11-19) is in the sibling repository,
 
 ## 2026-12
 
+- **Sixteenth deploy, 2026-12-07 16:59 UTC.** Image `sha-1aff4b3` (= `latest`, `main`
+  1aff4b3: #77 at b941c02 plus docs only; digest `sha256:ba9f8f40…eba21b831e`, CI run
+  47864540256): "Keep my plates" can record which pieces of a part are on which plate. No
+  migration (journal stays at 5), after a `pg_dump` and a tar of `/data` (16:43 UTC). Live:
+  healthy at revision 1aff4b3, health, `/login` and `/demo` 200, 39 tables with equal row
+  counts before and after, a clean log. Rollback: `sha-d233726`, no database restore. The
+  maintainer said go; their two signed-in checks are not reported yet.
 - **Fifteenth deploy, 2026-12-07 15:23 UTC.** Image `sha-d233726` (`main` d233726, digest
   `sha256:2868a8cd…f12cca35739`, CI run 47846978921): #72 (deleting or failing a whole-plate
   print log, or a hand To print after one, clears the pieces that log ticked). No migration
