@@ -125,26 +125,27 @@ _Updated 2026-12-07. Rewrite in place; see "Handoff doc" in `CLAUDE.md`. Durable
     its plate's own grams (`partRowGrams` in `domain/accounting.ts`), and the Files tab
     heading adds a pieces count (`platePiecesLabel`, test id `plate-pieces`) on a tires-only
     plate and on a plate holding only a split part.
-  - **In flight, session "Hosted: marking one plate of a split part Printed marks both",
-    two more pull requests in this order.** (1) Stale ticks: deleting a whole-plate Success
-    log, or a hand To print after one, leaves every piece ticked, and stored data cannot tell
-    those ticks from hand ticks; the maintainer chose to record from now on which ticks a
-    whole-plate log newly set (existing jsonb field, no column, no rewrite of old rows) and
-    clear only those. (2) "Keep my plates" records which pieces sit on which plate, prefilled
-    from the file's object names and confirmed by the maker (maintainer approved). Starting
-    rules: nothing recorded without the confirmation; a part is offered only when every plate
-    holding it was matched and the pieces add up to the whole part once; a part that is
-    Printing, has a live job, a tick or a print log is left alone with a pointer to "Pieces
-    on this plate…"; an existing split is kept; the server checks of "Use these plates" are
-    reused. Its pull request has UI and stays open for the maintainer to see screenshots.
+  - **#72** (d233726, 2026-12-07, no migration; live since the fifteenth deploy, 2026-12-07 15:23 UTC, confirmed by the maintainer signed in the same day): deleting a
+    whole-plate Success log, changing it to Failed, or a hand To print after one no longer
+    leaves the pieces that log ticked. A whole-plate log records the pieces it newly ticked
+    as `log:<i>` keys inside `build_parts.comps` (`domain/log-ticks.ts`; the view exposes
+    `PartState.logTicks`); rows stored before have no record and behave as before. The
+    previous image ignores the keys, so a rollback needs nothing (shown by a unit test, the
+    old image was not run). Applies to the sibling too; not ported yet.
+  - **In flight, session "Hosted: marking one plate of a split part Printed marks both":**
+    "Keep my plates" records which pieces sit on which plate, prefilled from the file's
+    object names and confirmed by the maker (maintainer approved). Starting rules: nothing
+    recorded without the confirmation; a part is offered only when every plate holding it
+    was matched and the pieces add up to the whole part once; a part that is Printing, has a
+    live job, a tick or a print log is left alone with a pointer to "Pieces on this plate…";
+    an existing split is kept; the server checks of "Use these plates" are reused. Its pull
+    request has UI and stays open for the maintainer to see screenshots; it merges only on
+    the coordinator's go after that.
   - **#69** (6a1441e): `public-ci` runs e2e as four shards behind the `e2e` check and has a
     docs-only fast path for pull requests; see STATUS "CI".
-  - **Open after the fourteenth deploy, with the maintainer, signed in:** "Chamber NN°" on
-    the Now printing card with a print running on the Centauri Carbon (if it is still
-    missing, the printer's own object list shows which `temperature_sensor`,
-    `heater_generic` or `temperature_fan` entry carries the chamber); the tires plate on the
-    Files tab reads "x/1 printed · n/16 pieces"; a split part's row shows its plate's grams.
-    Rollback image `sha-fa6c6b8`.
+  - **The maintainer confirmed the fourteenth deploy signed in (2026-12-07):** "Chamber NN°"
+    on the Now printing card with a print running on the Centauri Carbon, the pieces count
+    on the tires plate of the Files tab, and a split part's row showing its plate's grams.
   - **A coordinator session runs both repositories** (rules in the sibling's `CLAUDE.md`,
     "Several sessions"). The present one took the trust card for the Unraid session before
     the rule changed: its facilitators cannot message it and scheduled check-ins cannot wake
@@ -266,8 +267,8 @@ _Updated 2026-12-07. Rewrite in place; see "Handoff doc" in `CLAUDE.md`. Durable
 
 ## Next step
 
-0. The three signed-in checks of the fourteenth deploy (see State). Then the two pull
-   requests in flight.
+0. A new coordinator session (one that does not take the trust card) starts with a HELLO
+   block for the Unraid session. Then: the pull request in flight.
 1. Not confirmed by the maintainer from earlier deploys: that their build's total print
    time is about 322 h after #52, and sign-in after the framework updates.
 2. Port from the sibling, each its own pull request: its #186 (planner version 4: new plans

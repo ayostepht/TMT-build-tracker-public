@@ -14,13 +14,20 @@ repository was split off on 2026-11-19) is in the sibling repository,
 
 ## 2026-12
 
+- **Fifteenth deploy, 2026-12-07 15:23 UTC.** Image `sha-d233726` (`main` d233726, digest
+  `sha256:2868a8cd…f12cca35739`, CI run 47846978921): #72 (deleting or failing a whole-plate
+  print log, or a hand To print after one, clears the pieces that log ticked). No migration
+  (journal stays at 5), after a `pg_dump` and a tar of `/data`. Live: healthy at revision
+  d233726, health, `/login` and `/demo` 200, 39 tables with equal row counts before and
+  after, a clean log. Rollback: `sha-b1456b1`, no database restore. The maintainer asked for
+  it ("make 72 live"); they confirmed both signed-in checks the same day (a deleted whole-plate log unticks its pieces; a hand tick made before the log stays).
 - **Fourteenth deploy, 2026-12-07 14:26 UTC.** Image `sha-b1456b1` (`main` b1456b1, digest
   `sha256:254832a0…b014d96625`): #67 (the Now printing card shows the chamber temperature;
   Klipper chamber sensors under other names are read), #68 (a split part's row shows its
   plate's own grams; the Files tab counts pieces) and #69 (CI only). No migration (journal
   stays at 5), after a `pg_dump` and a tar of `/data`. Live: health ok, `/login` and `/demo`
   200, row counts equal before and after, a clean log. Rollback: `sha-fa6c6b8`, no database
-  restore. Nothing checked signed in yet; the chamber check needs a print running.
+  restore. The maintainer confirmed all three signed-in checks the same day: the chamber temperature on the Now printing card with a print running, the pieces count on the tires plate of the Files tab, and a split part's row showing its plate's grams.
 - **Thirteenth deploy, 2026-12-07 03:53 UTC.** Image `sha-fa6c6b8` (= `latest`, `main`
   fa6c6b8, digest `sha256:db5486bb…fa861245`): #57 to #61 and #64 (a part on several
   plates tracked plate by plate, the printer connection type change and Klipper readings,

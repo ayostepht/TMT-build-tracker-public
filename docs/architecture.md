@@ -274,6 +274,11 @@ skip)` (inside another mutation, no activity row). A Printing or live part is re
   `PlatePiecesSheet.svelte`; `piecesOffered(ctx, slug, plateNumber?)` and
   `PartPiecesAction`'s `plateNumber` scope the piece picker to the plate; `groupParts` by
   plate uses each plate's own status.
+- **Log ticks:** a whole-plate Success log that completes a part records the pieces it
+  newly ticked in `build_parts.comps` as `log:<i>: true` keys (`domain/log-ticks.ts`; the
+  view exposes `PartState.logTicks` and keeps them out of `comps`). `recomputeParts` and
+  `setStatus` → To print clear exactly those ticks; a `comps` patch without `logTicks` ends
+  the record; writers carry it with `carryLogTicks`. Rows with no record behave as before.
 
 ## Plates and 3MF (`plates-3mf`)
 
