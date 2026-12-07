@@ -103,7 +103,13 @@ _Updated 2026-12-07. Rewrite in place; see "Handoff doc" in `CLAUDE.md`. Durable
     addresses, Spoolman per printer (LAN or Spoolman only).
   - Cloud sessions: the pinned Playwright wants a newer Chromium than the container has;
     agents use an untracked config that only sets `executablePath`. CI is unaffected.
-- **Live: the code of `main` through #55** (twelfth deploy, confirmed by the maintainer
+- **Live since 2026-12-07 03:53 UTC: `main` fa6c6b8, image `sha-fa6c6b8`** (thirteenth
+  deploy: #57 to #61 and #64; migration `0004` applied after a rehearsal on a restored copy;
+  see `docs/dev/CHANGELOG.md`). Health, `/login`, `/demo` and the journal were checked;
+  nothing signed in yet, and the maintainer's findings are not in. Rollback image
+  `sha-807bc50`, no database restore needed. Entries below that say "not yet on the live
+  site" or "not yet pulled" predate this deploy: all of it is live now.
+- **Before that: the code of `main` through #55** (twelfth deploy, confirmed by the maintainer
   2026-12-01: "Works great on hosted"; see `docs/dev/CHANGELOG.md`). Before it: `main` a84c7bf (tenth deploy, confirmed
   2026-11-29: "deployed and looking great"). It holds everything through #46: the color
   picker fixes, the two filament brands and "Share a picture" (eighth deploy, 2026-11-23;
@@ -214,12 +220,12 @@ _Updated 2026-12-07. Rewrite in place; see "Handoff doc" in `CLAUDE.md`. Durable
 
 ## Next step
 
-0. **Deploy:** `main` holds #57 to #61 and #64 (fa6c6b8, image `sha-fa6c6b8`), not yet
-   pulled. The image carries migration
-   `0004`: follow "For the session that upgrades the live site" under State (backup,
-   rehearsal on a restored copy, then pull; rollback image `sha-807bc50`). Then the checks
-   with the maintainer listed there, and whether their split Harness and Straps shows under
-   both plates (#57).
+0. **After the thirteenth deploy** (see State), with the maintainer, signed in: on their
+   real Centauri Carbon, chamber temperature, time left, layer total and one switch between
+   link types; the second plate's printer on the Overview; re-upload the sliced file and
+   check each harness plate has its own figures and "n of y pieces"; marking one plate
+   Printed leaves the other unchanged; their split Harness and Straps shows under both
+   plates (#57); the tires count question and a plate's number of prints (#64).
 1. Not confirmed by the maintainer from earlier deploys: that their build's total print
    time is about 322 h after #52, and sign-in after the framework updates.
 2. Port from the sibling, each its own pull request: its #183 (a running, linked print
