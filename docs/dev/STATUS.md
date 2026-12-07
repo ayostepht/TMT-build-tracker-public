@@ -29,9 +29,11 @@ the sibling repository [ayostepht/TMT-Build-Tracker](https://github.com/ayosteph
 - **Real users since 2026-11-20:** the site was shared with a first few makers. Updates
   must keep their data: additive, backward-compatible migrations only, a backup and a
   rehearsal before any migration reaches `main` (rules in `docs/dev/HANDOFF.md`).
-- **Live (fifteenth deploy, 2026-12-07 15:23 UTC):** `main` d233726, image `sha-d233726`,
-  everything through #72, migrations through `0004_plate_part_pieces`. The fourteenth
-  deploy (#67 to #69) was confirmed by the maintainer signed in; so were the two checks of #72 (a deleted whole-plate log unticks its pieces; a hand tick made before the log stays). Rollback image `sha-b1456b1`.
+- **Live (sixteenth deploy, 2026-12-07 16:59 UTC):** `main` 1aff4b3, image `sha-1aff4b3`,
+  everything through #77, migrations through `0004_plate_part_pieces`. Everything through
+  #72 was confirmed by the maintainer signed in; their two checks of #77 (the pieces list
+  with "Keep my plates" on a part not started; the sentence on a started part) are not
+  reported yet. Rollback image `sha-d233726`.
 - **Earlier (tenth deploy, confirmed 2026-11-29):** the code of `main` a84c7bf, everything
   through #46, with migrations `0002_piece_prints` and `0003_custom_parts` applied (both
   additive). Since the seventh deploy: #38 and #39 (color picker), #40 (two filament
@@ -83,7 +85,7 @@ the sibling repository [ayostepht/TMT-Build-Tracker](https://github.com/ayosteph
   temperature only; a refused subscribe means no chamber. Open: no e2e or screenshot harness
   for the live panel; confirm on the maintainer's printer after the pull.
 - **A split part on a build from before `0004`** (#68) [build-state, plates-3mf]: it is
-  tracked whole on every plate until "Pieces on this plate…" records the split; "Keep my plates" records pieces when the maker confirms the pieces list in the upload review (#77, b941c02, not yet on the live site; only for a part not started, with every holding plate matched by the file; the server checks it under the build lock). Open there: a hand-Printed part is not offered; the Help page does not mention it; not tried with a real sliced file. Part rows under a plate show that
+  tracked whole on every plate until "Pieces on this plate…" records the split; "Keep my plates" records pieces when the maker confirms the pieces list in the upload review (#77, b941c02, live since the sixteenth deploy; only for a part not started, with every holding plate matched by the file; the server checks it under the build lock). Open there: a hand-Printed part is not offered; the Help page does not mention it; not tried with a real sliced file. Part rows under a plate show that
   plate's own figure (`partRowGrams`; a shared plate shows the part's share, marked `~`; the
   piece-count share only without a figure). The Files tab heading adds a pieces count on a
   tires-only plate and on a plate holding only a split part. Fixed in #72 (d233726, live since the
