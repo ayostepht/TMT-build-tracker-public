@@ -108,7 +108,8 @@ _Updated 2026-12-07. Rewrite in place; see "Handoff doc" in `CLAUDE.md`. Durable
   re-upload with "Keep my plates" (each plate's own time and grams), quick piece ticks, the
   tires count question, a plate's number of prints, a connection type switch, the second
   plate's printer on the Overview; the total print time question is closed (their file
-  gives 403 h). Two things failed and are fixed on `main`, not yet pulled:
+  gives 403 h). Two things failed and are fixed; the fixes are live since the fourteenth deploy
+  (2026-12-07 14:26 UTC, image `sha-b1456b1`, see `docs/dev/CHANGELOG.md`):
   - **#67** (29b972f, no migration): no chamber temperature on the Now printing card for
     Klipper through a link. The live panel (`PrinterLive.svelte`) never had a chamber line
     for any connection type; the Moonraker adapter also accepted only
@@ -138,17 +139,17 @@ _Updated 2026-12-07. Rewrite in place; see "Handoff doc" in `CLAUDE.md`. Durable
     reused. Its pull request has UI and stays open for the maintainer to see screenshots.
   - **#69** (6a1441e): `public-ci` runs e2e as four shards behind the `e2e` check and has a
     docs-only fast path for pull requests; see STATUS "CI".
-  - **For the session that pulls next:** `main` b1456b1, image `sha-b1456b1`, no migration
-    (journal stays at 5), rollback image `sha-fa6c6b8`. Checks with the maintainer: "Chamber
-    NN°" on the Now printing card with a print running on the Centauri Carbon (if it is still
+  - **Open after the fourteenth deploy, with the maintainer, signed in:** "Chamber NN°" on
+    the Now printing card with a print running on the Centauri Carbon (if it is still
     missing, the printer's own object list shows which `temperature_sensor`,
     `heater_generic` or `temperature_fan` entry carries the chamber); the tires plate on the
     Files tab reads "x/1 printed · n/16 pieces"; a split part's row shows its plate's grams.
+    Rollback image `sha-fa6c6b8`.
   - **A coordinator session runs both repositories** (rules in the sibling's `CLAUDE.md`,
     "Several sessions"). The present one took the trust card for the Unraid session before
     the rule changed: its facilitators cannot message it and scheduled check-ins cannot wake
     it. The next coordinator is a new session that does not take the card.
-- **Live since 2026-12-07 03:53 UTC: `main` fa6c6b8, image `sha-fa6c6b8`** (thirteenth
+- **Before that, from 2026-12-07 03:53 UTC: `main` fa6c6b8, image `sha-fa6c6b8`** (thirteenth
   deploy: #57 to #61 and #64; migration `0004` applied after a rehearsal on a restored copy;
   see `docs/dev/CHANGELOG.md`). Health, `/login`, `/demo` and the journal were checked;
   nothing signed in yet, and the maintainer's findings are not in. Rollback image
@@ -265,8 +266,8 @@ _Updated 2026-12-07. Rewrite in place; see "Handoff doc" in `CLAUDE.md`. Durable
 
 ## Next step
 
-0. **Pull `main` b1456b1** when the maintainer says so (see "For the session that pulls
-   next" under State), then the three checks there. Then the two pull requests in flight.
+0. The three signed-in checks of the fourteenth deploy (see State). Then the two pull
+   requests in flight.
 1. Not confirmed by the maintainer from earlier deploys: that their build's total print
    time is about 322 h after #52, and sign-in after the framework updates.
 2. Port from the sibling, each its own pull request: its #186 (planner version 4: new plans
