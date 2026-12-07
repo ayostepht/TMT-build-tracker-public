@@ -87,8 +87,12 @@ the sibling repository [ayostepht/TMT-Build-Tracker](https://github.com/ayosteph
   plates" records no pieces (change approved, in work). Part rows under a plate show that
   plate's own figure (`partRowGrams`; a shared plate shows the part's share, marked `~`; the
   piece-count share only without a figure). The Files tab heading adds a pieces count on a
-  tires-only plate and on a plate holding only a split part. Open: stale ticks after a
-  deleted whole-plate log (fix chosen, in work).
+  tires-only plate and on a plate holding only a split part. Fixed in #72 (d233726, not yet on
+  the live site): a whole-plate Success log records the pieces it newly ticked (`log:<i>`
+  keys in `build_parts.comps`, view `PartState.logTicks`); deleting or failing that log, or
+  a hand To print, clears exactly those ticks. Hand ticks, piece-run ticks, other
+  still-completing whole logs and rows stored before (no record) are untouched; any write
+  of `comps` without `logTicks` ends the record; no backfill.
 - **Tire counts and number of prints** (#64; sibling #167, #172) [build-state, printers]:
   the tires are generated pieces ("Copy n of 16") on any plate holding only them
   (`copyPieces` in `builds/view.ts`); the total comes from `copiesTotal`
