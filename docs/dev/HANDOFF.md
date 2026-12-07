@@ -143,12 +143,9 @@ _Updated 2026-12-07. Rewrite in place; see "Handoff doc" in `CLAUDE.md`. Durable
     the coordinator's go after that.
   - **#69** (6a1441e): `public-ci` runs e2e as four shards behind the `e2e` check and has a
     docs-only fast path for pull requests; see STATUS "CI".
-  - **Open after the fourteenth deploy, with the maintainer, signed in:** "Chamber NN°" on
-    the Now printing card with a print running on the Centauri Carbon (if it is still
-    missing, the printer's own object list shows which `temperature_sensor`,
-    `heater_generic` or `temperature_fan` entry carries the chamber); the tires plate on the
-    Files tab reads "x/1 printed · n/16 pieces"; a split part's row shows its plate's grams.
-    Rollback image `sha-fa6c6b8`.
+  - **The maintainer confirmed the fourteenth deploy signed in (2026-12-07):** "Chamber NN°"
+    on the Now printing card with a print running on the Centauri Carbon, the pieces count
+    on the tires plate of the Files tab, and a split part's row showing its plate's grams.
   - **A coordinator session runs both repositories** (rules in the sibling's `CLAUDE.md`,
     "Several sessions"). The present one took the trust card for the Unraid session before
     the rule changed: its facilitators cannot message it and scheduled check-ins cannot wake
@@ -271,8 +268,7 @@ _Updated 2026-12-07. Rewrite in place; see "Handoff doc" in `CLAUDE.md`. Durable
 ## Next step
 
 0. A new coordinator session (one that does not take the trust card) starts with a HELLO
-   block for the Unraid session. Then: the three signed-in checks of the fourteenth deploy
-   (see State); a READY block for `main` d233726 (#72, image `sha-d233726`, CI run 47846978921, no migration,
+   block for the Unraid session. Then: a READY block for `main` d233726 (#72, image `sha-d233726`, CI run 47846978921, no migration,
    rollback `sha-b1456b1`; check with the maintainer: on a multi-piece part, log a whole
    plate, delete the log, and the pieces are unticked again); the pull request in flight.
 1. Not confirmed by the maintainer from earlier deploys: that their build's total print

@@ -20,7 +20,7 @@ repository was split off on 2026-11-19) is in the sibling repository,
   plate's own grams; the Files tab counts pieces) and #69 (CI only). No migration (journal
   stays at 5), after a `pg_dump` and a tar of `/data`. Live: health ok, `/login` and `/demo`
   200, row counts equal before and after, a clean log. Rollback: `sha-fa6c6b8`, no database
-  restore. Nothing checked signed in yet; the chamber check needs a print running.
+  restore. The maintainer confirmed all three signed-in checks the same day: the chamber temperature on the Now printing card with a print running, the pieces count on the tires plate of the Files tab, and a split part's row showing its plate's grams.
 - **Thirteenth deploy, 2026-12-07 03:53 UTC.** Image `sha-fa6c6b8` (= `latest`, `main`
   fa6c6b8, digest `sha256:db5486bb…fa861245`): #57 to #61 and #64 (a part on several
   plates tracked plate by plate, the printer connection type change and Klipper readings,
