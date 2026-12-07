@@ -320,3 +320,108 @@ describe('chamber discovery through a link', () => {
 		expect(seen.some((x) => x.state === 'printing')).toBe(true);
 	});
 });
+
+describe('the link reads only the chamber it subscribed', () => {
+	it('a notify with an unsubscribed, better-ranked chamber object changes nothing', async () => {
+		const m = await linkMock(
+			{
+				status: {
+					...STATUS,
+					[CHAMBER_OBJECT]: undefined,
+					'heater_generic chamber_heater': { temperature: 30 }
+				},
+				objects: ['heater_generic chamber_heater']
+			},
+			cleanup
+		);
+		const seen = collect(adapters.moonraker(linkConfig()));
+		await until(() => seen.find((x) => x.chamberC === 30));
+		await until(() => m.subscribes.length === 2);
+		m.ws.broadcast({
+			jsonrpc: '2.0',
+			method: 'notify_status_update',
+			params: [
+				{
+					[CHAMBER_OBJECT]: { temperature: 99 },
+					'temperature_sensor enclosure': { temperature: 99 }
+				},
+				1
+			]
+		});
+		m.ws.broadcast({
+			jsonrpc: '2.0',
+			method: 'notify_status_update',
+			params: [{ 'heater_generic chamber_heater': { temperature: 31 } }, 2]
+		});
+		await until(() => seen.find((x) => x.chamberC === 31));
+		expect(seen.every((x) => x.chamberC !== 99)).toBe(true);
+	});
+
+	it('after a refused chamber subscribe no chamber is read, even if a notify carries one', async () => {
+		const m = await linkMock(
+			{ status: STATUS, objects: [CHAMBER_OBJECT], refuseChamber: true },
+			cleanup
+		);
+		const seen = collect(adapters.moonraker(linkConfig()));
+		await until(() => m.subscribes.length === 3);
+		await until(() => seen.find((x) => x.state === 'printing'));
+		m.ws.broadcast({
+			jsonrpc: '2.0',
+			method: 'notify_status_update',
+			params: [{ [CHAMBER_OBJECT]: { temperature: 44 }, extruder: { temperature: 211 } }, 1]
+		});
+		await until(() => seen.find((x) => x.nozzleC === 211));
+		expect(seen.every((x) => x.chamberC === undefined)).toBe(true);
+	});
+
+	it('a printer that lists no chamber never shows one from a notify', async () => {
+		const m = await linkMock(
+			{ status: { ...STATUS, [CHAMBER_OBJECT]: undefined }, objects: cosmosList() },
+			cleanup
+		);
+		const seen = collect(adapters.moonraker(linkConfig()));
+		await until(() => m.methods.includes('printer.objects.list'));
+		m.ws.broadcast({
+			jsonrpc: '2.0',
+			method: 'notify_status_update',
+			params: [{ [CHAMBER_OBJECT]: { temperature: 44 }, extruder: { temperature: 212 } }, 1]
+		});
+		await until(() => seen.find((x) => x.nozzleC === 212));
+		expect(seen.every((x) => x.chamberC === undefined)).toBe(true);
+	});
+
+	it('normalizeMoonraker: an explicit key reads only that own property, null reads none', () => {
+		const st = {
+			[CHAMBER_OBJECT]: { temperature: 20 },
+			'heater_generic chamber': { temperature: 30 }
+		};
+		expect(normalizeMoonraker(st, undefined, 'heater_generic chamber').chamberC).toBe(30);
+		expect(normalizeMoonraker(st, undefined, null).chamberC).toBeUndefined();
+		expect(normalizeMoonraker(st, undefined, 'toString').chamberC).toBeUndefined();
+		expect(normalizeMoonraker(st).chamberC).toBe(20); // no key given: the pick over the keys
+	});
+
+	it('a hostile list: over 1000 entries, non-strings, long names, __proto__ and constructor', async () => {
+		const junk = Array.from({ length: MAX_LISTED_OBJECTS }, (_, i) => `x${i}`);
+		const objects = [
+			'temperature_sensor __proto__',
+			'temperature_sensor constructor',
+			1,
+			null,
+			{},
+			`temperature_sensor chamber${'y'.repeat(MAX_OBJECT_NAME)}`,
+			...junk,
+			CHAMBER_OBJECT // past the cap
+		] as unknown as string[];
+		const m = await linkMock(
+			{ status: { ...STATUS, [CHAMBER_OBJECT]: undefined }, objects },
+			cleanup
+		);
+		const seen = collect(adapters.moonraker(linkConfig()));
+		await until(() => seen.find((x) => x.state === 'printing'));
+		await until(() => m.methods.includes('printer.objects.list'));
+		await wait(150);
+		expect(m.subscribes).toHaveLength(1);
+		expect(seen.every((x) => x.chamberC === undefined)).toBe(true);
+	});
+});

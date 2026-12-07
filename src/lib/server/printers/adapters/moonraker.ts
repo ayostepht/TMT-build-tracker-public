@@ -221,16 +221,23 @@ export function remainingSeconds(
 	return undefined;
 }
 
-export function normalizeMoonraker(st: Obj, meta?: FileMeta): PrinterStatus {
+/**
+ * `chamberKey`: the one subscribed chamber object to read (own property only); `null` reads no
+ * chamber; `undefined` (callers without a connection, e.g. tests) picks among the keys of `st`.
+ * The link connection always passes a string or `null`, so an emit never scans keys.
+ */
+export function normalizeMoonraker(
+	st: Obj,
+	meta?: FileMeta,
+	chamberKey?: string | null
+): PrinterStatus {
 	const ps = isObj(st.print_stats) ? st.print_stats : {};
 	const ds = isObj(st.display_status) ? st.display_status : {};
 	const vs = isObj(st.virtual_sdcard) ? st.virtual_sdcard : {};
 	const ex = isObj(st.extruder) ? st.extruder : {};
 	const hb = isObj(st.heater_bed) ? st.heater_bed : {};
-	// Only subscribed objects are in `st`; the same preference picks the chamber among them.
-	const chamberKey = pickChamberObject(Object.keys(st));
-	const chamberRaw =
-		chamberKey !== undefined && Object.hasOwn(st, chamberKey) ? st[chamberKey] : null;
+	const key = chamberKey === undefined ? pickChamberObject(Object.keys(st)) : chamberKey;
+	const chamberRaw = key != null && Object.hasOwn(st, key) ? st[key] : null;
 	const chamber = isObj(chamberRaw) ? chamberRaw : null;
 	const info = isObj(ps.info) ? ps.info : {};
 	const st0 = typeof ps.state === 'string' ? ps.state : 'standby';
@@ -443,8 +450,11 @@ export function connectMoonraker(cfg: PrinterConfig): AdapterHandle {
 			})();
 		const queue = new MetaQueue(askMeta, () => !subj.closed && ws === sock);
 		metaQueue = queue;
+		// The one chamber object asked for in this connection's fuller subscribe (null: none, or the
+		// printer refused it). Scoped to this `open()` call, so a reconnect starts from null.
+		let chamberKey: string | null = null;
 		const emitStatus = (fromMeta = false) => {
-			subj.emit(normalizeMoonraker(acc, meta));
+			subj.emit(normalizeMoonraker(acc, meta, chamberKey));
 			if (fromMeta) return;
 			const ps = isObj(acc.print_stats) ? acc.print_stats : {};
 			const name = ps.filename;
@@ -519,13 +529,16 @@ export function connectMoonraker(cfg: PrinterConfig): AdapterHandle {
 				listAnswered = true;
 				const names = isObj(m.result) && Array.isArray(m.result.objects) ? m.result.objects : [];
 				const extra = extraObjects(names.slice(0, MAX_LISTED_OBJECTS));
-				if (Object.keys(extra).length) {
+				const asked = Object.keys(extra)[0];
+				if (asked !== undefined) {
 					withExtra = true;
+					chamberKey = asked;
 					sendSubscribe(extra);
 				}
 			} else if (m.id === 1 && isObj(m.error) && withExtra) {
 				// The fuller subscribe was refused: ask for the plain set again.
 				withExtra = false;
+				chamberKey = null;
 				sendSubscribe({});
 			} else if (m.id === 1 && isObj(m.result) && isObj(m.result.status)) {
 				acc = mergeStatus({}, m.result.status);
