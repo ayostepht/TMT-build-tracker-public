@@ -13,8 +13,16 @@
  * `expandPlateRun` and `startPrinting` in actions.ts); `platePartProgress` derives one plate's
  * status and "n of y pieces" from the part's ticks.
  */
-import { printingPieces } from './actions.ts';
-import type { BuildView, PartDef, PartStatus, Plate, PrintRunInput } from './types.ts';
+import { piecesLeft, printingPieces } from './actions.ts';
+import type {
+	BuildView,
+	PartDef,
+	PartState,
+	PartStatus,
+	Plate,
+	PrintRun,
+	PrintRunInput
+} from './types.ts';
 
 /** Plate number -> (part slug -> piece indexes): a proposed assignment (a whole build's, or one part's). */
 export type PiecesProposal = Record<number, Record<string, number[]>>;
@@ -272,4 +280,90 @@ export function splittableParts(view: BuildView, plate: Plate): PartDef[] {
 				p.components.length >= 2 &&
 				view.plates.filter((x) => x.parts.includes(p.slug)).length >= 2
 		);
+}
+
+const span = (a: number, b: number): number[] =>
+	Array.from({ length: Math.max(0, b - a) }, (_, i) => a + i);
+
+/**
+ * Old whole-plate logs on a plate of copies of one part (the tires) that is stored as several runs, read
+ * as piece runs: before pieces existed, one Success there was one of N prints, so it stands for
+ * copies / N pieces (rounded down; the last print takes the rest), the next unticked share in log order.
+ * A Failed run covers the share the next Success would, and ticks nothing. Stored rows are never
+ * rewritten: this is read at load and again before every replay, and is idempotent (a run it
+ * derived, `legacyOf`, is reset and derived again). New logs on such a plate always carry explicit
+ * `comps` (the server expands them), so a log without them is an old one. A plate stored as one run keeps
+ * its logs as they are: one Success there is all the pieces. Runs past the Nth Success stay as logged.
+ */
+export function readLegacyRuns(
+	view: { plates: readonly Plate[]; parts: readonly PartDef[] },
+	runs: PrintRun[]
+): PrintRun[] {
+	const legacy = new Map<number, { slug: string; of: number; copies: number }>();
+	for (const pl of view.plates) {
+		if (!pl.legacyRuns || pl.legacyRuns < 2 || pl.parts.length !== 1 || pl.perPartRuns) continue;
+		const copies = view.parts.find((p) => p.slug === pl.parts[0])?.copies;
+		if (copies && copies >= pl.legacyRuns)
+			legacy.set(pl.number, { slug: pl.parts[0], of: pl.legacyRuns, copies });
+	}
+	if (!legacy.size) return runs;
+	const wins = new Map<number, number>();
+	return runs.map((r) => {
+		const l = r.plateNumber == null ? undefined : legacy.get(r.plateNumber);
+		if (!l) return r;
+		const raw: PrintRun =
+			r.legacyOf !== undefined ? { ...r, partSlug: null, comps: null, legacyOf: undefined } : r;
+		if (raw.partSlug || raw.partSlugs?.length || raw.comps?.length) return r;
+		if (raw.result !== 'Success' && raw.result !== 'Failed') return raw;
+		const j = wins.get(r.plateNumber!) ?? 0;
+		if (j >= l.of) return raw;
+		const size = Math.floor(l.copies / l.of);
+		const comps = span(j * size, j === l.of - 1 ? l.copies : (j + 1) * size);
+		if (raw.result === 'Success') wins.set(r.plateNumber!, j + 1);
+		return { ...raw, partSlug: l.slug, comps, legacyOf: l.of };
+	});
+}
+
+/**
+ * A copies part between two prints of its old multi-run plate was stored as Printing; as pieces it is
+ * To print with its pieces ticked. Only a part with nothing on the printer (no start time, no piece list).
+ */
+export function readLegacyState(
+	view: { plates: readonly Plate[]; runs: readonly PrintRun[] },
+	state: Record<string, PartState>
+): Record<string, PartState> {
+	let out = state;
+	for (const pl of view.plates) {
+		if (!pl.legacyRuns) continue;
+		for (const slug of pl.parts) {
+			const st = state[slug];
+			if (st?.status !== 'Printing' || st.startedAt || st.printingComps?.length) continue;
+			if (!view.runs.some((r) => r.legacyOf && r.partSlug === slug && r.result === 'Success'))
+				continue;
+			if (out === state) out = { ...state };
+			out[slug] = { ...st, status: 'To print' };
+		}
+	}
+	return out;
+}
+
+/**
+ * A plate whose only active part is N identical copies of one piece (the tires) with two or more pieces
+ * still to print, on a plate that prints once: every way of starting, linking or logging a print of it
+ * asks "How many tires in this print?" (the count of the first `left` pieces). Null for anything else
+ * (several parts, real named pieces, a part split over plates, a plate that prints in several runs).
+ */
+export function copiesOnlyPart(
+	view: BuildView,
+	plateNumber: number
+): { slug: string; name: string; of: number; left: number[] } | null {
+	const plate = view.plates.find((p) => p.number === plateNumber);
+	if (!plate || plate.perPartRuns || plate.runs > 1 || plate.parts.length !== 1) return null;
+	const slug = plate.parts[0];
+	const part = view.parts.find((p) => p.slug === slug);
+	const st = view.state[slug];
+	if (!part?.copies || !st || st.status === 'Printed') return null;
+	if (plate.partPieces?.[slug]) return null;
+	const left = piecesLeft(view, slug);
+	return left.length >= 2 ? { slug, name: part.name, of: part.components.length, left } : null;
 }

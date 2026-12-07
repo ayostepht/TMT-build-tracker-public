@@ -109,6 +109,8 @@
 	<PartPickSheet
 		bind:open={picking}
 		unit="piece"
+		count={!!part.copies}
+		noun={part.name.toLowerCase()}
 		title="Print some pieces of {part.name}"
 		{items}
 		onprint={print}

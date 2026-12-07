@@ -2,8 +2,10 @@
 	import { untrack } from 'svelte';
 	import { printerStoreFor } from '#lib/client/printer-store.svelte.ts';
 	import { jobAction } from '#lib/client/api.ts';
+	import { copiesOnlyPart } from '#lib/domain/index.ts';
 	import type { PrinterExpectedView, PrinterJobView } from '#lib/printers/status.ts';
 	import { getBuildCtx, type BuildCtx } from './build-context.svelte.ts';
+	import CopiesCountSheet from './CopiesCountSheet.svelte';
 	import UnloggedNotice from './UnloggedNotice.svelte';
 	import { runChoices, runOptionLabel } from './run-label.ts';
 
@@ -32,8 +34,21 @@
 	);
 
 	const plate = $derived(ctx.view.plates.find((p) => p.number === exp.plateNumber));
+	// A plate of copies (the tires): the number in this print is shown and can be changed here, so a
+	// suggestion that names no pieces never links "all of them" unseen.
+	const copies = $derived(
+		!exp.partSlugs?.length || exp.partSlugs.length === 1
+			? copiesOnlyPart(ctx.view, exp.plateNumber)
+			: null
+	);
+	let counted = $state<number | null>(null);
+	let countOpen = $state(false);
+	const howMany = $derived(
+		copies ? (counted ?? (exp.comps?.length ? exp.comps.length : copies.left.length)) : 0
+	);
 	const label = $derived.by(() => {
 		let t = `Plate ${exp.plateNumber}${plate?.name ? ` · ${plate.name}` : ''}`;
+		if (copies) return `${t} · ${howMany} of ${copies.of} pieces`;
 		const slug = exp.partSlugs?.[0];
 		const part = slug ? ctx.view.parts.find((x) => x.slug === slug) : null;
 		if (part && exp.comps?.length) {
@@ -61,7 +76,10 @@
 				buildId: ctx.id,
 				plateNumber: exp.plateNumber,
 				partSlugs: exp.partSlugs ?? undefined,
-				comps: exp.comps?.length ? exp.comps : undefined
+				// a changed number is resolved by the server; otherwise what the suggestion carries
+				...(counted !== null
+					? { count: counted }
+					: { comps: exp.comps?.length ? exp.comps : undefined })
 			});
 			await ctx.refresh();
 			if (onlinked) await onlinked();
@@ -91,11 +109,30 @@
 			disabled={busy}
 			onclick={confirm}>Confirm</button
 		>
+		{#if copies}
+			<button
+				class="btn sm"
+				type="button"
+				data-testid="expected-count"
+				onclick={() => (countOpen = true)}>Change number…</button
+			>
+		{/if}
 		<button class="btn sm" type="button" data-testid="expected-other" onclick={onother}
 			>Different plate</button
 		>
 	</div>
 	{#if err}<div class="error" role="alert" style="white-space:normal">{err}</div>{/if}
+	{#if copies}
+		<CopiesCountSheet
+			bind:open={countOpen}
+			testid="copies-pick-exp"
+			view={ctx.view}
+			plateNumber={exp.plateNumber}
+			initial={howMany}
+			confirmText={(n, of, noun) => `Use ${n} of ${of} ${noun}`}
+			onpick={(count) => (counted = count)}
+		/>
+	{/if}
 </div>
 
 <style>

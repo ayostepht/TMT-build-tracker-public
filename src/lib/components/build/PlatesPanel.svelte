@@ -29,6 +29,7 @@
 	import PlateTime from '#lib/components/PlateTime.svelte';
 	import PlateGrams from '#lib/components/PlateGrams.svelte';
 	import PlateControl from '#lib/components/PlateControl.svelte';
+	import PlateRuns from '#lib/components/PlateRuns.svelte';
 	import SlicerInput from '#lib/components/SlicerInput.svelte';
 	import SlicerTimeInput from '#lib/components/SlicerTimeInput.svelte';
 	import PlateLayoutPicker from '#lib/components/PlateLayoutPicker.svelte';
@@ -1075,6 +1076,7 @@
 					<span class="meta" style="color:var(--warn);font-weight:600"
 						>{pl.runNote ?? runsLabel(pl)}{ri ? ` · run ${ri.run} of ${ri.of}` : ''}</span
 					>
+					<PlateRuns plate={pl} variant="change" />
 				{/if}
 				{#if logged}
 					<span class="meta num" style="color:var(--ok);font-weight:600"

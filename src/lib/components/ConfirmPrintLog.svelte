@@ -1,7 +1,12 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import { jobAction } from '#lib/client/api.ts';
-	import { plateRunGrams, progressGrams } from '#lib/domain/index.ts';
+	import {
+		copiesOnlyPart,
+		pieceRunGrams,
+		plateRunGrams,
+		progressGrams
+	} from '#lib/domain/index.ts';
 	import { parseGrams, partialPrefill, partialTicksOk } from '#lib/domain/logrun.ts';
 	import type { PrinterJobView } from '#lib/printers/status.ts';
 	import { getBuildCtx } from './build-context.svelte.ts';
@@ -31,6 +36,7 @@
 	}));
 	let result = $state(init.result);
 	let grams = $state(init.grams);
+	let gramsTyped = $state(false);
 	let hours = $state(init.hours);
 	// Partial = "some parts of the plate printed OK": offered where those parts can be told apart (a
 	// single-run plate with two or more parts).
@@ -71,6 +77,34 @@
 	const keptInvalid = $derived(keptParsed !== null && Number.isNaN(keptParsed));
 	const lostInvalid = $derived(lostParsed !== null && Number.isNaN(lostParsed));
 	const ticksOk = $derived(partialTicksOk(targets, ticked));
+	// A plate of nothing but copies (the tires): "How many tires in this print?", prefilled with what the
+	// job holds (all that are left for a job linked by itself) and changeable before anything is ticked.
+	const copies = $derived(
+		job.plateNumber != null && (!job.partSlugs?.length || job.partSlugs.length === 1)
+			? copiesOnlyPart(ctx.view, job.plateNumber)
+			: null
+	);
+	let counted = $state('');
+	let countEdited = $state(false);
+	const jobCount = $derived(copies ? job.comps?.length || copies.left.length : 0);
+	const countShown = $derived(countEdited ? counted : String(jobCount));
+	const countNum = $derived(/^\d{1,3}$/.test(countShown.trim()) ? Number(countShown.trim()) : 0);
+	const countOk = $derived(!!copies && countNum >= 1 && countNum <= copies.left.length);
+	// Grams follow the number unless typed: the plate's weight by piece count.
+	const gramsForCount = $derived.by(() => {
+		if (!copies || !countOk) return init.grams;
+		// the same figure the server stores: the plate's grams times the pieces' share by count
+		const part = pieceRunGrams(
+			ctx.view,
+			job.plateNumber!,
+			copies.slug,
+			copies.left.slice(0, countNum)
+		);
+		return roundGrams(
+			job.status === 'done' || part == null ? part : progressGrams(part, job.progress)
+		);
+	});
+	const gramsShown = $derived(gramsTyped ? grams : gramsForCount);
 	let busy = $state(false);
 	let err = $state('');
 
@@ -86,7 +120,7 @@
 		}
 		busy = false;
 	}
-	const gramsParsed = $derived(parseGrams(String(grams)));
+	const gramsParsed = $derived(parseGrams(String(gramsShown)));
 	const gramsInvalid = $derived(gramsParsed !== null && Number.isNaN(gramsParsed));
 	let gramsEl: HTMLInputElement | undefined = $state();
 	const log = () => {
@@ -113,10 +147,12 @@
 			gramsEl?.focus();
 			return;
 		}
+		if (copies && !countOk) return;
 		return run(async () => {
 			await jobAction(job.id, {
 				action: 'confirm',
 				result: result as 'Success' | 'Failed' | 'Partial',
+				...(copies ? { count: countNum } : {}),
 				grams: gramsParsed,
 				hours: hours === '' ? null : Number(hours)
 			});
@@ -144,6 +180,27 @@
 					>{#if splittable || result === 'Partial'}<option>Partial</option>{/if}
 				</select>
 			</label>
+			{#if copies}
+				<label class="field"
+					>How many {copies.name.toLowerCase()} in this print?
+					<input
+						type="text"
+						inputmode="numeric"
+						autocomplete="off"
+						aria-invalid={!countOk}
+						value={countShown}
+						oninput={(e) => {
+							counted = e.currentTarget.value;
+							countEdited = true;
+						}}
+						data-testid="confirm-count"
+					/>
+					<small class="hint">of {copies.left.length} left</small>
+					{#if !countOk}<small class="err" role="alert"
+							>Enter a number from 1 to {copies.left.length}.</small
+						>{/if}
+				</label>
+			{/if}
 			{#if !splitMode}
 				<label class="field"
 					>Grams
@@ -153,7 +210,11 @@
 						autocomplete="off"
 						aria-invalid={gramsInvalid}
 						bind:this={gramsEl}
-						bind:value={grams}
+						value={gramsShown}
+						oninput={(e) => {
+							grams = e.currentTarget.value;
+							gramsTyped = true;
+						}}
 						placeholder={job.status === 'done' ? 'g' : 'optional'}
 						data-testid="confirm-grams"
 					/>
@@ -228,7 +289,7 @@
 			<button
 				class="btn primary"
 				type="button"
-				disabled={busy || (splitMode && !ticksOk)}
+				disabled={busy || (splitMode && !ticksOk) || (!!copies && !countOk)}
 				data-testid="confirm-log"
 				onclick={log}>Log print</button
 			>

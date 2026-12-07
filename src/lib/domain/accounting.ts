@@ -194,7 +194,7 @@ export function runRoleGrams(view: BuildView, run: RunLike): Record<string, numb
 // ---- Grams: one source order for parts, plates and units ---------------------------------------
 //
 // Part  (total for ALL copies): typed (`PartState.manualGrams`) > your slice (`partProfiles`,
-//        grams per copy x the part's quantity) > MakeGood BOM (`PartDef.bomGrams` is already the
+//        grams per copy x the part's quantity, or the copies the file printed when it has none) > MakeGood BOM (`PartDef.bomGrams` is already the
 //        total for all copies; never multiply it by qty again).
 // Plate (per run): typed plate grams > sliced file (`filamentGrams`, or the build's own slice on
 //        arranged plates) > the sum of its parts. A typed plate total wins for that plate; the
@@ -244,11 +244,14 @@ export function partGrams(view: BuildView, slug: string): GramsInfo {
 	if (bySlicer && plate?.gramsSource === 'user') return perRunOf(bySlicer, 'user');
 	if (typedHere) return make(typedHere, 'user');
 	if (bySlicer) return perRunOf(bySlicer, 'file');
-	const learned = Object.values(view.partProfiles?.[slug]?.gramsByRole ?? {}).reduce(
+	const profile = view.partProfiles?.[slug];
+	const learned = Object.values(profile?.gramsByRole ?? {}).reduce(
 		(a, g) => a + (g > 0 ? g : 0),
 		0
 	);
-	if (learned > 0) return make(learned * Math.max(1, part.qty ?? 1), 'slice');
+	// A part without a quantity of its own (the tires) is as many copies as the file printed, the same
+	// multiplier the time model uses; a lone "per copy" figure would show one print of a two-print file.
+	if (learned > 0) return make(learned * Math.max(1, part.qty ?? profile?.copies ?? 1), 'slice');
 	const bom = positive(part.bomGrams);
 	if (bom) return make(bom, 'bom');
 	return none;
@@ -329,6 +332,24 @@ export function pieceShare(
 	const n = view.parts.find((p) => p.slug === slug)?.components.length ?? 0;
 	if (!comps?.length || n < 2) return 1;
 	return Math.min(1, comps.length / n);
+}
+
+/**
+ * Grams of a print of exactly `comps` (pieces of one part, e.g. 2 of the 16 tires) on its plate: the plate's
+ * grams for the whole part times the pieces' share by count. The same figure for the printer job's log, the
+ * log prompt's prefill and the hand log (`LogRunSheet`). null when nothing is known.
+ * (Lives here, not in printer-match.ts, so the UI and the job code share one definition.)
+ */
+export function pieceRunGrams(
+	view: BuildView,
+	plateNumber: number,
+	slug: string,
+	comps: readonly number[]
+): number | null {
+	const plate = view.plates.find((p) => p.number === plateNumber);
+	if (!plate) return null;
+	const g = printGrams(view, plate, [slug], { [slug]: pieceShare(view, slug, comps) }).perRun;
+	return g > 0 ? g : null;
 }
 
 /**

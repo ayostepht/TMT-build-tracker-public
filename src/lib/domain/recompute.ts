@@ -3,7 +3,9 @@
  * edited or deleted. Pure; it replays the runs through `applyRun`, so the rules
  * are the ones used when logging.
  */
-import { applyRun, isPieceRun, runTargets, type RunOpts } from './actions.ts';
+import { applyRun, isPieceRun, plateWholeWins, runTargets, type RunOpts } from './actions.ts';
+import { plateByNumber } from './accounting.ts';
+import { readLegacyRuns } from './plate-pieces.ts';
 import type { BuildView, PartPatch, PartState, PrintRun } from './types.ts';
 
 /**
@@ -31,6 +33,8 @@ export function recomputeParts(
 		keepPieces?: boolean;
 	} = {}
 ): PartPatch[] {
+	// An edited or filtered history may hold old whole-plate logs of a copies plate as raw rows: read them as pieces again.
+	runs = readLegacyRuns(view, runs);
 	const out: PartPatch[] = [];
 	for (const slug of new Set(slugs)) {
 		const cur = view.state[slug];
@@ -129,4 +133,46 @@ export function releaseUnstarted(view: BuildView, slugs: string[]): PartPatch[] 
 		if (p?.comps) patch.comps = p.comps;
 		return patch;
 	});
+}
+
+/**
+ * Patches for setting a plate to `runs` prints (the caller validated the number: at least
+ * `minPlateRuns`, at most `MAX_RUNS`, and `plateRunsBlocker` is null). The plate's parts are replayed
+ * from the run history against the new count (`recomputeParts`): fewer prints needed can complete a
+ * part, more prints needed put a completed part back between runs ("Printing", nothing on the
+ * printer, like after any print of a multi-run plate that is not the last). A part marked Printed
+ * by hand (not by logs reaching the old count) stays Printed.
+ */
+export function plateRunsPatches(
+	view: BuildView,
+	plateNumber: number,
+	runs: number,
+	opts: RunOpts = {}
+): PartPatch[] {
+	const plate = plateByNumber(view, plateNumber);
+	if (!plate) return [];
+	const sim: BuildView = {
+		...view,
+		plates: view.plates.map((p) => (p.number === plateNumber ? { ...p, runs } : p))
+	};
+	const wins = plateWholeWins(view, plate);
+	const byRuns = new Map(recomputeParts(sim, view.runs, plate.parts, opts).map((p) => [p.slug, p]));
+	const out: PartPatch[] = [];
+	for (const slug of plate.parts) {
+		const cur = view.state[slug];
+		if (!cur) continue;
+		const patch = byRuns.get(slug);
+		if (cur.status === 'Printed') {
+			// Printed by hand (the logs never reached the old count), or still done: nothing to undo.
+			if (wins < plate.runs || wins >= runs) continue;
+			out.push({
+				slug,
+				status: 'Printing',
+				printedOn: null,
+				startedAt: null,
+				runEstSeconds: null
+			});
+		} else if (patch) out.push(patch);
+	}
+	return out;
 }

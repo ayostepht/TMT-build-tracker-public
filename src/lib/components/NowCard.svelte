@@ -7,12 +7,15 @@
 		paceOf,
 		parseDur,
 		toLocalInput,
-		nowPrinting
+		nowPrinting,
+		copiesOnlyPart,
+		printingPieces
 	} from '#lib/domain/index.ts';
 	import { resolve } from '$app/paths';
-	import { printing, updatePlate } from '#lib/client/api.ts';
+	import { jobAction, printing, updatePlate } from '#lib/client/api.ts';
 	import { getBuildCtx } from './build-context.svelte.ts';
 	import type { Plate } from '#lib/domain/types.ts';
+	import CopiesCountSheet from './CopiesCountSheet.svelte';
 	import RoleChip from './RoleChip.svelte';
 	import PlateControl from './PlateControl.svelte';
 	import PlateTime from './PlateTime.svelte';
@@ -54,6 +57,33 @@
 				(j.plateNumber === item.plate || orphan(j))
 		)
 	);
+
+	// A plate of nothing but copies (the tires) on the printer: how many of them are in this print
+	// (all that are left unless a number was chosen), with "Change…" for editors.
+	const copies = $derived(
+		item.parts.length === 1 && item.parts[0].copies ? copiesOnlyPart(ctx.view, item.plate) : null
+	);
+	const copiesOn = $derived(
+		copies ? (printingPieces(ctx.view, copies.slug)?.length ?? copies.left.length) : 0
+	);
+	let changeOpen = $state(false);
+	/** Change the number: a running job linked to the plate carries it (the server updates its part too); else the part. */
+	async function changeCount(count: number) {
+		if (!copies) return;
+		const job = liveJobs.find((j) => j.partSlugs?.length === 1 && j.partSlugs[0] === copies.slug);
+		await ctx.act(() =>
+			job
+				? jobAction(job.id, {
+						action: 'link',
+						buildId: ctx.id,
+						plateNumber: item.plate,
+						partSlugs: [copies.slug],
+						count
+					})
+				: printing(ctx.id, { action: 'setPieces', slugs: [copies.slug], count })
+		);
+		if (job) await pstore.load();
+	}
 
 	const slicerShown = $derived(item.slicerGrams);
 	const gramsHint = $derived(
@@ -147,7 +177,31 @@
 			>
 		{/each}
 	</div>
-	{#each item.pieces as x (x.slug)}
+	{#if copies}
+		<p class="nc-pieces" data-testid="now-pieces">
+			<strong>{copiesOn} of {copies.of} pieces</strong>
+			{#if ctx.canEdit}
+				<button
+					class="btn sm ghost"
+					type="button"
+					data-testid="now-copies-change"
+					onclick={() => (changeOpen = true)}>Change…</button
+				>
+			{/if}
+		</p>
+		{#if ctx.canEdit}
+			<CopiesCountSheet
+				bind:open={changeOpen}
+				testid="copies-pick-change"
+				view={ctx.view}
+				plateNumber={item.plate}
+				initial={copiesOn}
+				confirmText={(n, of, noun) => `Change to ${n} of ${of} ${noun}`}
+				onpick={(count) => void changeCount(count)}
+			/>
+		{/if}
+	{/if}
+	{#each copies ? [] : item.pieces as x (x.slug)}
 		<p class="nc-pieces" data-testid="now-pieces">
 			<strong>{x.picked.length} of {x.of} pieces:</strong>
 			{x.picked.join(', ')}

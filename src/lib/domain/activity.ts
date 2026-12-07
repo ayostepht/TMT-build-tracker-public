@@ -232,6 +232,12 @@ function describeMarked(a: ActivityItem, view: Names): string {
 		}
 		case 'printing.stop':
 			return `${who} took ${parts(p.slugs)} off the printer${num(p.unlinkedJobs) ? '; the running print is no longer linked to it' : ''}`;
+		case 'printing.pieces': {
+			// "Change…" on the Now printing card of a plate of copies: how many are on this print.
+			const n = num(p.count) ?? 0;
+			const of = num(p.of);
+			return `${who} changed the print to ${n}${of ? ` of ${of}` : ''} ${n === 1 ? 'piece' : 'pieces'} of ${parts(p.slugs)}`;
+		}
 		case 'printing.setStart':
 			return `${who} changed the print start time for ${parts(p.slugs)}`;
 		case 'printing.setEstimate': {
@@ -305,6 +311,15 @@ function describeMarked(a: ActivityItem, view: Names): string {
 			if (g !== null) return `${who} set the slicer weight of ${label} to ${fmt(g)} g`;
 			if (p.slicerGrams === null) return `${who} cleared the slicer weight of ${label}`;
 			return `${who} updated the slicer weights of ${label}`;
+		}
+		case 'plate.runs': {
+			const n = num(p.number);
+			const label = n !== null ? plateRef(n) : 'a plate';
+			const to = num(p.to);
+			const from = num(p.from);
+			const prints = (k: number) => `${k} print${k === 1 ? '' : 's'}`;
+			if (to === null) return `${who} changed the number of prints of ${label}`;
+			return `${who} changed ${label} to ${prints(to)}${from !== null ? ` (was ${from})` : ''}${recomputedText(p.recomputed, part)}`;
 		}
 		case 'plates.layout': {
 			const n = num(p.convertedRuns) ?? 0;

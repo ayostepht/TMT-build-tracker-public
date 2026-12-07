@@ -8,13 +8,19 @@
 		platePieceShare
 	} from '#lib/domain/index.ts';
 	import { parseGrams, partRuns } from '#lib/domain/logrun.ts';
-	import { loggedPieces, printingPieces, runTargets } from '#lib/domain/actions.ts';
+	import {
+		loggedPieces,
+		plateRunsBlocker,
+		printingPieces,
+		runTargets
+	} from '#lib/domain/actions.ts';
 	import { updatePart } from '#lib/client/api.ts';
 	import { getBuildCtx, filLabel } from './build-context.svelte.ts';
 	import Swatch from './Swatch.svelte';
 	import RunTable from './RunTable.svelte';
 	import LogRunSheet from './LogRunSheet.svelte';
 	import PlateControl from './PlateControl.svelte';
+	import PlateRunsSheet from './PlateRunsSheet.svelte';
 	import { isSoloPlate } from './solo-plate.ts';
 	import PartPiecesAction, { piecesOffered } from './PartPiecesAction.svelte';
 	import StatusBadge from './StatusBadge.svelte';
@@ -92,8 +98,21 @@
 	// so Printing / Printed / To print run PlateControl's plate-level paths (log sheet, printer dialog, Undo).
 	const solo = $derived(plateHeader && isSoloPlate(plate));
 	let plateCtl = $state<{ pick: (s: string) => void }>();
-	// Printing: with a printer connected (and the part on a plate) ask where; else mark it directly.
+	// A solo plate has no heading menu: its part's menu offers the plate's "Number of prints…" (a plate
+	// that holds all the copies of a part, like the tires, may be split over more prints).
+	let runsOpen = $state(false);
+	const canSetRuns = $derived(ctx.canEdit && solo && !!plate && !plateRunsBlocker(ctx.view, plate));
+	// N identical copies (the tires): "Printing" asks how many are in this print (default: all that are
+	// left) instead of marking the whole part; the sheet's "all" comes back through `startWhole`.
 	function pickStatus(s: string) {
+		if (s === 'Printing' && part.copies && piecesOffered(ctx, part.slug, plateNumber)) {
+			piecesPicking = true;
+			return;
+		}
+		startWhole(s);
+	}
+	// Printing: with a printer connected (and the part on a plate) ask where; else mark it directly.
+	function startWhole(s: string) {
 		if (solo && plateCtl) {
 			const takeOff = s === 'To print' && st?.status === 'Printing';
 			if (s === 'Printing' || s === 'Printed' || takeOff) return plateCtl.pick(s);
@@ -293,7 +312,7 @@
 					slug={part.slug}
 					{plateNumber}
 					bind:picking={piecesPicking}
-					onwhole={() => pickStatus('Printing')}
+					onwhole={() => startWhole('Printing')}
 				/>
 			{/if}
 			<StatusBadge
@@ -310,6 +329,16 @@
 									testid: 'part-skip',
 									ariaLabel: `Not printing ${part.name}`,
 									run: () => void ctx.skipParts([part.slug], part.name)
+								}
+							]
+						: []),
+					...(canSetRuns
+						? [
+								{
+									label: 'Number of prints…',
+									testid: 'plate-runs-menu',
+									ariaLabel: `Number of prints for plate ${plate?.number}`,
+									run: () => (runsOpen = true)
 								}
 							]
 						: []),
@@ -379,6 +408,9 @@
 	{/if}
 	{#if solo && ctx.canEdit && plate}
 		<PlateControl bind:this={plateCtl} {plate} pieces={false} bare />
+	{/if}
+	{#if canSetRuns && plate}
+		<PlateRunsSheet bind:open={runsOpen} {plate} />
 	{/if}
 	{#if canAssign}
 		<PlatePiecesSheet slug={part.slug} bind:open={assignOpen} {plateNumber} />
