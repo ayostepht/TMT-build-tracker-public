@@ -13,7 +13,7 @@
  * `expandPlateRun` and `startPrinting` in actions.ts); `platePartProgress` derives one plate's
  * status and "n of y pieces" from the part's ticks.
  */
-import { printingPieces } from './actions.ts';
+import { piecesLeft, printingPieces } from './actions.ts';
 import type {
 	BuildView,
 	PartDef,
@@ -345,4 +345,25 @@ export function readLegacyState(
 		}
 	}
 	return out;
+}
+
+/**
+ * A plate whose only active part is N identical copies of one piece (the tires) with two or more pieces
+ * still to print, on a plate that prints once: every way of starting, linking or logging a print of it
+ * asks "How many tires in this print?" (the count of the first `left` pieces). Null for anything else
+ * (several parts, real named pieces, a part split over plates, a plate that prints in several runs).
+ */
+export function copiesOnlyPart(
+	view: BuildView,
+	plateNumber: number
+): { slug: string; name: string; of: number; left: number[] } | null {
+	const plate = view.plates.find((p) => p.number === plateNumber);
+	if (!plate || plate.perPartRuns || plate.runs > 1 || plate.parts.length !== 1) return null;
+	const slug = plate.parts[0];
+	const part = view.parts.find((p) => p.slug === slug);
+	const st = view.state[slug];
+	if (!part?.copies || !st || st.status === 'Printed') return null;
+	if (plate.partPieces?.[slug]) return null;
+	const left = piecesLeft(view, slug);
+	return left.length >= 2 ? { slug, name: part.name, of: part.components.length, left } : null;
 }

@@ -2,6 +2,7 @@
 	import type { Plate } from '#lib/domain/types.ts';
 	import {
 		betweenRuns,
+		copiesOnlyPart,
 		platePartProgress,
 		plateRunsBlocker,
 		platePieces,
@@ -11,6 +12,7 @@
 	import { defaultRunParts } from '#lib/domain/run-choice.ts';
 	import { printerStoreFor } from '#lib/client/printer-store.svelte.ts';
 	import { getBuildCtx, filLabel } from './build-context.svelte.ts';
+	import CopiesCountSheet from './CopiesCountSheet.svelte';
 	import LogRunSheet from './LogRunSheet.svelte';
 	import StartOnPrinter from './StartOnPrinter.svelte';
 	import StatusBadge from './StatusBadge.svelte';
@@ -101,11 +103,31 @@
 	const piecesOn = $derived(
 		on.length === 1 && logSlugs.length === 1 ? printingPieces(ctx.view, on[0]) : null
 	);
-	const piecesTitle = $derived.by(() => {
-		if (!piecesOn?.length) return '';
-		const p = ctx.view.parts.find((x) => x.slug === on[0]);
-		return `${piecesOn.length} of ${p?.components.length ?? piecesOn.length} pieces of ${p?.name ?? on[0]}`;
+	// A plate of nothing but copies (the tires) with no number of them chosen yet (it printed whole, or
+	// nothing is on the printer): a log asks "How many tires in this print?" first, never takes them all.
+	const countLog = $derived(
+		ctx.canEdit && !only && !piecesOn && ctx.view.build.kind === 'build'
+			? copiesOnlyPart(ctx.view, plate.number)
+			: null
+	);
+	let countLogOpen = $state(false);
+	/** The pieces the log is for after that question (null: all that are left, the plain whole-plate log). */
+	let countedComps = $state<number[] | null>(null);
+	$effect(() => {
+		if (!open && !countLogOpen) countedComps = null;
 	});
+	const logComps = $derived(piecesOn ?? countedComps);
+	const piecesTitle = $derived.by(() => {
+		if (!logComps?.length) return '';
+		const slug = on[0] ?? plate.parts[0];
+		const p = ctx.view.parts.find((x) => x.slug === slug);
+		return `${logComps.length} of ${p?.components.length ?? logComps.length} pieces of ${p?.name ?? slug}`;
+	});
+	/** Open the log sheet, after the number question on a plate of copies. */
+	function startLog() {
+		if (countLog) countLogOpen = true;
+		else open = true;
+	}
 	const startedAt = $derived(
 		plate.parts
 			.map((s) => (status(s) === 'Printing' ? ctx.view.state[s].startedAt : null))
@@ -280,8 +302,20 @@
 			if (!startSlugs.length) return;
 			if (hasPrinter) where = true;
 			else void ctx.startParts(startSlugs, startLabel, undefined, plate.number);
-		} else if (s === 'Printed') open = true;
+		} else if (s === 'Printed') startLog();
 		else if (s === 'To print') void takeOff();
+	}
+	// The status badge's pick: on a plate of copies, Printing asks how many first (the part row has its
+	// own question and calls `pick` itself).
+	function choose(s: string) {
+		if (
+			s === 'Printing' &&
+			offerPieces &&
+			pieceSlug &&
+			ctx.view.parts.find((x) => x.slug === pieceSlug)?.copies
+		)
+			piecesPicking = true;
+		else pick(s);
 	}
 
 	async function takeOff() {
@@ -297,7 +331,7 @@
 			status={plateStatus}
 			{options}
 			interactive={ctx.canEdit}
-			onpick={pick}
+			onpick={choose}
 			{extras}
 			testid="plate-status"
 		/>{/if}
@@ -307,7 +341,7 @@
 				class="{cls} ghost plc-text"
 				type="button"
 				aria-label="Log a print on plate {plate.number}"
-				onclick={() => (open = true)}>Log a print…</button
+				onclick={startLog}>Log a print…</button
 			>
 		{/if}
 		{#if pieceSlug}
@@ -353,14 +387,29 @@
 			title="Log a print: {logPicked.length} of {plate.parts.length} parts, plate {plate.number}"
 		/>
 	{/if}
+	{#if countLog}
+		<CopiesCountSheet
+			bind:open={countLogOpen}
+			testid="copies-pick-log"
+			view={ctx.view}
+			plateNumber={plate.number}
+			confirmText={(n, of, noun) =>
+				n === of ? `Log all ${n} ${noun}…` : `Log ${n} of ${of} ${noun}…`}
+			onpick={(_n, comps) => {
+				// explicit even for all that are left: the log's grams and ticks then follow the same pieces
+				countedComps = comps;
+				open = true;
+			}}
+		/>
+	{/if}
 	<LogRunSheet
 		bind:open
 		quick={logSlugs.length > 0}
 		plateNumber={plate.number}
 		slugs={sheetSlugs}
-		comps={piecesOn}
+		comps={logComps}
 		{startedAt}
-		title={piecesOn?.length
+		title={logComps?.length
 			? `Finish & log: ${piecesTitle}`
 			: on.length
 				? `Finish & log plate ${plate.number}`

@@ -25,8 +25,11 @@
 		items,
 		count = false,
 		noun = '',
+		initial = null,
+		confirmText = null,
+		testid = null,
 		onprint,
-		onlog
+		onlog = null
 	}: {
 		open?: boolean;
 		title: string;
@@ -37,12 +40,19 @@
 		count?: boolean;
 		/** What the copies are called in the question ("tires"); falls back to the unit. */
 		noun?: string;
+		/** Count mode: the number the field starts with (default: all of them). */
+		initial?: number | null;
+		/** Wording of the main button, for sheets that do not mark anything printing (link, change, log). */
+		confirmText?: ((n: number, of: number) => string) | null;
+		/** Test id prefix, instead of `part-pick` / `piece-pick`. */
+		testid?: string | null;
 		onprint: (picked: string[]) => void;
-		onlog: (picked: string[]) => void;
+		/** Leave it out and there is no "Log … instead…" button. */
+		onlog?: ((picked: string[]) => void) | null;
 	} = $props();
 
 	const uid = $props.id();
-	const tid = $derived(`${unit}-pick`);
+	const tid = $derived(testid ?? `${unit}-pick`);
 	let dlg = $state<HTMLDialogElement>();
 	let trigger: HTMLElement | null = null;
 	let ticked = $state<string[]>([]);
@@ -55,7 +65,9 @@
 		if (!dlg) return;
 		if (open && !dlg.open) {
 			ticked = [...ids];
-			howMany = String(ids.length);
+			howMany = String(
+				initial != null && initial >= 1 && initial <= ids.length ? initial : ids.length
+			);
 			trigger = document.activeElement instanceof HTMLElement ? document.activeElement : null;
 			dlg.showModal();
 		} else if (!open && dlg.open) dlg.close();
@@ -81,7 +93,7 @@
 	function log() {
 		if (!n) return;
 		open = false;
-		onlog(picked);
+		onlog?.(picked);
 	}
 </script>
 
@@ -161,13 +173,17 @@
 					data-testid="{tid}-confirm"
 					disabled={!n}
 					onclick={confirm}
-					>{n === items.length
-						? `Mark all ${plural(n)} printing`
-						: `Mark ${n} of ${items.length} ${unit}s printing`}</button
+					>{confirmText
+						? confirmText(n, items.length)
+						: n === items.length
+							? `Mark all ${plural(n)} printing`
+							: `Mark ${n} of ${items.length} ${unit}s printing`}</button
 				>
-				<button class="btn" type="button" data-testid="{tid}-log" disabled={!n} onclick={log}
-					>Log {plural(n)} instead…</button
-				>
+				{#if onlog}
+					<button class="btn" type="button" data-testid="{tid}-log" disabled={!n} onclick={log}
+						>Log {plural(n)} instead…</button
+					>
+				{/if}
 				<button class="btn ghost" type="button" onclick={() => (open = false)}>Cancel</button>
 			</footer>
 		</div>

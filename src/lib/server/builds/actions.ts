@@ -10,6 +10,7 @@ import {
 	plateWholeWins,
 	expandPlateRun,
 	MAX_PIECES,
+	copiesOnlyPart,
 	platePieces,
 	splitPlates,
 	pieceListError,
@@ -628,7 +629,7 @@ export async function printingAction(
 ): Promise<void> {
 	if (!isObj(body)) bad('Invalid body');
 	const action = body.action;
-	if (!['start', 'stop', 'setStart', 'setEstimate'].includes(action as string))
+	if (!['start', 'stop', 'setStart', 'setEstimate', 'setPieces'].includes(action as string))
 		bad('Unknown action');
 	// Printers whose live job was unlinked by "Take off printer" (their Overview chooser reappears).
 	const freed: { org: string; printerId: string }[] = [];
@@ -720,6 +721,41 @@ export async function printingAction(
 					kind: 'printing.stop',
 					payload: { slugs, ...(live.length ? { unlinkedJobs: live.length } : {}) },
 					patches: stopPrinting(view, slugs)
+				};
+			}
+			case 'setPieces': {
+				// "Change…" on a printing plate of copies (the tires): how many of them are on this print.
+				// The count is resolved here against what is left now, "all of them" clears the list.
+				if (slugs.length !== 1) bad('Pieces belong to a single part');
+				const slug = slugs[0];
+				const st = view.state[slug];
+				if (st.status !== 'Printing' || betweenRuns(view, slug))
+					bad('That part is not on the printer');
+				const plate = view.plates.find((p) => p.parts.includes(slug));
+				const c = plate ? copiesOnlyPart(view, plate.number) : null;
+				if (!c) bad('A number of pieces only applies to a plate of identical copies');
+				const n = body.count;
+				if (typeof n !== 'number' || !Number.isInteger(n) || n < 1 || n > c.left.length)
+					bad(`The number must be a whole number from 1 to ${c.left.length}`);
+				const comps = n === c.left.length ? null : c.left.slice(0, n);
+				// A running job linked to the part (or a finished one still waiting for its log) carries the same list.
+				const jobs = (
+					await tx.select().from(printerJobs).where(eq(printerJobs.buildId, buildId))
+				).filter(
+					(j) =>
+						j.partSlugs?.length === 1 &&
+						j.partSlugs[0] === slug &&
+						(j.status === 'printing' || j.status === 'paused' || !j.runId)
+				);
+				for (const j of jobs) {
+					await tx.update(printerJobs).set({ comps }).where(eq(printerJobs.id, j.id));
+					// open Overview pages refresh their job list
+					freed.push({ org: view.build.organizationId, printerId: j.printerId });
+				}
+				return {
+					kind: 'printing.pieces',
+					payload: { slugs, count: n, of: c.of },
+					patches: [{ slug, printingComps: comps }]
 				};
 			}
 			case 'setStart': {

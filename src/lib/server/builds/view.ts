@@ -1,5 +1,6 @@
 import { and, asc, desc, eq, inArray, ne, sql } from 'drizzle-orm';
 import { MAX_PIECES, tickLoggedPieces } from '#lib/domain/actions.ts';
+import { copiesTotal, kitRunsBySlug } from '#lib/domain/copies-total.ts';
 import { readLegacyRuns, readLegacyState } from '#lib/domain/plate-pieces.ts';
 import { filterSteps } from '#lib/domain/assembly.ts';
 import { CUSTOM_SECTION, isCustomSource } from '#lib/domain/custom.ts';
@@ -273,12 +274,16 @@ export async function loadBuildView(
 		db
 			.select({
 				slug: templatePrintGeometry.slug,
+				note: templatePrintGeometry.sourceNote,
 				pieces: sql<
 					number | null
 				>`CASE WHEN jsonb_typeof(${templatePrintGeometry.footprint} -> 'pieces') = 'array' THEN jsonb_array_length(${templatePrintGeometry.footprint} -> 'pieces') END`,
 				copies: sql<
 					number | null
-				>`CASE WHEN jsonb_typeof(${templatePrintGeometry.footprint} #> '{pieces,0,copies}') = 'number' THEN (${templatePrintGeometry.footprint} #>> '{pieces,0,copies}')::float8 END`
+				>`CASE WHEN jsonb_typeof(${templatePrintGeometry.footprint} #> '{pieces,0,copies}') = 'number' THEN (${templatePrintGeometry.footprint} #>> '{pieces,0,copies}')::float8 END`,
+				runs: sql<
+					number | null
+				>`CASE WHEN jsonb_typeof(${templatePrintGeometry.footprint} -> 'runs') = 'number' THEN (${templatePrintGeometry.footprint} ->> 'runs')::float8 END`
 			})
 			.from(templatePrintGeometry)
 			.where(eq(templatePrintGeometry.templateId, tpl.id))
@@ -347,9 +352,24 @@ export async function loadBuildView(
 
 	// A part that is N identical copies of one piece and has no pieces of its own (the tires: 16 of one
 	// footprint) gets N generated pieces, so "Print some pieces…" can take any number of them per print.
+	// N is the kit's total (`copiesTotal`): an imported footprint counts one print of the author's plate.
 	const copiesOf = new Map<string, number>();
+	const kitRuns = kitRunsBySlug([
+		...tplPlateRows.map((p) => ({ runs: p.runs, perPartRuns: p.perPartRuns, parts: p.parts })),
+		...layoutRows.flatMap((l) =>
+			l.plates.map((p) => ({ runs: p.runs, perPartRuns: !!p.perPartRuns, parts: p.parts }))
+		)
+	]);
 	for (const r of geometryRows) {
-		const n = r.pieces === 1 ? Math.round(Number(r.copies ?? 1)) : 1;
+		const n =
+			r.pieces === 1
+				? copiesTotal({
+						copies: Number(r.copies ?? 1),
+						seed: r.note === 'seed',
+						runs: r.runs,
+						kitRuns: kitRuns.get(r.slug)
+					})
+				: 1;
 		if (n >= 2 && n <= MAX_PIECES) copiesOf.set(r.slug, n);
 	}
 	const allParts: PartDef[] = partRows.map((p) => ({

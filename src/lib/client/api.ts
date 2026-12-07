@@ -201,8 +201,10 @@ export const removeSpoolAdd = (id: string, role: string, addId: string) =>
 export const printing = (
 	id: string,
 	body: {
-		action: 'start' | 'stop' | 'setStart' | 'setEstimate';
+		action: 'start' | 'stop' | 'setStart' | 'setEstimate' | 'setPieces';
 		slugs: string[];
+		/** `setPieces` only (the tires, already printing): how many of the pieces still to print are on this print. */
+		count?: number;
 		when?: string;
 		seconds?: number | null;
 		/** `start` only: the printer's name, kept in the activity row ("put Plate 3 on Garage printer"). */
@@ -1107,6 +1109,11 @@ export const jobAction = (
 				partSlugs?: string[];
 				/** With exactly one slug in `partSlugs`: only these pieces of that part are on the print. */
 				comps?: number[];
+				/**
+				 * The tires ("How many tires in this print?"): the first this many pieces still to print; the
+				 * server resolves them. Instead of `comps`; refused once the job's print is logged.
+				 */
+				count?: number;
 		  }
 		| { action: 'unlink' | 'dismiss' }
 		| {
@@ -1117,6 +1124,8 @@ export const jobAction = (
 				grams?: number | null;
 				hours?: number | null;
 				note?: string;
+				/** The tires: how many pieces this print covered (the server resolves the first ones still to print). */
+				count?: number;
 		  }
 ) =>
 	call<{ runId?: string; runIds?: string[] }>(
