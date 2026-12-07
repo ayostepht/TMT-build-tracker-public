@@ -29,10 +29,11 @@ the sibling repository [ayostepht/TMT-Build-Tracker](https://github.com/ayosteph
 - **Real users since 2026-11-20:** the site was shared with a first few makers. Updates
   must keep their data: additive, backward-compatible migrations only, a backup and a
   rehearsal before any migration reaches `main` (rules in `docs/dev/HANDOFF.md`).
-- **Live (fourteenth deploy, 2026-12-07):** `main` b1456b1, image `sha-b1456b1`, everything
-  through #69, migrations through `0004_plate_part_pieces`. Confirmed by the
-  maintainer signed in the same day (chamber temperature with a print running, the pieces
-  count on the Files tab, a split part's grams).
+- **Live (fifteenth deploy, 2026-12-07 15:23 UTC):** `main` d233726, image `sha-d233726`,
+  everything through #72, migrations through `0004_plate_part_pieces`. The fourteenth
+  deploy (#67 to #69) was confirmed by the maintainer signed in; their two checks of #72
+  (a deleted whole-plate log unticks its pieces; a hand tick made before the log stays) are
+  not reported yet. Rollback image `sha-b1456b1`.
 - **Earlier (tenth deploy, confirmed 2026-11-29):** the code of `main` a84c7bf, everything
   through #46, with migrations `0002_piece_prints` and `0003_custom_parts` applied (both
   additive). Since the seventh deploy: #38 and #39 (color picker), #40 (two filament
@@ -88,8 +89,8 @@ the sibling repository [ayostepht/TMT-Build-Tracker](https://github.com/ayosteph
   plates" records no pieces (change approved, in work). Part rows under a plate show that
   plate's own figure (`partRowGrams`; a shared plate shows the part's share, marked `~`; the
   piece-count share only without a figure). The Files tab heading adds a pieces count on a
-  tires-only plate and on a plate holding only a split part. Fixed in #72 (d233726, not yet on
-  the live site): a whole-plate Success log records the pieces it newly ticked (`log:<i>`
+  tires-only plate and on a plate holding only a split part. Fixed in #72 (d233726, live since the
+  fifteenth deploy): a whole-plate Success log records the pieces it newly ticked (`log:<i>`
   keys in `build_parts.comps`, view `PartState.logTicks`); deleting or failing that log, or
   a hand To print, clears exactly those ticks. Hand ticks, piece-run ticks, other
   still-completing whole logs and rows stored before (no record) are untouched; any write

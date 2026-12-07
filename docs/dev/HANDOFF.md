@@ -125,7 +125,7 @@ _Updated 2026-12-07. Rewrite in place; see "Handoff doc" in `CLAUDE.md`. Durable
     its plate's own grams (`partRowGrams` in `domain/accounting.ts`), and the Files tab
     heading adds a pieces count (`platePiecesLabel`, test id `plate-pieces`) on a tires-only
     plate and on a plate holding only a split part.
-  - **#72** (d233726, 2026-12-07, no migration; not yet on the live site): deleting a
+  - **#72** (d233726, 2026-12-07, no migration; live since the fifteenth deploy, 2026-12-07 15:23 UTC, the maintainer's two signed-in checks not reported yet): deleting a
     whole-plate Success log, changing it to Failed, or a hand To print after one no longer
     leaves the pieces that log ticked. A whole-plate log records the pieces it newly ticked
     as `log:<i>` keys inside `build_parts.comps` (`domain/log-ticks.ts`; the view exposes
@@ -268,9 +268,7 @@ _Updated 2026-12-07. Rewrite in place; see "Handoff doc" in `CLAUDE.md`. Durable
 ## Next step
 
 0. A new coordinator session (one that does not take the trust card) starts with a HELLO
-   block for the Unraid session. Then: a READY block for `main` d233726 (#72, image `sha-d233726`, CI run 47846978921, no migration,
-   rollback `sha-b1456b1`; check with the maintainer: on a multi-piece part, log a whole
-   plate, delete the log, and the pieces are unticked again); the pull request in flight.
+   block for the Unraid session. Then: the maintainer's two checks of #72 on the live site (a deleted whole-plate log unticks its pieces; a hand tick made before the log stays; rollback `sha-b1456b1`); the pull request in flight.
 1. Not confirmed by the maintainer from earlier deploys: that their build's total print
    time is about 322 h after #52, and sign-in after the framework updates.
 2. Port from the sibling, each its own pull request: its #186 (planner version 4: new plans
