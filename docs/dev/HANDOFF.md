@@ -70,8 +70,13 @@ _Updated 2026-12-07. Rewrite in place; see "Handoff doc" in `CLAUDE.md`. Durable
   its facilitator sessions are finished. The next coordinator is a new session that the
   maintainer names; it does not take the trust card and writes a HELLO block for the Unraid
   session first. Notes for it are in the sibling's handoff ("Notes for the next
-  orchestrator"): this repository has no `.claude/settings.json`, so a facilitator started
-  here is asked before it may message another session.
+  orchestrator"). **From now on sessions are local ones on the maintainer's MacBook, not
+  cloud sessions** (maintainer, 2026-12-07): the Mac needs Node 22 first on PATH, Postgres 16
+  with the role `tmt` and the databases `tmt_dev` and `tmt_test`, `flock` from Homebrew and
+  this clone's own `CLAUDE.local.md` ("New machine" in `docs/dev/dev-environments.md`);
+  briefs name the Mac and its e2e lock; the maintainer reviews user-visible changes in the
+  local preview before the merge. This repository has the sibling's `.claude/settings.json`
+  allow list since 2026-12-07.
 - **Port of the sibling's changes since its #151 (2026-12-06).** A project-manager session
   ran two sub-sessions and writes this file. Nothing goes to the sibling from this work.
   - **Merged: #59** (73dd6ac, no migration; sibling #115, #155, #160): one status badge on
