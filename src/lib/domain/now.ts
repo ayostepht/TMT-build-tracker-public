@@ -28,6 +28,13 @@ export interface NowCard {
 	estSeconds: number | null;
 	estSource: 'manual' | 'slicer' | 'learned' | 'template' | 'estimate' | null;
 	run: { run: number; of: number } | null;
+	/**
+	 * A live linked printer job names this plate but none of its parts is marked Printing (the plate
+	 * was logged or taken over while the printer was still running). The card shows the job and the
+	 * plate; it offers no start, finish or time inputs, because the state rules have nothing to start
+	 * or finish here.
+	 */
+	jobOnly: boolean;
 }
 
 export function plateOf(view: BuildView, slug: string): Plate | null {
@@ -49,6 +56,94 @@ function shownPlate(view: BuildView, slug: string): Plate | null {
 	return on[0] ?? null;
 }
 
+/**
+ * The card of one plate. `here` are the parts shown on it: the Printing parts on the printer, or, for
+ * a job-only card, the parts the live job names.
+ */
+function cardFor(view: BuildView, plate: Plate, here: PartDef[], jobOnly: boolean): NowCard {
+	const n = plate.number;
+	const slugs = here.map((p) => p.slug);
+	const onPlate = plate.parts
+		.map((s) => view.parts.find((p) => p.slug === s))
+		.filter((p): p is PartDef => !!p);
+	const multiColor = new Set(onPlate.map((p) => p.role)).size > 1;
+	const raw = plate.perPartRuns ? plate.slicerByPart[slugs[0]] : plate.slicerGrams;
+	// Some parts of a plate on the printer (picked on their own): their share of the plate, and the
+	// plate's typed total is not theirs to show or edit.
+	// A part with only some pieces on the printer counts its pieces' share (by count).
+	const frac = printingFractions(view, slugs);
+	const pieces = slugs
+		.filter((s) => s in frac)
+		.map((s) => {
+			const part = view.parts.find((p) => p.slug === s)!;
+			const on = printingPieces(view, s) ?? [];
+			return {
+				slug: s,
+				picked: on.map((i) => part.components[i]?.name).filter((n): n is string => !!n),
+				of: part.components.length
+			};
+		});
+	const share = subsetShare(view, plate, slugs, frac);
+	const subset = share < 1;
+	const slicerGrams = !subset && typeof raw === 'number' && raw > 0 ? raw : null;
+	// A perPartRuns plate prints its parts one by one: add the ones on the printer.
+	const infos = plate.perPartRuns
+		? slugs.map((s) => partGrams(view, s))
+		: [printGrams(view, plate, slugs, frac)];
+	const estimate = infos.reduce((a, i) => a + i.perRun, 0);
+	const gramsPerRun = estimate > 0 ? estimate : null;
+	const runEst = jobOnly ? null : (view.state[slugs[0]]?.runEstSeconds ?? null);
+	const startedAt = jobOnly
+		? null
+		: (slugs
+				.map((s) => view.state[s].startedAt)
+				.filter((s): s is string => !!s)
+				.sort()[0] ?? null);
+	const plateEst = plate.estSeconds ? Math.round(plate.estSeconds * share) : 0;
+	const estSeconds = runEst || plateEst || null;
+	return {
+		plate: n,
+		name: plate.name || here[0]?.name || `Plate ${n}`,
+		parts: here,
+		roles: [...new Set(here.map((p) => p.role))],
+		multiColor,
+		gramsPerRun,
+		gramsSource: weakestGramsSource(infos.map((i) => i.source)),
+		gramsApprox: infos.some((i) => i.approx),
+		gramsUnknown: infos.flatMap((i) => i.unknown),
+		slicerGrams,
+		subset,
+		pieces,
+		startedAt,
+		estSeconds,
+		estSource: runEst
+			? 'slicer'
+			: plate.estSeconds
+				? plate.estSource === 'manual'
+					? 'manual'
+					: plate.estSource === 'estimate'
+						? 'estimate'
+						: plate.estSource === 'learned'
+							? 'learned'
+							: 'template'
+				: null,
+		run: jobOnly
+			? null
+			: multiColor
+				? here.length === 1
+					? runInfo(view, n, here[0].slug)
+					: null
+				: runInfo(view, n),
+		jobOnly
+	};
+}
+
+/**
+ * The cards of "Now printing", by plate: one per plate with a Printing part on the printer, plus one
+ * per plate a live linked printer job names when none of that plate's parts is Printing (a plate
+ * logged while its printer was still running, a multi-run plate between runs, a part taken over).
+ * A running job is therefore always visible. A job-only card shows the parts the job names.
+ */
 export function nowPrinting(view: BuildView): NowCard[] {
 	// Parts between the runs of a multi-run plate are marked Printing but nothing is on the printer.
 	const printing = view.parts.filter(
@@ -60,80 +155,25 @@ export function nowPrinting(view: BuildView): NowCard[] {
 		if (!pl) continue;
 		byPlate.set(pl.number, [...(byPlate.get(pl.number) ?? []), p]);
 	}
-	return [...byPlate.keys()]
-		.sort((a, b) => a - b)
-		.map((n) => {
-			const plate = plateByNumber(view, n)!;
-			const here = byPlate.get(n)!;
-			const slugs = here.map((p) => p.slug);
-			const onPlate = plate.parts
-				.map((s) => view.parts.find((p) => p.slug === s))
-				.filter((p): p is PartDef => !!p);
-			const multiColor = new Set(onPlate.map((p) => p.role)).size > 1;
-			const raw = plate.perPartRuns ? plate.slicerByPart[slugs[0]] : plate.slicerGrams;
-			// Some parts of a plate on the printer (picked on their own): their share of the plate, and the
-			// plate's typed total is not theirs to show or edit.
-			// A part with only some pieces on the printer counts its pieces' share (by count).
-			const frac = printingFractions(view, slugs);
-			const pieces = slugs
-				.filter((s) => s in frac)
-				.map((s) => {
-					const part = view.parts.find((p) => p.slug === s)!;
-					const on = printingPieces(view, s) ?? [];
-					return {
-						slug: s,
-						picked: on.map((i) => part.components[i]?.name).filter((n): n is string => !!n),
-						of: part.components.length
-					};
-				});
-			const share = subsetShare(view, plate, slugs, frac);
-			const subset = share < 1;
-			const slicerGrams = !subset && typeof raw === 'number' && raw > 0 ? raw : null;
-			// A perPartRuns plate prints its parts one by one: add the ones on the printer.
-			const infos = plate.perPartRuns
-				? slugs.map((s) => partGrams(view, s))
-				: [printGrams(view, plate, slugs, frac)];
-			const estimate = infos.reduce((a, i) => a + i.perRun, 0);
-			const gramsPerRun = estimate > 0 ? estimate : null;
-			const runEst = view.state[slugs[0]].runEstSeconds;
-			const startedAt =
-				slugs
-					.map((s) => view.state[s].startedAt)
-					.filter((s): s is string => !!s)
-					.sort()[0] ?? null;
-			const plateEst = plate.estSeconds ? Math.round(plate.estSeconds * share) : 0;
-			const estSeconds = runEst || plateEst || null;
-			return {
-				plate: n,
-				name: plate.name || here[0].name,
-				parts: here,
-				roles: [...new Set(here.map((p) => p.role))],
-				multiColor,
-				gramsPerRun,
-				gramsSource: weakestGramsSource(infos.map((i) => i.source)),
-				gramsApprox: infos.some((i) => i.approx),
-				gramsUnknown: infos.flatMap((i) => i.unknown),
-				slicerGrams,
-				subset,
-				pieces,
-				startedAt,
-				estSeconds,
-				estSource: runEst
-					? 'slicer'
-					: plate.estSeconds
-						? plate.estSource === 'manual'
-							? 'manual'
-							: plate.estSource === 'estimate'
-								? 'estimate'
-								: plate.estSource === 'learned'
-									? 'learned'
-									: 'template'
-						: null,
-				run: multiColor
-					? here.length === 1
-						? runInfo(view, n, here[0].slug)
-						: null
-					: runInfo(view, n)
-			};
-		});
+	const cards = [...byPlate.keys()].map((n) =>
+		cardFor(view, plateByNumber(view, n)!, byPlate.get(n)!, false)
+	);
+	// A live linked job whose plate has no card yet.
+	const jobParts = new Map<number, Set<string>>();
+	for (const j of view.liveJobPlates ?? []) {
+		if (j.plate == null || byPlate.has(j.plate) || !plateByNumber(view, j.plate)) continue;
+		const set = jobParts.get(j.plate) ?? new Set<string>();
+		for (const s of j.slugs) set.add(s);
+		jobParts.set(j.plate, set);
+	}
+	for (const [n, named] of jobParts) {
+		const plate = plateByNumber(view, n)!;
+		const mine = plate.parts.filter((s) => named.has(s));
+		const slugs = (mine.length ? mine : plate.parts).filter((s) => view.state[s]);
+		const here = slugs
+			.map((s) => view.parts.find((p) => p.slug === s))
+			.filter((p): p is PartDef => !!p);
+		cards.push(cardFor(view, plate, here, true));
+	}
+	return cards.sort((a, b) => a.plate - b.plate);
 }
