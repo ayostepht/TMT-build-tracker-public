@@ -819,7 +819,12 @@ function splitRequest(
 	};
 }
 
-async function runOutcome(
+/**
+ * Validate and write one run inside the caller's `mutateBuild` / `mutateBuildSystem` transaction (so
+ * the caller can decide and write more, e.g. a printer job's `run_id`, atomically with the log).
+ * `addRun` and `addRunsSystem` are this plus their own transaction.
+ */
+export async function runOutcome(
 	tx: DbOrTx,
 	view: BuildView,
 	now: Date,

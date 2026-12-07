@@ -26,8 +26,7 @@ import type { BuildView, PartPatch } from '#lib/domain/types.ts';
 import type { PrinterExpectedView, PrinterJobView, PrinterStatus } from '#lib/printers/status.ts';
 import { ApiError } from '../access';
 import {
-	addRun,
-	addRunSystem,
+	runOutcome,
 	assertPiecePlate,
 	mutateBuild,
 	mutateBuildSystem,
@@ -712,14 +711,27 @@ async function finishJob(
 	};
 
 	if (auto) {
-		const runId = await addRunSystem(
-			db,
-			job.buildId,
-			actor,
-			printer.name,
-			runBody(view, job, 'Success', grams, elapsed, printer.name, now)
-		);
-		await db.update(printerJobs).set({ runId }).where(eq(printerJobs.id, job.id));
+		// Decided and written in one transaction under the build lock, like a hand confirm: a confirm that
+		// lands first leaves nothing to auto-log (skip), and `run_id` is set with the run.
+		const buildId = job.buildId;
+		await mutateBuildSystem(db, buildId, actor, printer.name, async (tx, v, at) => {
+			const [row] = await tx
+				.select()
+				.from(printerJobs)
+				.where(eq(printerJobs.id, job.id))
+				.for('update');
+			if (!row || (row.runId && row.runId !== DISMISSED)) return { kind: 'run.add', skip: true };
+			const o = await runOutcome(
+				tx,
+				v,
+				at,
+				buildId,
+				null,
+				runBody(v, job, 'Success', grams, elapsed, printer.name, now)
+			);
+			await tx.update(printerJobs).set({ runId: o.runId }).where(eq(printerJobs.id, job.id));
+			return o.outcome;
+		});
 	}
 	await mutateBuildSystem(db, job.buildId, actor, printer.name, () => ({
 		kind: 'printer.job.done',
@@ -1080,6 +1092,18 @@ async function releaseParts(
 	}
 }
 
+/**
+ * Inside a build transaction: lock the job's row and refuse (409, the same as for an already logged
+ * print) unless it is finished and not logged (a dismissed one may still be logged).
+ */
+async function lockUnloggedJob(tx: DbOrTx, jobId: string): Promise<void> {
+	const [row] = await tx.select().from(printerJobs).where(eq(printerJobs.id, jobId)).for('update');
+	if (!row) throw new ApiError(404, 'Not found');
+	if (row.status === 'printing' || row.status === 'paused')
+		throw new ApiError(409, 'The print is not finished yet');
+	if (row.runId && row.runId !== DISMISSED) throw new ApiError(409, 'This print is already logged');
+}
+
 /** "Confirm print log": the user accepts or adjusts what a finished job should be logged as. */
 export async function confirmJob(
 	db: Db,
@@ -1116,79 +1140,97 @@ export async function confirmJobRuns(
 			: finished
 				? 'Success'
 				: 'Failed';
-	const view = await loadBuildView(db, job.buildId, userId);
-	if (!view) throw new ApiError(404, 'Not found');
-	// "How many tires in this print?" at the log: the first `count` pieces still to print of the plate's
-	// copies part (resolved here, never from the client's list), "all that are left" stored explicitly.
-	const counted = o.count !== undefined && o.count !== null;
-	const copies = counted ? copiesOnlyPart(view, job.plateNumber) : null;
-	if (counted && !copies)
-		throw new ApiError(400, 'A number of pieces only applies to a plate of identical copies');
-	const jb: JobRow = copies
-		? {
-				...job,
-				partSlugs: [copies.slug],
-				comps:
-					resolveCount(view, job.plateNumber, job.partSlugs ?? undefined, o.count) ?? copies.left
-			}
-		: job;
-	// A print of some pieces logs Success or Failed, never a split (the run is of exactly those pieces).
-	if (
-		fittingComps(view, jb.partSlugs, jb.comps) &&
-		(result === 'Partial' || (o.split !== undefined && o.split !== null))
-	)
-		throw new ApiError(400, 'Log Success or Failed for a print of some pieces');
-	let split: { keptSlugs: string[]; keptGrams: number | null; lostGrams: number | null } | null =
-		null;
-	if (o.split !== undefined && o.split !== null) {
-		const sp = o.split as Record<string, unknown>;
-		if (typeof sp !== 'object' || Array.isArray(sp))
-			throw new ApiError(400, 'split must be an object');
-		if (result !== 'Partial') throw new ApiError(400, 'Per-part results belong to a Partial print');
-		const kept = sp.keptSlugs;
+	const buildId = job.buildId;
+	const plateNumber = job.plateNumber;
+	/** Everything the log depends on, decided on one view of the build (see the claim below). */
+	const plan = (view: BuildView) => {
+		// "How many tires in this print?" at the log: the first `count` pieces still to print of the plate's
+		// copies part (resolved here, never from the client's list), "all that are left" stored explicitly.
+		const counted = o.count !== undefined && o.count !== null;
+		const copies = counted ? copiesOnlyPart(view, plateNumber) : null;
+		if (counted && !copies)
+			throw new ApiError(400, 'A number of pieces only applies to a plate of identical copies');
+		const jb: JobRow = copies
+			? {
+					...job,
+					partSlugs: [copies.slug],
+					comps: resolveCount(view, plateNumber, job.partSlugs ?? undefined, o.count) ?? copies.left
+				}
+			: job;
+		// A print of some pieces logs Success or Failed, never a split (the run is of exactly those pieces).
 		if (
-			!Array.isArray(kept) ||
-			kept.length > 200 ||
-			kept.some((x) => typeof x !== 'string' || !Object.hasOwn(view.state, x))
+			fittingComps(view, jb.partSlugs, jb.comps) &&
+			(result === 'Partial' || (o.split !== undefined && o.split !== null))
 		)
-			throw new ApiError(400, 'keptSlugs must list parts of this build');
-		const g = (v: unknown, name: string) => {
-			if (v === undefined || v === null) return null;
-			if (typeof v !== 'number' || !Number.isFinite(v) || v < 0)
-				throw new ApiError(400, `${name} must be a number, 0 or more`);
-			if (v > MAX_RUN_GRAMS) throw new ApiError(400, runGramsMessage(name));
-			return v;
+			throw new ApiError(400, 'Log Success or Failed for a print of some pieces');
+		let split: { keptSlugs: string[]; keptGrams: number | null; lostGrams: number | null } | null =
+			null;
+		if (o.split !== undefined && o.split !== null) {
+			const sp = o.split as Record<string, unknown>;
+			if (typeof sp !== 'object' || Array.isArray(sp))
+				throw new ApiError(400, 'split must be an object');
+			if (result !== 'Partial')
+				throw new ApiError(400, 'Per-part results belong to a Partial print');
+			const kept = sp.keptSlugs;
+			if (
+				!Array.isArray(kept) ||
+				kept.length > 200 ||
+				kept.some((x) => typeof x !== 'string' || !Object.hasOwn(view.state, x))
+			)
+				throw new ApiError(400, 'keptSlugs must list parts of this build');
+			const g = (v: unknown, name: string) => {
+				if (v === undefined || v === null) return null;
+				if (typeof v !== 'number' || !Number.isFinite(v) || v < 0)
+					throw new ApiError(400, `${name} must be a number, 0 or more`);
+				if (v > MAX_RUN_GRAMS) throw new ApiError(400, runGramsMessage(name));
+				return v;
+			};
+			split = {
+				keptSlugs: kept as string[],
+				keptGrams: g(sp.keptGrams, 'keptGrams'),
+				lostGrams: g(sp.lostGrams, 'lostGrams')
+			};
+		}
+		const elapsed =
+			job.startedAt && job.finishedAt
+				? (job.finishedAt.getTime() - job.startedAt.getTime()) / 1000
+				: null;
+		const base = runBody(
+			view,
+			jb,
+			result,
+			finished ? jobRunGrams(view, jb) : progressGrams(jobRunGrams(view, jb), job.progress),
+			elapsed,
+			printer.name,
+			new Date(),
+			`From ${printer.name}`
+		);
+		return {
+			...base,
+			...(o.grams !== undefined && !split ? { grams: o.grams } : {}),
+			...(o.hours !== undefined ? { hours: o.hours } : {}),
+			...(typeof o.note === 'string' ? { note: o.note } : {}),
+			...(typeof o.date === 'string' ? { date: o.date } : {}),
+			...(split ? { split } : {})
 		};
-		split = {
-			keptSlugs: kept as string[],
-			keptGrams: g(sp.keptGrams, 'keptGrams'),
-			lostGrams: g(sp.lostGrams, 'lostGrams')
-		};
-	}
-	const elapsed =
-		job.startedAt && job.finishedAt
-			? (job.finishedAt.getTime() - job.startedAt.getTime()) / 1000
-			: null;
-	const base = runBody(
-		view,
-		jb,
-		result,
-		finished ? jobRunGrams(view, jb) : progressGrams(jobRunGrams(view, jb), job.progress),
-		elapsed,
-		printer.name,
-		new Date(),
-		`From ${printer.name}`
-	);
-	const merged = {
-		...base,
-		...(o.grams !== undefined && !split ? { grams: o.grams } : {}),
-		...(o.hours !== undefined ? { hours: o.hours } : {}),
-		...(typeof o.note === 'string' ? { note: o.note } : {}),
-		...(typeof o.date === 'string' ? { date: o.date } : {}),
-		...(split ? { split } : {})
 	};
-	const { runId, runIds } = await addRun(db, job.buildId, userId, merged);
-	await db.update(printerJobs).set({ runId }).where(eq(printerJobs.id, jobId));
+	const early = await loadBuildView(db, buildId, userId);
+	if (!early) throw new ApiError(404, 'Not found');
+	// Early validation (fast 400s) on the view as it is now; the decision is made again below, on the
+	// locked view.
+	plan(early);
+	// One transaction under the `build:<id>` lock: re-read the job row, refuse if it was logged in the
+	// meantime, resolve the count on what is left now, write the run and the job's `run_id` together.
+	// A throw rolls everything back; no intermediate `run_id` value is ever stored.
+	let ids = { runId: '', runIds: [] as string[] };
+	await mutateBuild(db, buildId, userId, async (tx, view, now) => {
+		await lockUnloggedJob(tx, jobId);
+		const o = await runOutcome(tx, view, now, buildId, userId, plan(view));
+		ids = { runId: o.runId, runIds: o.runIds };
+		await tx.update(printerJobs).set({ runId: o.runId }).where(eq(printerJobs.id, jobId));
+		return o.outcome;
+	});
+	const { runId, runIds } = ids;
 	emitPrinterEvent(orgId, { type: 'job', printerId: printer.id });
 	return { runId, runIds };
 }

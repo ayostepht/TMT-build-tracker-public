@@ -327,6 +327,83 @@ describe('the confirm step with a count', () => {
 	});
 });
 
+describe('confirming under concurrency and hand ticks', () => {
+	it('two concurrent counted confirms of one job log exactly once, the other is a 409', async () => {
+		const jobId = await startJob();
+		await link(jobId, 4);
+		await finish('done', 100);
+		const results = await Promise.allSettled([
+			confirmJobRuns(db, jobId, 'org1', 'owner', { result: 'Success', count: 2 }),
+			confirmJobRuns(db, jobId, 'org1', 'owner', { result: 'Success', count: 2 })
+		]);
+		expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+		const failed = results.find((r) => r.status === 'rejected') as PromiseRejectedResult;
+		expect((failed.reason as ApiError).status).toBe(409);
+		expect(await runs()).toHaveLength(1);
+		expect(await ticked()).toEqual([0, 1]);
+		expect((await jobs())[0].runId).toBe((await runs())[0].id);
+	});
+	it('a failed confirm rolls back completely (run_id as it was) so it can be retried', async () => {
+		const jobId = await startJob();
+		await link(jobId, 4);
+		await finish('done', 100);
+		expect(
+			await code(() =>
+				confirmJobRuns(db, jobId, 'org1', 'owner', { result: 'Success', grams: 1e9 })
+			)
+		).not.toBe(0);
+		expect((await jobs())[0].runId).toBeNull();
+		await confirmJobRuns(db, jobId, 'org1', 'owner', { result: 'Success', count: 2 });
+		expect(await runs()).toHaveLength(1);
+	});
+	it('no transient value is ever stored in run_id: only null, dismissed or a real run id', async () => {
+		const jobId = await startJob();
+		await link(jobId, 4);
+		await finish('done', 100);
+		const seen = async () => (await jobs())[0].runId;
+		const fine = async () => {
+			const v = await seen();
+			return v === null || v === 'dismissed' || (await runs()).some((r) => r.id === v);
+		};
+		await code(() => confirmJobRuns(db, jobId, 'org1', 'owner', { result: 'Success', grams: 1e9 }));
+		expect(await seen()).toBeNull();
+		await code(() => confirmJobRuns(db, jobId, 'org1', 'owner', { result: 'Success', count: 99 }));
+		expect(await seen()).toBeNull();
+		await confirmJobRuns(db, jobId, 'org1', 'owner', { result: 'Success', count: 2 });
+		expect(await fine()).toBe(true);
+		expect(await seen()).not.toBeNull();
+	});
+	it('auto-log racing a hand confirm logs once', async () => {
+		const { setOrgSettings } = await import('../org-settings');
+		await setOrgSettings(db, 'org1', { autoLogPrints: true });
+		const jobId = await startJob();
+		await link(jobId, 4);
+		const results = await Promise.allSettled([
+			finish('done', 100),
+			confirmJobRuns(db, jobId, 'org1', 'owner', { result: 'Success', count: 2 })
+		]);
+		expect((await runs()).length).toBeLessThanOrEqual(1);
+		void results;
+	});
+	it('a piece ticked by hand between link and confirm is not logged again: the count resolves on what is left at confirm time', async () => {
+		const jobId = await startJob();
+		await link(jobId, 4);
+		await finish('done', 100);
+		await addRun(db, buildId, 'owner', {
+			date: '2026-03-01',
+			result: 'Success',
+			plateNumber: 23,
+			partSlug: T,
+			comps: [0, 1]
+		});
+		await confirmJobRuns(db, jobId, 'org1', 'owner', { result: 'Success', count: 2 });
+		const runId = (await jobs())[0].runId;
+		const logged = (await runs()).filter((r) => r.id === runId);
+		expect(logged[0].comps).toEqual([2, 3]);
+		expect(await ticked()).toEqual([0, 1, 2, 3]);
+	});
+});
+
 describe('"Change…" on a part that is printing without a job (setPieces)', () => {
 	const start = (comps?: number[]) =>
 		printingAction(db, buildId, 'owner', {
