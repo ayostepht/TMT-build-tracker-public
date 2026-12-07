@@ -109,6 +109,12 @@ export function describeActivitySegments(a: ActivityItem, view: Names): Segment[
 }
 
 function describeMarked(a: ActivityItem, view: Names): string {
+	const s = describeKind(a, view);
+	// A finished build with something to print again moves back to printing in the same row.
+	return a.payload?.reopened === true ? `${s}, and the build moved back to the printing phase` : s;
+}
+
+function describeKind(a: ActivityItem, view: Names): string {
 	const p: Obj = a.payload ?? {};
 	const who = clean(a.userName ?? (typeof p.by === 'string' && p.by ? p.by : 'Someone'));
 	const part = (slug: unknown) => {

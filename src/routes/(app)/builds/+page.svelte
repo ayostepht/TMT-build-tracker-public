@@ -6,6 +6,23 @@
 	const total = $derived(data.groups.reduce((n, g) => n + g.builds.length, 0));
 </script>
 
+{#snippet row(b: PageProps['data']['groups'][number]['builds'][number], role: string)}
+	<li class="ds-card ds-card--compact">
+		<h3><a href={resolve('/(app)/builds/[id]', { id: b.id })}>{b.name}</a></h3>
+		<div class="counts">
+			<span class="ds-badge ds-badge--sm">{b.phase}</span>
+			<span class="ds-badge ds-badge--sm">{b.progress}% printed ({b.printed}/{b.total})</span>
+			{#if b.deliveryDate}<span class="ds-badge ds-badge--sm">Due {b.deliveryDate}</span>{/if}
+			{#if b.setupStep !== null && role !== 'viewer'}
+				<a class="pill-link" href={resolve('/(app)/builds/[id]/setup', { id: b.id })}
+					>Setup: step {b.setupStep} of 5
+					<span class="btn-arrow" aria-hidden="true">→</span></a
+				>
+			{/if}
+		</div>
+	</li>
+{/snippet}
+
 <svelte:head><title>All builds · TMT Build Tracker</title></svelte:head>
 
 <section class="stack" data-testid="all-builds-page">
@@ -27,26 +44,20 @@
 					<span class="ab-n">{g.builds.length}</span>
 				</h2>
 				<ul class="tpl-list">
-					{#each g.builds as b (b.id)}
-						<li class="ds-card ds-card--compact">
-							<h3><a href={resolve('/(app)/builds/[id]', { id: b.id })}>{b.name}</a></h3>
-							<div class="counts">
-								<span class="ds-badge ds-badge--sm">{b.phase}</span>
-								<span class="ds-badge ds-badge--sm"
-									>{b.progress}% printed ({b.printed}/{b.total})</span
-								>
-								{#if b.deliveryDate}<span class="ds-badge ds-badge--sm">Due {b.deliveryDate}</span
-									>{/if}
-								{#if b.setupStep !== null && g.role !== 'viewer'}
-									<a class="pill-link" href={resolve('/(app)/builds/[id]/setup', { id: b.id })}
-										>Setup: step {b.setupStep} of 5
-										<span class="btn-arrow" aria-hidden="true">→</span></a
-									>
-								{/if}
-							</div>
-						</li>
+					{#each g.builds.filter((b) => !b.finished) as b (b.id)}
+						{@render row(b, g.role)}
 					{/each}
 				</ul>
+				{#if g.builds.some((b) => b.finished)}
+					<div class="ab-sub" data-testid="builds-finished-label">
+						Finished ({g.builds.filter((b) => b.finished).length})
+					</div>
+					<ul class="tpl-list ab-done">
+						{#each g.builds.filter((b) => b.finished) as b (b.id)}
+							{@render row(b, g.role)}
+						{/each}
+					</ul>
+				{/if}
 			</div>
 		{/if}
 	{/each}
@@ -67,6 +78,14 @@
 	.ab-group h2 a {
 		color: inherit;
 		text-decoration: none;
+	}
+	.ab-sub {
+		font: 600 var(--fs-sm) / 1.2 var(--f-body);
+		color: var(--muted);
+		margin-top: 4px;
+	}
+	.ab-done {
+		opacity: 0.85;
 	}
 	.ab-n {
 		font: 600 13px/1 var(--f-body);

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { and, desc, eq, inArray } from 'drizzle-orm';
+import { isFinishedBuild } from '#lib/domain/finished.ts';
 import { inactiveSlugs } from '#lib/domain/variants.ts';
 import { first, type Db } from '../db';
 import { createTestDb, dropTestDb } from '../db/testing';
@@ -7,7 +8,7 @@ import { buildParts, builds, member, organization, templates, user } from '../db
 import { templateSeeds } from '../seed';
 import { seedTemplates } from '../seed/run';
 import { createBuild } from './create';
-import { buildRows, recentBuilds } from './list';
+import { buildRows, menuBuilds, recentBuilds } from './list';
 
 let db: Db;
 let templateId: string;
@@ -64,7 +65,8 @@ async function perBuild(orgIds: string[], kind: 'build' | 'draft' = 'build') {
 			created: b.createdAt.getTime(),
 			total: rows.length,
 			printed,
-			progress: rows.length ? Math.round((printed / rows.length) * 100) : 0
+			progress: rows.length ? Math.round((printed / rows.length) * 100) : 0,
+			finished: isFinishedBuild({ phase: b.phase, printed, total: rows.length })
 		});
 	}
 	return out;
@@ -118,5 +120,41 @@ describe('buildRows (one parts query for all builds)', () => {
 		expect(await recentBuilds(db, ['org1', 'org2'], 6, all)).toEqual(
 			await recentBuilds(db, ['org1', 'org2'], 6)
 		);
+	});
+});
+
+describe('menuBuilds', () => {
+	const finish = async (id: string) => {
+		await db.update(buildParts).set({ status: 'Printed' }).where(eq(buildParts.buildId, id));
+		await db.update(builds).set({ phase: 'done' }).where(eq(builds.id, id));
+	};
+	const mk = (name: string) =>
+		createBuild(db, { organizationId: 'org1', templateId, designId: null, name }, 'owner');
+
+	it('has no builds and an empty list for a user without builds', async () => {
+		expect(await menuBuilds(db, ['org1'])).toEqual({ recent: [], hasBuilds: false });
+	});
+
+	it('filters finished builds before the limit and keeps hasBuilds true', async () => {
+		const ids: string[] = [];
+		for (let i = 0; i < 8; i++) ids.push(await mk(`B${i}`));
+		// the two newest are finished: without filtering first, they would eat two of six slots
+		await finish(ids[7]);
+		await finish(ids[6]);
+		const { recent, hasBuilds } = await menuBuilds(db, ['org1'], 6);
+		expect(hasBuilds).toBe(true);
+		expect(recent).toHaveLength(6);
+		expect(recent.every((r) => !r.finished)).toBe(true);
+		expect(recent.map((r) => r.id)).not.toContain(ids[7]);
+		expect(
+			(await recentBuilds(db, ['org1'], 6, undefined, { activeOnly: true })).map((r) => r.id)
+		).toEqual(recent.map((r) => r.id));
+	});
+
+	it('hasBuilds is true when only finished builds exist', async () => {
+		await finish(await mk('Done one'));
+		const r = await menuBuilds(db, ['org1']);
+		expect(r).toEqual({ recent: [], hasBuilds: true });
+		expect((await buildRows(db, ['org1']))[0].finished).toBe(true);
 	});
 });
