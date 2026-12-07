@@ -205,10 +205,13 @@ describe('"Use these plates" with pieces per plate', () => {
 		const e = await refused(apply(id, again, { partPieces: { 1: { harness: A } } }));
 		expect(e?.status).toBe(400);
 	});
-	it('"Keep my plates" ignores partPieces', async () => {
+	it('"Keep my plates" refuses partPieces for parts the file does not match to plates, and records none (see plates-keep-pieces.test.ts)', async () => {
 		const id = await mk();
 		const up = await harnessFile(id);
-		await apply(id, up, { mode: 'template', partPieces: { 1: { harness: [0] } } });
+		const e = await refused(
+			apply(id, up, { mode: 'template', partPieces: { 1: { harness: [0] } } })
+		);
+		expect(e?.status).toBe(400);
 		expect(Object.values(await rows(id)).every((r) => Object.keys(r).length === 0)).toBe(true);
 	});
 });

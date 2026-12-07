@@ -13,6 +13,9 @@
 	import { objectKey } from '#lib/domain/plates-match.ts';
 	import {
 		checkUploadPieces,
+		keepPlatePieces,
+		matchedPlates,
+		platesText,
 		prefillPieces,
 		splitCandidates,
 		type MappedObject
@@ -183,6 +186,10 @@
 		return used.length > 0 && used.every((parts) => !!soleCustomPart(parts, customNames));
 	});
 	// ---- pieces of a part on several plates (see `upload-pieces.ts`; the server checks the same rules)
+	// "Use these plates" offers them for the plates it will create. "Keep my plates" offers them for the maker's
+	// own plates that a file plate stands for, and records only what the maker confirms.
+	/** "Keep my plates" without "Re-arrange now": the plates stay, so pieces can be recorded on them. */
+	const keepOn = $derived(!!up && outcome === 'template' && !arrangeNow);
 	/** The plates "Use these plates" will create from kit parts, as the pieces rules see them. */
 	const pieceRows = $derived(
 		up && outcome === 'plates'
@@ -198,7 +205,44 @@
 					}))
 			: []
 	);
-	const pieceCands = $derived(splitCandidates(view.allParts, pieceRows));
+	/** The file plates "Keep my plates" would match to the build's own plates (the same rule as the server's). */
+	const keepRows = $derived(
+		up && keepOn
+			? up.summary.plates
+					.map((pl) => ({ pl, plan: planFor(pl, single) }))
+					.filter(({ plan }) => plan.parts.length > 0)
+					.filter(({ plan }) => !soleCustomPart(plan.parts, customNames))
+					.map(({ pl, plan }) => ({
+						number: pl.index,
+						parts: plan.parts,
+						runs: plan.runs,
+						perPartRuns: plan.perPartRuns
+					}))
+			: []
+	);
+	const keepPieces = $derived(
+		keepOn
+			? keepPlatePieces(
+					view,
+					matchedPlates(view.plates, keepRows),
+					new Set((view.liveJobPlates ?? []).flatMap((j) => j.slugs))
+				)
+			: { offered: [], notes: [] }
+	);
+	/** The build's plates as the pieces rules see them (what "Keep my plates" checks a list against). */
+	const ownRows = $derived(
+		view.plates.map((p) => ({
+			number: p.number,
+			parts: p.parts,
+			runs: p.runs,
+			perPartRuns: p.perPartRuns
+		}))
+	);
+	const pieceCands = $derived(
+		outcome === 'plates'
+			? splitCandidates(view.allParts, pieceRows)
+			: keepPieces.offered.map((o) => ({ slug: o.slug, plates: o.plates }))
+	);
 	const pieceGuess = $derived.by(() => {
 		const objects: MappedObject[] = [];
 		for (const pl of up?.summary.plates ?? [])
@@ -206,10 +250,21 @@
 				const slug = mapping[objectKey(pl.index, o.id)];
 				if (slug) objects.push({ plate: pl.index, name: o.name, count: o.count, slug });
 			}
-		return prefillPieces(view.allParts, pieceCands, objects);
+		const guess = prefillPieces(
+			outcome === 'plates' ? view.allParts : view.parts,
+			pieceCands,
+			objects
+		);
+		// a part that is already split keeps its recorded split in the picker, not the guess from the names
+		for (const o of keepPieces.offered)
+			if (o.current)
+				for (const [n, list] of Object.entries(o.current)) (guess[+n] ??= {})[o.slug] = list;
+		return guess;
 	});
 	/** The maker's own ticks per part, valid for the plates they were made for (`key`); otherwise the guess stands. */
 	let pieceEdits = $state<Record<string, { key: string; by: Record<number, number[]> }>>({});
+	/** "Keep my plates": the parts the maker confirmed ("Record these pieces"), by the plates they confirmed for. */
+	let pieceConfirm = $state<Record<string, string>>({});
 	const candKey = (plates: number[]) => plates.join(',');
 	const piecesOn = (slug: string, plate: number): number[] => {
 		const c = pieceCands.find((x) => x.slug === slug);
@@ -228,6 +283,42 @@
 			? checkUploadPieces(view.allParts, pieceRows, pieceProposal)
 			: { ok: true, messages: [] as string[], assignment: {} }
 	);
+	/** "Keep my plates": each offered part checked on its own (an incomplete one never blocks Apply, it is just not sent). */
+	const keepChecks = $derived.by(() => {
+		const out: Record<string, ReturnType<typeof checkUploadPieces>> = {};
+		for (const c of keepOn ? pieceCands : []) {
+			const only: Record<number, Record<string, number[]>> = {};
+			for (const n of c.plates) only[n] = { [c.slug]: piecesOn(c.slug, n) };
+			out[c.slug] = checkUploadPieces(
+				view.parts.filter((p) => p.slug === c.slug),
+				ownRows,
+				only
+			);
+		}
+		return out;
+	});
+	const keepConfirmed = (slug: string) => {
+		const c = pieceCands.find((x) => x.slug === slug);
+		return !!c && pieceConfirm[slug] === candKey(c.plates) && !!keepChecks[slug]?.ok;
+	};
+	/** What goes in the body: only the parts the maker confirmed, and only complete lists. Null when none. */
+	const keepSend = $derived.by(() => {
+		const out: Record<number, Record<string, number[]>> = {};
+		let any = false;
+		for (const o of keepPieces.offered) {
+			if (!keepConfirmed(o.slug)) continue;
+			any = true;
+			for (const [n, per] of Object.entries(keepChecks[o.slug].assignment))
+				(out[+n] ??= {})[o.slug] = per[o.slug];
+		}
+		return any ? out : null;
+	});
+	/** The recorded split of a part, shown as such until the maker changes a tick. */
+	const isCurrent = (slug: string) => {
+		const c = pieceCands.find((x) => x.slug === slug);
+		const o = keepPieces.offered.find((x) => x.slug === slug);
+		return !!o?.current && !(c && pieceEdits[slug]?.key === candKey(c.plates));
+	};
 	function togglePiece(slug: string, plate: number, piece: number, on: boolean) {
 		const c = pieceCands.find((x) => x.slug === slug);
 		if (!c) return;
@@ -237,6 +328,13 @@
 		const rest = by[plate].filter((i) => i !== piece);
 		by[plate] = on ? [...rest, piece].sort((a, b) => a - b) : rest;
 		pieceEdits[slug] = { key: candKey(c.plates), by };
+		// a changed list has to be confirmed again
+		delete pieceConfirm[slug];
+	}
+	function confirmPieces(slug: string, on: boolean) {
+		const c = pieceCands.find((x) => x.slug === slug);
+		if (on && c) pieceConfirm[slug] = candKey(c.plates);
+		else delete pieceConfirm[slug];
 	}
 	/** The other plate that carries a piece, for the hint beside its tick box. */
 	const pieceElsewhere = (slug: string, plate: number, piece: number) =>
@@ -284,6 +382,7 @@
 			arrangeNow = false;
 			single = {};
 			pieceEdits = {};
+			pieceConfirm = {};
 			accept = Object.fromEntries(variantChanges.map(([g]) => [g, true]));
 			phase = 'review';
 		} catch (e) {
@@ -331,7 +430,9 @@
 						single,
 						...(outcome === 'plates'
 							? { partPieces: pieceCheck.ok ? pieceCheck.assignment : {} }
-							: {})
+							: keepOn && keepSend
+								? { partPieces: keepSend }
+								: {})
 					}),
 				{ title: 'Change the plates', confirmLabel: 'Change plates' }
 			);
@@ -351,6 +452,9 @@
 			const ownNote = own
 				? ` ${own} of your plate${own === 1 ? '' : 's'} now ${own === 1 ? 'shows' : 'show'} the time and grams of ${own === 1 ? 'its' : 'their'} own file plate.`
 				: '';
+			const piecesNote = r.pieceParts
+				? ` Pieces recorded for ${r.pieceParts} part${r.pieceParts === 1 ? '' : 's'}.`
+				: '';
 			const warnNote = r.warnings.length ? ` Check: ${r.warnings.join(' ')}` : '';
 			const lostNote = coverage?.lossy ? ` ${coverageText(coverage, true)}` : '';
 			ondone(
@@ -360,6 +464,7 @@
 					twinNote +
 					customNote +
 					ownNote +
+					piecesNote +
 					warnNote +
 					lostNote
 			);
@@ -624,11 +729,21 @@
 							</li>
 						{/each}
 					</ul>
-					{#if outcome === 'plates'}
+					{#if outcome === 'plates' || keepOn}
 						{#each pieceCands.filter((c) => c.plates.includes(pl.index)) as c (c.slug)}
 							{@const comps = findPart(c.slug)?.components ?? []}
 							<fieldset class="pp" data-testid="upload-pieces" data-slug={c.slug}>
 								<legend>Pieces of {partName(c.slug)} on this plate</legend>
+								{#if keepOn}
+									<p class="meta kp-hint" data-testid="keep-pieces-hint">
+										{#if isCurrent(c.slug)}
+											Recorded now. Change it if it is wrong; your plates keep their numbers.
+										{:else}
+											Filled in from the object names. Your plates keep their numbers; nothing is
+											recorded unless you confirm it below.
+										{/if}
+									</p>
+								{/if}
 								<div class="pp-list">
 									{#each comps as comp, i (i)}
 										{@const other = pieceElsewhere(c.slug, pl.index, i)}
@@ -653,7 +768,33 @@
 										</label>
 									{/each}
 								</div>
+								{#if keepOn}
+									{@const chk = keepChecks[c.slug]}
+									<label class="chk kp-confirm">
+										<input
+											type="checkbox"
+											checked={keepConfirmed(c.slug)}
+											disabled={!chk?.ok}
+											onchange={(ev) => confirmPieces(c.slug, ev.currentTarget.checked)}
+											data-testid="keep-pieces-confirm"
+										/>
+										<span>Record these pieces of {partName(c.slug)} on {platesText(c.plates)}</span>
+									</label>
+									{#if chk && !chk.ok}
+										<p class="meta kp-incomplete" data-testid="keep-pieces-incomplete">
+											Not recorded yet: {chk.messages.join('. ')}. The upload still applies without
+											them.
+										</p>
+									{/if}
+								{/if}
 							</fieldset>
+						{/each}
+					{/if}
+					{#if keepOn}
+						{#each keepPieces.notes.filter((n) => n.plate === pl.index) as n (n.slug)}
+							<p class="note kp-note" data-testid="keep-pieces-note" data-slug={n.slug}>
+								{n.message}
+							</p>
 						{/each}
 					{/if}
 					{#if customProblems.get(pl.index)}
@@ -968,6 +1109,30 @@
 		width: 20px;
 		height: 20px;
 		margin: 2px 0 0;
+	}
+	.kp-hint,
+	.kp-incomplete {
+		margin: 0;
+		overflow-wrap: anywhere;
+	}
+	.kp-confirm {
+		flex-wrap: nowrap;
+		align-items: flex-start;
+		padding: var(--sp-3) var(--sp-4);
+		border-radius: var(--r-md);
+		background: var(--accent-soft);
+		font-size: var(--fs-md);
+		font-weight: 600;
+		overflow-wrap: anywhere;
+	}
+	.kp-confirm input {
+		flex: none;
+		width: 20px;
+		height: 20px;
+		margin: 2px 0 0;
+	}
+	.kp-note {
+		overflow-wrap: anywhere;
 	}
 	.pp-also {
 		margin-left: var(--sp-3);

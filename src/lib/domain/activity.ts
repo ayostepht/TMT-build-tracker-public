@@ -340,7 +340,10 @@ function describeMarked(a: ActivityItem, view: Names): string {
 			return `${who} organized the plates from ${str(p.fileName) ?? 'an uploaded 3MF'} (${num(p.plates) ?? 0} plates)${n ? ` and converted ${n} print log${n === 1 ? '' : 's'} to part logs` : ''}`;
 		}
 		case 'plates.template': {
-			return `${who} used ${str(p.fileName) ?? 'a sliced 3MF'} as the print template (${num(p.parts) ?? 0} parts learned, ${str(p.method) === 'exact' ? 'measured per object' : 'shared by volume'})`;
+			const pc = num(p.pieceParts) ?? 0;
+			const pieces =
+				pc > 0 ? ` and recorded the pieces of ${pc} part${pc === 1 ? '' : 's'} per plate` : '';
+			return `${who} used ${str(p.fileName) ?? 'a sliced 3MF'} as the print template (${num(p.parts) ?? 0} parts learned, ${str(p.method) === 'exact' ? 'measured per object' : 'shared by volume'})${pieces}`;
 		}
 		case 'plates.template.forget':
 			return `${who} removed the print template`;

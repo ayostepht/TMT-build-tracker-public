@@ -210,6 +210,19 @@ describe('describeActivity', () => {
 		);
 		expect(say('plate.slicer', { number: 4, slicerByPart: { a: 1 } })).toContain('weights');
 	});
+	it('plates.template says when pieces were recorded', () => {
+		const base = { fileName: 'k.3mf', parts: 12, method: 'exact' };
+		const before = 'Steph used k.3mf as the print template (12 parts learned, measured per object)';
+		expect(say('plates.template', base)).toBe(before);
+		expect(say('plates.template', { ...base, pieceParts: 1 })).toBe(
+			`${before} and recorded the pieces of 1 part per plate`
+		);
+		expect(say('plates.template', { ...base, pieceParts: 2 })).toBe(
+			`${before} and recorded the pieces of 2 parts per plate`
+		);
+		expect(say('plates.template', { ...base, pieceParts: 0 })).toBe(before);
+		expect(say('plates.template', { ...base, pieceParts: '2' })).toBe(before);
+	});
 	it('filaments use labels from the view', () => {
 		const f = view.filaments[0];
 		expect(say('filament.spools', { role: f.key, spools: 5 })).toBe(

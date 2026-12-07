@@ -1,12 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import {
 	checkUploadPieces,
+	keepPlatePieces,
+	matchedPlates,
+	matchesOwnPlate,
 	matchPieceIndex,
 	prefillPieces,
 	splitCandidates,
 	type PiecePart,
 	type PieceRow
 } from './upload-pieces';
+import type { BuildView, PartState, PrintRun } from './types';
 
 const names = [
 	'Harness Right',
@@ -153,5 +157,159 @@ describe('checkUploadPieces', () => {
 	it('nothing to check, nothing to say', () => {
 		const r = checkUploadPieces(parts, [row(1, ['harness']), row(2, ['wing'])], {});
 		expect(r).toEqual({ ok: true, messages: [], assignment: {} });
+	});
+});
+
+// ---- "Keep my plates": pieces on the build's own plates
+
+describe('matchesOwnPlate / matchedPlates', () => {
+	const own = (over = {}) => ({
+		number: 1,
+		parts: ['harness', 'wing'],
+		runs: 1,
+		perPartRuns: false,
+		source: 'upload:u1',
+		...over
+	});
+	const file = { number: 1, parts: ['wing', 'harness'], runs: 1, perPartRuns: false };
+	it('is the same number, an uploaded plate, the same parts, runs and per-part runs', () => {
+		expect(matchesOwnPlate(own(), file)).toBe(true);
+		expect(matchesOwnPlate(own({ perPartRuns: null }), file)).toBe(true);
+		expect(matchesOwnPlate(own({ number: 2 }), file)).toBe(false);
+		expect(matchesOwnPlate(own({ source: 'arranged' }), file)).toBe(false);
+		expect(matchesOwnPlate(own({ source: null }), file)).toBe(false);
+		expect(matchesOwnPlate(own({ parts: ['harness'] }), file)).toBe(false);
+		expect(matchesOwnPlate(own({ runs: 2 }), file)).toBe(false);
+		expect(matchesOwnPlate(own({ perPartRuns: true }), file)).toBe(false);
+	});
+	it('collects the numbers of the plates some file plate stands for', () => {
+		const plates = [own(), own({ number: 2 }), own({ number: 3, source: 'layout:x' })];
+		expect(matchedPlates(plates, [file, { ...file, number: 3 }])).toEqual(new Set([1]));
+		expect(matchedPlates(plates, [])).toEqual(new Set());
+	});
+});
+
+describe('keepPlatePieces', () => {
+	const flat = harness.components.map((c) => ({ ...c, settings: '' }));
+	const st = (over: Partial<PartState> = {}) =>
+		({ status: 'To print', comps: {}, ...over }) as PartState;
+	const pl = (number: number, ps: string[], over: Record<string, unknown> = {}) => ({
+		number,
+		name: `P${number}`,
+		runs: 1,
+		perPartRuns: false,
+		parts: ps,
+		partPieces: {},
+		source: 'upload:u1',
+		...over
+	});
+	const mk = (
+		plates: ReturnType<typeof pl>[],
+		state: Record<string, PartState> = { harness: st() },
+		runs: Partial<PrintRun>[] = []
+	) =>
+		({
+			parts: [
+				{ slug: 'harness', name: 'Harness and Straps', components: flat },
+				{ slug: 'wing', name: 'Wing', components: [] },
+				{ slug: 'custom1', name: 'Mine', components: flat, custom: { pieceId: 'c' } }
+			],
+			plates,
+			state,
+			runs
+		}) as unknown as BuildView;
+	const two = [pl(1, ['harness']), pl(2, ['harness'])];
+	const run = (over: Partial<PrintRun>): Partial<PrintRun> => ({
+		plateNumber: 1,
+		partSlug: null,
+		partSlugs: null,
+		result: 'Success' as const,
+		...over
+	});
+	const none = new Set<string>();
+
+	it('offers a part on two matched plates that nothing has been done with', () => {
+		const r = keepPlatePieces(mk(two), new Set([1, 2]), none);
+		expect(r.notes).toEqual([]);
+		expect(r.offered).toEqual([
+			{ slug: 'harness', name: 'Harness and Straps', plates: [1, 2], current: null }
+		]);
+	});
+	it('says nothing about a part the file does not touch, or a part on one plate', () => {
+		expect(keepPlatePieces(mk(two), new Set(), none)).toEqual({ offered: [], notes: [] });
+		expect(
+			keepPlatePieces(mk([pl(1, ['harness']), pl(2, ['wing'])]), new Set([1, 2]), none)
+		).toEqual({
+			offered: [],
+			notes: []
+		});
+	});
+	it('leaves custom parts and parts without pieces alone', () => {
+		const v = mk([pl(1, ['custom1', 'wing']), pl(2, ['custom1', 'wing'])], {});
+		expect(keepPlatePieces(v, new Set([1, 2]), none)).toEqual({ offered: [], notes: [] });
+	});
+	it('a holding plate the file does not match: a note on the lowest matched plate', () => {
+		const v = mk([pl(1, ['harness']), pl(2, ['harness']), pl(24, ['harness'])]);
+		const r = keepPlatePieces(v, new Set([1, 2]), none);
+		expect(r.offered).toEqual([]);
+		expect(r.notes).toEqual([
+			{
+				slug: 'harness',
+				plate: 1,
+				message:
+					'Harness and Straps is also on plate 24, which this file does not match, so its pieces are not changed here.'
+			}
+		]);
+		const two24 = keepPlatePieces(
+			mk([pl(1, ['harness']), pl(24, ['harness']), pl(25, ['harness'])]),
+			new Set([1]),
+			none
+		);
+		expect(two24.notes[0].message).toMatch(/also on plates 24 and 25,/);
+	});
+	it('a plate that prints more than once, per part, or from an old multi-run plate', () => {
+		for (const over of [{ runs: 2 }, { perPartRuns: true }, { legacyRuns: 3 }]) {
+			const r = keepPlatePieces(
+				mk([pl(1, ['harness']), pl(2, ['harness'], over)]),
+				new Set([1, 2]),
+				none
+			);
+			expect(r.offered).toEqual([]);
+			expect(r.notes[0].message).toMatch(/plate 2, which prints more than once/);
+		}
+	});
+	it('a part that is printing, on a live job, printed, ticked, or logged', () => {
+		const ask = (state: PartState, runs: Partial<PrintRun>[] = [], live = none) =>
+			keepPlatePieces(mk(two, { harness: state }, runs), new Set([1, 2]), live);
+		const said = (r: ReturnType<typeof ask>) => r.notes.map((n) => n.message).join('|');
+		expect(said(ask(st({ status: 'Printing' })))).toMatch(/printing now.*Pieces on this plate/);
+		expect(said(ask(st(), [], new Set(['harness'])))).toMatch(/printing now/);
+		expect(said(ask(st({ status: 'Printed' })))).toMatch(/already marked printed/);
+		expect(said(ask(st({ comps: { '0': true } })))).toMatch(/partly ticked off/);
+		expect(said(ask(st({ comps: {}, logTicks: [2] })))).toMatch(/partly ticked off/);
+		expect(said(ask(st(), [run({ plateNumber: 2, result: 'Failed' })]))).toMatch(/print log/);
+		expect(said(ask(st(), [run({ plateNumber: null, partSlug: 'harness' })]))).toMatch(/print log/);
+		expect(said(ask(st(), [run({ plateNumber: 1, partSlug: 'harness', comps: [0] })]))).toMatch(
+			/print log/
+		);
+		// a log of another part on the same plate is not this part's
+		expect(ask(st(), [run({ plateNumber: 1, partSlug: 'wing' })]).offered).toHaveLength(1);
+		// Reprint with nothing logged or ticked is still offered
+		expect(ask(st({ status: 'Reprint' })).offered).toHaveLength(1);
+	});
+	it('an existing split is the current assignment when it covers every plate', () => {
+		const split = mk([
+			pl(1, ['harness'], { partPieces: { harness: [0, 1, 2, 3] } }),
+			pl(2, ['harness'], { partPieces: { harness: [4, 5, 6, 7, 8] } })
+		]);
+		expect(keepPlatePieces(split, new Set([1, 2]), none).offered[0].current).toEqual({
+			1: [0, 1, 2, 3],
+			2: [4, 5, 6, 7, 8]
+		});
+		const half = mk([
+			pl(1, ['harness'], { partPieces: { harness: [0, 1, 2, 3] } }),
+			pl(2, ['harness'])
+		]);
+		expect(keepPlatePieces(half, new Set([1, 2]), none).offered[0].current).toBeNull();
 	});
 });
