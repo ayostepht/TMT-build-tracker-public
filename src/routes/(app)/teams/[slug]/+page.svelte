@@ -5,7 +5,26 @@
 
 	let { data }: PageProps = $props();
 	const canEdit = $derived(data.canEdit);
+	const active = $derived(data.builds.filter((b) => !b.finished));
+	const finished = $derived(data.builds.filter((b) => b.finished));
 </script>
+
+{#snippet card(b: PageProps['data']['builds'][number])}
+	<li class="bl-card" class:bl-done={b.finished} data-testid="build-card">
+		<a class="bl-link" href={resolve('/(app)/builds/[id]', { id: b.id })}>{b.name}</a>
+		<span class="bl-go" aria-hidden="true">→</span>
+		<div class="bl-meta">
+			<span class="ds-badge ds-badge--sm">{b.phase}</span>
+			<span class="bl-prog">{b.progress}% printed ({b.printed}/{b.total})</span>
+			{#if b.deliveryDate}<span class="bl-prog">Due {b.deliveryDate}</span>{/if}
+			{#if b.setupStep !== null && canEdit}
+				<a class="pill-link bl-setup" href={resolve('/(app)/builds/[id]/setup', { id: b.id })}
+					>Setup: step {b.setupStep} of 5 <span class="btn-arrow" aria-hidden="true">→</span></a
+				>
+			{/if}
+		</div>
+	</li>
+{/snippet}
 
 {#if data.builds.length === 0}
 	<div class="card stack" data-testid="landing-empty">
@@ -48,24 +67,27 @@
 			{/if}
 		</div>
 	</div>
-	<ul class="tpl-list bl-list">
-		{#each data.builds as b (b.id)}
-			<li class="bl-card" data-testid="build-card">
-				<a class="bl-link" href={resolve('/(app)/builds/[id]', { id: b.id })}>{b.name}</a>
-				<span class="bl-go" aria-hidden="true">→</span>
-				<div class="bl-meta">
-					<span class="ds-badge ds-badge--sm">{b.phase}</span>
-					<span class="bl-prog">{b.progress}% printed ({b.printed}/{b.total})</span>
-					{#if b.deliveryDate}<span class="bl-prog">Due {b.deliveryDate}</span>{/if}
-					{#if b.setupStep !== null && canEdit}
-						<a class="pill-link bl-setup" href={resolve('/(app)/builds/[id]/setup', { id: b.id })}
-							>Setup: step {b.setupStep} of 5 <span class="btn-arrow" aria-hidden="true">→</span></a
-						>
-					{/if}
-				</div>
-			</li>
-		{/each}
-	</ul>
+	{#if active.length}
+		<ul class="tpl-list bl-list">
+			{#each active as b (b.id)}
+				{@render card(b)}
+			{/each}
+		</ul>
+	{:else}
+		<p class="muted bl-none" data-testid="no-active-builds">No builds in progress</p>
+	{/if}
+	{#if finished.length}
+		<details class="bl-finished" data-testid="finished-builds">
+			<summary class="bl-toggle" data-testid="finished-builds-toggle"
+				>Finished ({finished.length})</summary
+			>
+			<ul class="tpl-list bl-list">
+				{#each finished as b (b.id)}
+					{@render card(b)}
+				{/each}
+			</ul>
+		</details>
+	{/if}
 {/if}
 
 {#if data.team.personal}
@@ -149,6 +171,76 @@
 	}
 	.bl-link:focus-visible {
 		outline: none;
+	}
+	.bl-none {
+		margin: 0;
+	}
+	/* Finished builds: a quiet group below the active ones, closed until asked for. */
+	.bl-finished {
+		margin-top: 12px;
+	}
+	.bl-toggle {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		min-height: 36px;
+		padding: 0 14px;
+		border: 1px solid var(--field-line);
+		border-radius: 999px;
+		background: var(--card);
+		cursor: pointer;
+		list-style: none;
+		font: 600 var(--fs-sm) / 1.2 var(--f-body);
+		color: var(--ink);
+	}
+	.bl-toggle::-webkit-details-marker {
+		display: none;
+	}
+	.bl-toggle::marker {
+		content: '';
+	}
+	.bl-toggle:hover {
+		border-color: var(--accent);
+	}
+	.bl-toggle:focus-visible {
+		outline: 2px solid var(--accent);
+		outline-offset: 2px;
+	}
+	/* Disclosure marker as generated content (aria-hidden by nature, not part of the text). */
+	.bl-toggle::after {
+		content: '\25B8';
+		font-size: 12px;
+		line-height: 1;
+		color: var(--accent);
+	}
+	.bl-finished[open] > .bl-toggle::after {
+		content: '\25BE';
+	}
+	.bl-finished[open] > .bl-toggle {
+		margin-bottom: 8px;
+	}
+	.bl-finished .bl-list {
+		margin-bottom: 4px;
+	}
+	.bl-done {
+		min-height: 36px;
+		padding: 4px 12px;
+		background: transparent;
+	}
+	.bl-done .bl-link {
+		font-weight: 500;
+		color: var(--muted);
+	}
+	.bl-done .bl-go {
+		color: var(--muted);
+	}
+	@media (pointer: coarse) {
+		.bl-toggle {
+			min-height: 44px;
+		}
+		.bl-done {
+			min-height: 44px;
+		}
 	}
 	.bl-go {
 		grid-column: 2;

@@ -1,7 +1,7 @@
 import { redirect } from '@sveltejs/kit';
 import { eq } from 'drizzle-orm';
 import { buildAccess, isSiteAdmin } from '#lib/server/access.ts';
-import { recentBuilds } from '#lib/server/builds/list.ts';
+import { menuBuilds } from '#lib/server/builds/list.ts';
 import { getAuth } from '#lib/server/auth-instance.ts';
 import { mayUseInvitations } from '#lib/server/auth-policy.ts';
 import { demoConfig } from '#lib/server/config.ts';
@@ -65,12 +65,12 @@ export const load: LayoutServerLoad = async ({ locals, url, request }) => {
 			/* non-fatal */
 		}
 	};
-	const [counts, admin, invitations, recent, backBuild] = await Promise.all([
+	const [counts, admin, invitations, menu, backBuild] = await Promise.all([
 		// One query per workspace; side by side instead of one after the other.
 		Promise.all(teamIds.map((id) => printerCounts(db, [id]))),
 		isSiteAdmin(db, user),
 		mayUseInvitations(user) ? pendingInvitationCount(db, user.email) : 0,
-		recentBuilds(db, teamIds),
+		menuBuilds(db, teamIds),
 		loadBackBuild(),
 		rememberActiveTeam()
 	]);
@@ -89,8 +89,8 @@ export const load: LayoutServerLoad = async ({ locals, url, request }) => {
 			? new Date(new Date(user.createdAt).getTime() + demoConfig().ttlMs).toISOString()
 			: null,
 		invitationCount: invitations,
-		/** Builds touched most recently across all workspaces, for the Builds menu. */
-		recentBuilds: recent.map((b) => ({
+		/** Unfinished builds touched most recently across all workspaces, for the Builds menu. */
+		recentBuilds: menu.recent.map((b) => ({
 			id: b.id,
 			name: b.name,
 			progress: b.progress,
@@ -99,6 +99,8 @@ export const load: LayoutServerLoad = async ({ locals, url, request }) => {
 			setupStep: b.setupStep,
 			workspace: nameOf.get(b.organizationId) ?? ''
 		})),
+		/** Any build at all (finished ones included): tells "No builds yet" from "none in progress". */
+		hasBuilds: menu.hasBuilds,
 		backBuild
 	};
 };

@@ -260,6 +260,10 @@
 										</li>
 									{/each}
 								</ul>
+							{:else if data.hasBuilds}
+								<div class="menu-h" data-testid="builds-menu-none-active">
+									No builds in progress
+								</div>
 							{:else}
 								<div class="menu-h">No builds yet</div>
 							{/if}
