@@ -16,7 +16,7 @@ const EXTERNAL = process.env.E2E_BASE_URL;
 export default defineConfig({
 	testDir: 'e2e',
 	outputDir: 'test-results',
-	reporter: process.env.CI ? [['github'], ['html', { open: 'never' }]] : [['list']],
+	reporter: process.env.CI ? [['list'], ['github'], ['html', { open: 'never' }]] : [['list']],
 	fullyParallel: false,
 	workers: 1,
 	retries: process.env.CI ? 1 : 0,
