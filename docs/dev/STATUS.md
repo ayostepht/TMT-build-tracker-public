@@ -30,10 +30,7 @@ the sibling repository [ayostepht/TMT-Build-Tracker](https://github.com/ayosteph
   must keep their data: additive, backward-compatible migrations only, a backup and a
   rehearsal before any migration reaches `main` (rules in `docs/dev/HANDOFF.md`).
 - **Live (sixteenth deploy, 2026-12-07 16:59 UTC):** `main` 1aff4b3, image `sha-1aff4b3`,
-  everything through #77, migrations through `0004_plate_part_pieces`. Everything through
-  #72 was confirmed by the maintainer signed in; their two checks of #77 (the pieces list
-  with "Keep my plates" on a part not started; the sentence on a started part) are not
-  reported yet. Rollback image `sha-d233726`.
+  everything through #77, migrations through `0004_plate_part_pieces`. Everything through #77 was confirmed by the maintainer signed in. Rollback image `sha-d233726`.
 - **Earlier (tenth deploy, confirmed 2026-11-29):** the code of `main` a84c7bf, everything
   through #46, with migrations `0002_piece_prints` and `0003_custom_parts` applied (both
   additive). Since the seventh deploy: #38 and #39 (color picker), #40 (two filament
