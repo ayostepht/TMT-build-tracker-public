@@ -72,6 +72,7 @@ import { parsePrinter } from '#lib/printers/printer.ts';
 import { isPersonalOrg } from '../teams';
 import { autoRearrangeBuild, REARRANGE_KINDS } from './arrange-plan';
 import { applyPatches, loadBuildView } from './view';
+import { REOPEN_PHASE, shouldReopen } from '#lib/domain/finished.ts';
 import { isObj, type Obj } from '#lib/domain/guards.ts';
 import { carryLogTicks } from '#lib/domain/log-ticks.ts';
 import { MAX_PRINT_SECONDS, sanePrintSeconds } from '#lib/domain/format.ts';
@@ -205,15 +206,40 @@ export async function mutateBuild(
 			throw new ApiError(400, 'Drafts have no build tracking. Make it a build first.');
 		if (o.patches?.length) await applyPatches(tx, buildId, o.patches, now);
 		if (REARRANGE_KINDS.has(o.kind)) await autoRearrangeBuild(tx, buildId, userId);
-		await tx
-			.insert(activity)
-			.values({ buildId, userId, kind: o.kind, payload: o.payload ?? {}, at: now });
+		const reopened = await reopenFinished(tx, buildId, userId, view);
+		await tx.insert(activity).values({
+			buildId,
+			userId,
+			kind: o.kind,
+			payload: reopened ? { ...(o.payload ?? {}), reopened: true } : (o.payload ?? {}),
+			at: now
+		});
 		await pruneActivity(tx, buildId);
 		return o;
 	});
 	if (out.skip) return;
 	// Emitted after the commit, never inside the transaction.
 	await publish(db, buildId, userId, out.kind, now);
+}
+
+/**
+ * A `done` build that has something to print again after this mutation goes back to `printing`
+ * (`shouldReopen`). Runs inside the mutation's transaction (under the build lock), after patches
+ * and re-arranging, for every build mutation (user and system). The handoff record is left alone.
+ * The caller adds `reopened: true` to the activity payload so the same row tells it. Only a
+ * finished build is reloaded, so every other mutation pays nothing.
+ */
+async function reopenFinished(
+	tx: DbOrTx,
+	buildId: string,
+	viewAs: string,
+	before: BuildView
+): Promise<boolean> {
+	if (before.build.phase !== 'done') return false;
+	const after = await loadBuildView(tx, buildId, viewAs);
+	if (!after || !shouldReopen(before, after)) return false;
+	await tx.update(builds).set({ phase: REOPEN_PHASE }).where(eq(builds.id, buildId));
+	return true;
 }
 
 async function publish(
@@ -1692,11 +1718,12 @@ export async function mutateBuildSystem(
 			throw new ApiError(400, 'Drafts have no build tracking. Make it a build first.');
 		if (o.patches?.length) await applyPatches(tx, buildId, o.patches, now);
 		if (REARRANGE_KINDS.has(o.kind)) await autoRearrangeBuild(tx, buildId, viewAs);
+		const reopened = await reopenFinished(tx, buildId, viewAs, view);
 		await tx.insert(activity).values({
 			buildId,
 			userId: null,
 			kind: o.kind,
-			payload: { ...(o.payload ?? {}), by },
+			payload: { ...(o.payload ?? {}), ...(reopened ? { reopened: true } : {}), by },
 			at: now
 		});
 		await pruneActivity(tx, buildId);

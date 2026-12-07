@@ -54,6 +54,9 @@ describe('describeActivity', () => {
 			'Steph renamed it to "Mia" and moved it to the printing phase'
 		);
 		expect(say('build.update', {})).toBe('Steph edited the build details');
+		expect(
+			say('part.status', { slug: 'x', from: 'Printed', to: 'To print', reopened: true })
+		).toMatch(/, and the build moved back to the printing phase$/);
 		expect(say('build.move', { toName: 'Chapter A' })).toBe('Steph moved this build to Chapter A');
 		expect(say('build.move', {})).toBe('Steph moved this build to a team');
 	});
