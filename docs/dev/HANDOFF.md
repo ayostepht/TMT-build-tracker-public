@@ -32,6 +32,47 @@ _Updated 2026-12-07. Rewrite in place; see "Handoff doc" in `CLAUDE.md`. Durable
 
 ## State
 
+- **Merged 2026-12-07, waiting to be pulled (no migration in either): #81 and #82**, ports
+  from the sibling by two facilitator sessions. `main` a52426a, image `sha-a52426a`; the live
+  site still runs `sha-1aff4b3`, which is also the rollback image (same schema, nothing to
+  restore).
+  - **#81** (3561b24; sibling #183): a live linked printer job always has a Now printing card;
+    when its plate has no Printing part it is a job-only card (`NowCard.jobOnly`: progress,
+    camera, "Not this plate"). `nowPrinting(view)` builds one card per plate with a Printing
+    part plus one job-only card per plate in `view.liveJobPlates` that has none
+    (`cardFor(view, plate, here, jobOnly)` in `domain/now.ts`). Help has sections for a part
+    on several plates (four ways, #77's "Keep my plates" included), the tires question and a
+    plate's number of prints. `e2e/now-job-split-plate.spec.ts` runs the sibling's three
+    scenarios through a new seam: a "Not connected" printer made through the API plus one
+    inserted `printer_jobs` row (the row needs an app-supplied id), linked and unlinked
+    through the real job route; no test-only route. Security review: one low, display only
+    and the same in the sibling (a job whose stored parts match none of its plate's current
+    parts lists the plate's parts). Not covered: a job from a live printer, the live status
+    facts and the camera tile; nothing ran against a real printer or link.
+  - **#82** (a52426a; sibling #190 and #192): a build is finished when its phase is `done`
+    and nothing is left to print (`isFinishedBuild` in `domain/finished.ts`,
+    `BuildRow.finished`). Finished builds leave the Builds menu (`menuBuilds`, filtered
+    before the limit of six; "No builds in progress" when all are finished), sit in a
+    collapsed "Finished (n)" group on the team page and come after the active ones on "All
+    builds". A `done` build that had nothing left to print and gets something to print
+    returns to `printing` in the same mutation (`shouldReopen`, `reopenFinished` in
+    `mutateBuild` and `mutateBuildSystem`; activity payload `reopened: true`); never moved
+    to `done` automatically, no backfill; a demo user's sandbox build reopens like any
+    other. Security review: nothing. Open: one unit test failed once in a cloud container
+    with a foreign-key error on an activity insert (`activity_build_id_builds_id_fk`,
+    23503); the file was not captured, and it did not recur in five more whole-suite runs,
+    three on `main` without the branch, or in CI.
+  - **After the pull, with the maintainer signed in:** a handed-off, fully printed build is
+    in "Finished (n)" and out of the Builds menu; a reprint on it brings it back with the
+    printing badge; with a real linked print, log a plate while the printer still runs and
+    check the card stays with progress, camera and "Not this plate"; the new Help sections.
+  - The branches `screenshots/now-job-only-card` and `screenshots/finished-builds` only hold
+    the pull requests' images and can be deleted by the maintainer.
+- **A coordinator is active (2026-12-07):** the session titled "Repository handoff
+  coordination", named by the maintainer; it runs both repositories (rules in the sibling's
+  `CLAUDE.md`, "Several sessions") and did not take the trust card, so facilitators can
+  message it and check-ins wake it. The session before it ("Coordinator review and
+  facilitator work") is idle.
 - **Port of the sibling's changes since its #151 (2026-12-06).** A project-manager session
   ran two sub-sessions and writes this file. Nothing goes to the sibling from this work.
   - **Merged: #59** (73dd6ac, no migration; sibling #115, #155, #160): one status badge on
@@ -155,10 +196,6 @@ _Updated 2026-12-07. Rewrite in place; see "Handoff doc" in `CLAUDE.md`. Durable
   - **The maintainer confirmed the fourteenth deploy signed in (2026-12-07):** "Chamber NN°"
     on the Now printing card with a print running on the Centauri Carbon, the pieces count
     on the tires plate of the Files tab, and a split part's row showing its plate's grams.
-  - **A coordinator session runs both repositories** (rules in the sibling's `CLAUDE.md`,
-    "Several sessions"). The present one took the trust card for the Unraid session before
-    the rule changed: its facilitators cannot message it and scheduled check-ins cannot wake
-    it. The next coordinator is a new session that does not take the card.
 - **Before that, from 2026-12-07 03:53 UTC: `main` fa6c6b8, image `sha-fa6c6b8`** (thirteenth
   deploy: #57 to #61 and #64; migration `0004` applied after a rehearsal on a restored copy;
   see `docs/dev/CHANGELOG.md`). Health, `/login`, `/demo` and the journal were checked;
@@ -276,16 +313,15 @@ _Updated 2026-12-07. Rewrite in place; see "Handoff doc" in `CLAUDE.md`. Durable
 
 ## Next step
 
-0. A new coordinator session (one that does not take the trust card) starts with a HELLO
-   block for the Unraid session. The live site runs `main` 1aff4b3 (image `sha-1aff4b3`, everything through #77 confirmed by the maintainer; rollback `sha-d233726`); nothing waits to be pulled. No pull request is open and no facilitator is running.
+0. The live site runs `main` 1aff4b3 (image `sha-1aff4b3`, everything through #77 confirmed
+   by the maintainer). **Waiting to be pulled: `sha-a52426a`** (#81 and #82, no migration;
+   rollback `sha-1aff4b3`); the READY block for the Unraid session is written, pulling needs
+   the maintainer's OK. No pull request is open and no facilitator is running.
 1. Not confirmed by the maintainer from earlier deploys: that their build's total print
    time is about 322 h after #52, and sign-in after the framework updates.
 2. Port from the sibling, each its own pull request: its #186 (planner version 4: new plans
    hold all 16 tires on kit-pack installs; the version bump and the stored-version compare
-   go together), its #190 and #192 (finished builds step back in the lists; a finished build
-   returns to the printing phase when something is left to print), its #183 (a running, linked print
-   always has a Now printing card; Help sections for split parts, tires and number of
-   prints) and a "one live job per printer" guard (its #182 relies on SQLite's single
+   go together) and a "one live job per printer" guard (its #182 relies on SQLite's single
    writer; here it needs a per-printer advisory lock in the transaction, or a partial
    unique index after a clean-up of existing rows, which is a migration). The sibling has
    the keep-alive default, the e2e read retry and the test temp root since its #181.

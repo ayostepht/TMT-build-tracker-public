@@ -31,6 +31,10 @@ the sibling repository [ayostepht/TMT-Build-Tracker](https://github.com/ayosteph
   rehearsal before any migration reaches `main` (rules in `docs/dev/HANDOFF.md`).
 - **Live (sixteenth deploy, 2026-12-07 16:59 UTC):** `main` 1aff4b3, image `sha-1aff4b3`,
   everything through #77, migrations through `0004_plate_part_pieces`. Everything through #77 was confirmed by the maintainer signed in. Rollback image `sha-d233726`.
+- **Merged, not yet pulled (2026-12-07):** `main` a52426a, image `sha-a52426a`: #81 (a
+  running, linked print always has a Now printing card; Help sections) and #82 (finished
+  builds step back in the lists and reopen when something is left to print). No migration;
+  rollback is the live image.
 - **Earlier (tenth deploy, confirmed 2026-11-29):** the code of `main` a84c7bf, everything
   through #46, with migrations `0002_piece_prints` and `0003_custom_parts` applied (both
   additive). Since the seventh deploy: #38 and #39 (color picker), #40 (two filament
@@ -114,12 +118,28 @@ the sibling repository [ayostepht/TMT-Build-Tracker](https://github.com/ayosteph
   its own; "Keep my plates" gives a matching uploaded plate its own file time and grams; a
   part on several figure-less plates counts once; the Now printing card follows the plate
   its live job is linked to (`BuildView.liveJobPlates`). A solo plate (one part, one run)
-  has no heading badge: specs that need one use a plate with two or more parts. Open: a
-  live linked job whose plate holds no Printing part has no card; no e2e for a job on the
-  second plate; `stats.ts` and the "Not printing" undo toast use the first plate; a job on
+  has no heading badge: specs that need one use a plate with two or more parts. A live linked job whose plate holds no Printing part has a
+  job-only card (#81, `NowCard.jobOnly`; `e2e/now-job-split-plate.spec.ts` uses a "Not
+  connected" printer plus an inserted `printer_jobs` row). Open: a job whose stored parts
+  match none of its plate's current parts lists the plate's parts on the job-only card
+  (low, same in the sibling); the "Not printing (N)" list names only the first plate of a
+  split part; `stats.ts` and the "Not printing" undo toast use the first plate; a job on
   a plate with a split part plus other parts shows no piece list; multi-run and twin
   plates record no pieces (`twin-repair.ts` does not reset `part_pieces`); the arranger's
   name pairing ran against seed footprints only; never run against a real printer.
+- **Finished builds** (#82; sibling #190, #192) [build-state, app-shell]: `isFinishedBuild`
+  (phase `done`, nothing left to print) is the one definition; `BuildRow.finished`;
+  `menuBuilds(db, orgIds)` returns `{ recent, hasBuilds }`, unfinished only, filtered before
+  the limit of six; the team page keeps finished builds in a collapsed "Finished (n)" group
+  and "All builds" lists them after the active ones. A `done` build with nothing left that
+  gets something to print returns to `printing` in the same mutation (`shouldReopen`,
+  `reopenFinished`, activity `reopened: true`); never moved to `done` automatically; no
+  backfill. Open: `stats.ts` keeps its own finished flag (by hand-off date); `hasBuilds`
+  follows `buildRows`' default kind; one unexplained unit-test failure seen once in a cloud
+  container (`activity_build_id_builds_id_fk`, 23503, file not captured; if it recurs, run
+  the suite into a file and search for 23503).
+- **Cloud sessions** [e2e-playwright]: untracked screenshot helper files make `npm run lint`
+  fail locally at prettier; run prettier and eslint on tracked files.
 - **Piece ticks** (#61) [build-state]: the UI sends one change (`comp: { index, on }`),
   merged on the server by `mergePieceTick`; the whole-map `comps` body stays for old
   clients and can be dropped after enough deploys.
