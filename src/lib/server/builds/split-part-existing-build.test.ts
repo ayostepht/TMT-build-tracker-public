@@ -4,7 +4,9 @@
  *
  * Reproduces what a maker sees on the Print tab when they "Keep my plates" with their slice, and pins what the
  * way out ("Pieces on this plate…" = `setPartPieces`) does from each starting state a real build can be in.
- * Tests marked BUG assert behaviour that is wrong today, so a fix has to change them on purpose.
+ * Tests marked BUG assert behaviour that is wrong today, so a fix has to change them on purpose. (The part row's
+ * grams under a split part's plates, once a BUG here, now follow the plate's own figure: `partRowGrams`. The
+ * stale-tick BUGs stay: stored rows cannot tell a hand tick from a log's, see the report of that change.)
  *
  * Server paths, by user action:
  *  - plate heading / solo part row "Printed" opens the log sheet and posts `addRun` (Success, plateNumber);
@@ -30,6 +32,7 @@ import {
 	estTotal,
 	partDoneOn,
 	partGrams,
+	partRowGrams,
 	pieceRunGrams,
 	plateGrams,
 	unitUse,
@@ -149,9 +152,8 @@ const progress = (v: BuildView) =>
 		const p = platePartProgress(v, n, HARNESS);
 		return p && { status: p.status, done: p.done, of: p.of };
 	});
-/** The "187 g" of a part row: the part's whole grams, scaled by the plate's share when it is split there. */
-const rowGrams = (v: BuildView, n: number) =>
-	partGrams(v, HARNESS).total * platePieceShare(v, plateNo(v, n), HARNESS);
+/** The grams of a part row under plate `n` (PartRow: `partRowGrams`), and where they come from. */
+const rowGrams = (v: BuildView, n: number) => partRowGrams(v, plateNo(v, n), HARNESS).grams;
 const used = (v: BuildView) =>
 	Object.fromEntries(
 		units(v)
@@ -354,15 +356,19 @@ describe('c. awkward starting states', () => {
 		expect(used(v)).toEqual({ 1: { kept: 67, lost: 0 }, 2: { kept: 120, lost: 0 } });
 	});
 
-	it('with the split recorded each plate row shows its SHARE of the 187 g by piece count, while the plate itself keeps its file figure', async () => {
+	it("with the split recorded each plate's part row shows that plate's own file figure, as accounting counts it", async () => {
 		const id = await oldBuild();
 		await setPartPieces(db, id, 'owner', SPLIT);
 		let v = await view(id);
-		// the part row under each plate: 187 g x pieces / 9 (PartRow: partGrams.total * platePieceShare)
+		// the share by piece count is still what a plate WITHOUT a figure of its own would fall back to
 		expect(platePieceShare(v, plateNo(v, 1), HARNESS)).toBeCloseTo(4 / 9);
 		expect(platePieceShare(v, plateNo(v, 2), HARNESS)).toBeCloseTo(5 / 9);
-		expect(rowGrams(v, 1)).toBeCloseTo(83.11, 2);
-		expect(rowGrams(v, 2)).toBeCloseTo(103.89, 2);
+		// but each plate has its file's figure: the part row agrees with it (67 and 120, not 83 and 104)
+		expect([1, 2].map((n) => rowGrams(v, n))).toEqual([67, 120]);
+		expect(partRowGrams(v, plateNo(v, 1), HARNESS)).toMatchObject({
+			source: 'file',
+			basis: 'plate'
+		});
 		// the plate's own figure (heading, accounting, printer match) is the file's: 67 and 120
 		expect(v.plates.map((p) => plateGrams(v, p).total)).toEqual([67, 120]);
 		expect(

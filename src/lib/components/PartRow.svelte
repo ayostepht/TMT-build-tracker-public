@@ -1,12 +1,6 @@
 <script lang="ts">
 	import { PART_STATUSES, type PartDef, type PrintRun } from '#lib/domain/types.ts';
-	import {
-		fmt,
-		partGrams,
-		plateOf,
-		platePartProgress,
-		platePieceShare
-	} from '#lib/domain/index.ts';
+	import { fmt, partGrams, partRowGrams, plateOf, platePartProgress } from '#lib/domain/index.ts';
 	import { parseGrams, partRuns } from '#lib/domain/logrun.ts';
 	import {
 		loggedPieces,
@@ -139,9 +133,9 @@
 
 	// Weight: typed > your slice > MakeGood BOM (domain/accounting.ts partGrams); unknown offers "Add weight".
 	const gi = $derived(partGrams(ctx.view, part.slug));
-	// Under a plate that carries only some pieces: that plate's share of the part's grams (by piece
-	// count, as the plate's own figure is); the whole figure elsewhere.
-	const share = $derived(prog && plate ? platePieceShare(ctx.view, plate, part.slug) : 1);
+	// Under a plate that carries only some pieces: that plate's own figure for the part when it has one
+	// (what accounting counts), else the part's grams times its share of the pieces; the whole figure elsewhere.
+	const rg = $derived(partRowGrams(ctx.view, prog ? plate : null, part.slug));
 	const typedG = $derived(st?.manualGrams ?? null);
 	let weightOpen = $state(false);
 	let wDraft = $state('');
@@ -239,7 +233,7 @@
 					{#if fil}<Swatch hex={fil.hex} tpu={fil.tpu} size="mini" />{/if}
 					{filLabel(fil, part.role)}
 				</span>
-				{#if gi.source === 'none'}
+				{#if rg.source === 'none'}
 					{#if ctx.canEdit}
 						<button
 							class="pill-link wt-add"
@@ -253,14 +247,18 @@
 					<span
 						class="num"
 						data-testid="part-weight"
-						title="{share < 1 ? 'The pieces on this plate, all' : 'All'} {part.qty && part.qty > 1
-							? `${part.qty} copies`
-							: 'copies'}{gi.source === 'bom' ? ', estimate from the MakeGood kit' : ''}"
-						>{gi.source === 'bom' ? '~' : ''}{fmt(gi.total * share)} g{gi.source === 'user'
+						title={rg.basis === 'plate'
+							? "This plate's own figure"
+							: rg.basis === 'plate-share'
+								? "This part's share of this plate's figure"
+								: `${rg.basis === 'pieces' ? 'The pieces on this plate, all' : 'All'} ${
+										part.qty && part.qty > 1 ? `${part.qty} copies` : 'copies'
+									}${rg.source === 'bom' ? ', estimate from the MakeGood kit' : ''}`}
+						>{rg.approx ? '~' : ''}{fmt(rg.grams)} g{rg.source === 'user'
 							? ' · your entry'
-							: gi.source === 'slice'
+							: rg.source === 'slice'
 								? ' · from your slice'
-								: gi.source === 'file'
+								: rg.source === 'file'
 									? ' · from your slicer'
 									: ''}</span
 					>

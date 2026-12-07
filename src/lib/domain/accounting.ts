@@ -258,7 +258,7 @@ export function partGrams(view: BuildView, slug: string): GramsInfo {
 }
 
 /** True when the plate's grams come from the plate itself (typed or sliced file), not from its parts. */
-const plateHasFigures = (pl: Plate): boolean =>
+export const plateHasFigures = (pl: Plate): boolean =>
 	!pl.perPartRuns && (!!positive(pl.slicerGrams) || fileGrams(pl).length > 0);
 
 /** How many plates take the part's grams from the part sums (not perPartRuns, no figures of their own). */
@@ -439,6 +439,60 @@ export function printGrams(
 		total: g.total * share,
 		approx: g.approx || unknown.length > 0 || byPieces,
 		unknown
+	};
+}
+
+/** What a part row shows as its weight, and where that number comes from. */
+export interface PartRowGrams {
+	/** Grams for all copies of the part, or of the pieces on the plate the row sits under. */
+	grams: number;
+	source: GramsSource;
+	/**
+	 * `part`: the part's own figure (typed > slice > kit). `plate`: the plate's own file or typed figure, the
+	 * plate holding only this part. `plate-share`: this part's share of that figure on a plate with other
+	 * parts too (by part weight, as `printGrams`). `pieces`: the part's figure times the plate's share of
+	 * its pieces, for a plate with no figure of its own.
+	 */
+	basis: 'part' | 'plate' | 'plate-share' | 'pieces';
+	/** An estimate: kit weights, or a plate figure shared out among its parts. */
+	approx: boolean;
+}
+
+/**
+ * The weight a part row shows. Outside a plate that carries only some of the part's pieces it is the
+ * part's own figure. Under such a plate it is what accounting counts for the part on that plate: the
+ * plate's own file or typed figure (`plateGrams`; this part's share of it when other parts print
+ * there too, `printGrams`), so the row, the plate heading and the log prefill agree. Only a plate with
+ * no figure of its own falls back to the part's grams times its share of the pieces, as `plateGrams` does.
+ */
+export function partRowGrams(
+	view: BuildView,
+	plate: Plate | null | undefined,
+	slug: string
+): PartRowGrams {
+	const g = partGrams(view, slug);
+	const whole: PartRowGrams = {
+		grams: g.total,
+		source: g.source,
+		basis: 'part',
+		approx: g.source === 'bom'
+	};
+	if (!plate || !platePieces(view, plate, slug)) return whole;
+	if (plateHasFigures(plate)) {
+		const alone = plate.parts.filter((s) => view.parts.some((p) => p.slug === s)).length <= 1;
+		const pg = printGrams(view, plate, [slug]);
+		return {
+			grams: pg.total,
+			source: pg.total > 0 ? pg.source : 'none',
+			basis: alone ? 'plate' : 'plate-share',
+			approx: !alone || pg.approx
+		};
+	}
+	return {
+		grams: g.total * platePieceShare(view, plate, slug),
+		source: g.source,
+		basis: 'pieces',
+		approx: g.source === 'bom'
 	};
 }
 
