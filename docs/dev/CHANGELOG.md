@@ -20,7 +20,7 @@ repository was split off on 2026-11-19) is in the sibling repository,
   (journal stays at 5), after a `pg_dump` and a tar of `/data`. Live: healthy at revision
   d233726, health, `/login` and `/demo` 200, 39 tables with equal row counts before and
   after, a clean log. Rollback: `sha-b1456b1`, no database restore. The maintainer asked for
-  it ("make 72 live"); their two signed-in checks are not reported yet.
+  it ("make 72 live"); they confirmed both signed-in checks the same day (a deleted whole-plate log unticks its pieces; a hand tick made before the log stays).
 - **Fourteenth deploy, 2026-12-07 14:26 UTC.** Image `sha-b1456b1` (`main` b1456b1, digest
   `sha256:254832a0…b014d96625`): #67 (the Now printing card shows the chamber temperature;
   Klipper chamber sensors under other names are read), #68 (a split part's row shows its

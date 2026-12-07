@@ -31,9 +31,7 @@ the sibling repository [ayostepht/TMT-Build-Tracker](https://github.com/ayosteph
   rehearsal before any migration reaches `main` (rules in `docs/dev/HANDOFF.md`).
 - **Live (fifteenth deploy, 2026-12-07 15:23 UTC):** `main` d233726, image `sha-d233726`,
   everything through #72, migrations through `0004_plate_part_pieces`. The fourteenth
-  deploy (#67 to #69) was confirmed by the maintainer signed in; their two checks of #72
-  (a deleted whole-plate log unticks its pieces; a hand tick made before the log stays) are
-  not reported yet. Rollback image `sha-b1456b1`.
+  deploy (#67 to #69) was confirmed by the maintainer signed in; so were the two checks of #72 (a deleted whole-plate log unticks its pieces; a hand tick made before the log stays). Rollback image `sha-b1456b1`.
 - **Earlier (tenth deploy, confirmed 2026-11-29):** the code of `main` a84c7bf, everything
   through #46, with migrations `0002_piece_prints` and `0003_custom_parts` applied (both
   additive). Since the seventh deploy: #38 and #39 (color picker), #40 (two filament
