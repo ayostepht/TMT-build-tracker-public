@@ -29,8 +29,8 @@ the sibling repository [ayostepht/TMT-Build-Tracker](https://github.com/ayosteph
 - **Real users since 2026-11-20:** the site was shared with a first few makers. Updates
   must keep their data: additive, backward-compatible migrations only, a backup and a
   rehearsal before any migration reaches `main` (rules in `docs/dev/HANDOFF.md`).
-- **Live (thirteenth deploy, 2026-12-07):** `main` fa6c6b8, image `sha-fa6c6b8`, everything
-  through #64, migrations through `0004_plate_part_pieces`. Signed-in checks by the
+- **Live (fourteenth deploy, 2026-12-07):** `main` b1456b1, image `sha-b1456b1`, everything
+  through #69, migrations through `0004_plate_part_pieces`. Signed-in checks by the
   maintainer are open (HANDOFF "Next step").
 - **Earlier (tenth deploy, confirmed 2026-11-29):** the code of `main` a84c7bf, everything
   through #46, with migrations `0002_piece_prints` and `0003_custom_parts` applied (both
