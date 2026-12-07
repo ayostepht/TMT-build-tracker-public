@@ -4,6 +4,7 @@
 	import { layoutBedLabel } from '#lib/printers/layout-bed.ts';
 	import { onMount, tick } from 'svelte';
 	import { fmt, fmtH, runInfo } from '#lib/domain/index.ts';
+	import { platePiecesLabel } from './plate-pieces-label.ts';
 	import {
 		updatePlate,
 		buildPlateLayouts,
@@ -1069,6 +1070,9 @@
 							? `${printsDone(pl)}/${printsOf(pl)} printed`
 							: `${done}/${pl.parts.length} printed`}</span
 				>
+				{#if !draft && platePiecesLabel(ctx.view, pl)}
+					<span class="meta num" data-testid="plate-pieces">{platePiecesLabel(ctx.view, pl)}</span>
+				{/if}
 				{#each rolesOf(pl) as r (r)}<RoleChip filament={ctx.filament(r)} role={r} />{/each}
 				<PlateGrams plate={pl} />
 				<PlateTime plate={pl} />
