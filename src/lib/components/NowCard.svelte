@@ -61,7 +61,9 @@
 	// A plate of nothing but copies (the tires) on the printer: how many of them are in this print
 	// (all that are left unless a number was chosen), with "Change…" for editors.
 	const copies = $derived(
-		item.parts.length === 1 && item.parts[0].copies ? copiesOnlyPart(ctx.view, item.plate) : null
+		!item.jobOnly && item.parts.length === 1 && item.parts[0].copies
+			? copiesOnlyPart(ctx.view, item.plate)
+			: null
 	);
 	const copiesOn = $derived(
 		copies ? (printingPieces(ctx.view, copies.slug)?.length ?? copies.left.length) : 0
@@ -216,7 +218,15 @@
 		</p>
 	{/if}
 
-	{#if !compact}
+	{#if item.jobOnly}
+		<p class="nc-jobonly" data-testid="now-job-only">
+			The printer is still running this plate, but none of its parts is marked Printing here (a
+			print was logged or taken off while it ran). Its progress is shown above; nothing needs
+			starting or finishing.
+		</p>
+	{/if}
+
+	{#if !compact && !item.jobOnly}
 		<div class="now-step">
 			<div class="now-step-title">1 · Sent to printer</div>
 			<div class="now-grid">
@@ -271,27 +281,29 @@
 		</div>
 	{/if}
 
-	<div class="now-timer">
-		{#if item.startedAt}
-			<span class="now-elapsed">{fmtDur(elapsedMs)}</span> elapsed ·
-			{#if estMs}
-				{#if leftMs > 0}~{fmtDur(leftMs)} left{pace ? ' at your pace' : ''}, done around {etaTxt}{:else}past
-					the ~{fmtH(estMs / 1000)} estimate{/if}
+	{#if !item.jobOnly}
+		<div class="now-timer">
+			{#if item.startedAt}
+				<span class="now-elapsed">{fmtDur(elapsedMs)}</span> elapsed ·
+				{#if estMs}
+					{#if leftMs > 0}~{fmtDur(leftMs)} left{pace ? ' at your pace' : ''}, done around {etaTxt}{:else}past
+						the ~{fmtH(estMs / 1000)} estimate{/if}
+				{/if}
+			{:else}
+				Estimate {item.estSource === 'manual'
+					? 'you entered'
+					: item.estSource === 'slicer'
+						? 'from your slicer'
+						: item.estSource === 'learned'
+							? 'from your slice'
+							: "from the template's profile"}: ~{fmtH(estMs / 1000)}. Set the start time to see a
+				countdown.
 			{/if}
-		{:else}
-			Estimate {item.estSource === 'manual'
-				? 'you entered'
-				: item.estSource === 'slicer'
-					? 'from your slicer'
-					: item.estSource === 'learned'
-						? 'from your slice'
-						: "from the template's profile"}: ~{fmtH(estMs / 1000)}. Set the start time to see a
-			countdown.
-		{/if}
-	</div>
+		</div>
+	{/if}
 
-	<div class="now-foot">
-		{#if !compact}
+	<div class="now-foot" class:nc-empty={item.jobOnly && !compact}>
+		{#if !compact && !item.jobOnly}
 			{#if item.pieces.length}
 				<span
 					>Only these pieces are on the printer; grams and time are their share by piece count, so
@@ -309,7 +321,7 @@
 		{/if}
 		{#if plate}
 			<div class="now-actions">
-				<PlateControl {plate} size="md" />
+				{#if !item.jobOnly}<PlateControl {plate} size="md" />{/if}
 				{#if compact}
 					<a
 						class="btn ghost nc-text"
@@ -349,6 +361,14 @@
 		border-radius: var(--r-pill);
 		letter-spacing: 0.02em;
 		text-transform: none;
+	}
+	.nc-empty {
+		display: none;
+	}
+	.nc-jobonly {
+		margin: 0;
+		font-size: var(--fs-sm);
+		color: var(--muted);
 	}
 	.nc-pieces {
 		margin: 0;

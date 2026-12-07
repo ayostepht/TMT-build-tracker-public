@@ -128,15 +128,8 @@
 				pieces' share by count, so treat them as approximate.
 			</li>
 			<li>
-				<b>A part whose pieces are on more than one plate</b> is tracked plate by plate. Each plate
-				can record which pieces it carries, and marking, starting or logging that plate then covers
-				only its own pieces. The part's row under the plate shows <b>n of y pieces</b>, and the part
-				is <b>Printed</b> when its last piece is. To set it, tick the pieces under
-				<b>Pieces of … on this plate</b> in the upload review (<b>Use these plates</b>; it is filled
-				in from the names in your file), or open <b>Pieces on this plate…</b> in the part's menu on the
-				Print tab for a build that already has its plates. Plates the app arranges record their pieces
-				themselves when the piece names allow it. Print logs you already made are kept as they are: undo
-				one and log it again if it should count for one plate only.
+				<b>A part whose pieces are on more than one plate</b> is tracked plate by plate. See
+				<a href="#split-parts">A part on several plates</a> below.
 			</li>
 			<li>
 				<b>Undo.</b> Logging a print, starting a plate, taking a plate off the printer (choose
@@ -161,6 +154,113 @@
 			</li>
 			<li>
 				On the team page, <b>Details</b> on a Now printing card opens that build's Print tab.
+			</li>
+			<li>
+				A print that is still running on a linked printer always keeps its card. If its plate has no
+				part marked <b>Printing</b> any more (you logged it while the printer was still going), the
+				card shows only the printer's progress and camera, with <b>Not this plate</b> to unlink the job.
+				It has no start or finish buttons.
+			</li>
+		</ul>
+		<h3 id="split-parts">A part on several plates</h3>
+		<p>
+			A part with several pieces (Harness and Straps, for example) can be sliced onto more than one
+			plate. Say which pieces are on which plate and each plate is tracked on its own. There are
+			four ways to do it.
+		</p>
+		<ul class="help-list">
+			<li>
+				<b>Print tab:</b> open the status menu of the plate (or of the part) and choose
+				<b>Pieces on this plate…</b>
+				(or <b>Pieces per plate…</b> in the part's menu when it is not listed under a plate). In
+				<b>Pieces of … per plate</b>, choose a plate for every piece and press <b>Save</b>.
+				<b>Whole part on every plate</b> undoes it.
+			</li>
+			<li>
+				<b>Upload review, new plates:</b> with <b>Use these plates</b>, each plate lists
+				<b>Pieces of … on this plate</b>, filled in from the object names in your file. Tick each
+				piece on exactly one plate. The upload cannot be applied until it adds up.
+			</li>
+			<li>
+				<b>Upload review, your own plates:</b> with
+				<b>Keep my plates, only learn times and grams</b>, the same list appears for a part that
+				sits on two or more of your plates. It is filled in from the object names in your file, or
+				from the split already recorded. Nothing is recorded until you tick
+				<b>Record these pieces of … on …</b>. If the list is not complete, the upload still goes
+				through without it. A part that is <b>Printing</b>, <b>Printed</b>, partly ticked off or in
+				the print log is left alone, with a note that points to <b>Pieces on this plate…</b>.
+			</li>
+			<li>
+				<b>Arranging plates:</b> the app fills it in for you only when it can pair every piece in the
+				layout with the part's pieces by name. If it cannot, nothing is set and the part counts as a whole.
+			</li>
+		</ul>
+		<p>
+			Under each plate, the part's row then shows that plate's own status, <b>n of y pieces</b> (y
+			is the pieces on that plate) and that plate's share of the grams. Starting or logging a plate
+			counts only its pieces, and the part is <b>Printed</b> when every piece is ticked.
+		</p>
+		<ul class="help-list">
+			<li>
+				Every piece is on exactly one plate. Print logs you made before stay as they are: undo one
+				and log it again if it should count for one plate only.
+			</li>
+			<li>
+				It cannot be changed while the part is <b>Printing</b> (take it off the printer first), in a Studio
+				draft, or when a plate holding the part prints more than once.
+			</li>
+			<li>
+				Only one plate of such a part can be printing at a time, on any printer. Start the next one
+				once the first is logged or taken off.
+			</li>
+		</ul>
+		<h3>How many tires in this print?</h3>
+		<p>
+			A chair has 16 tires, and they need not print together. When a plate holds only the tires, the
+			app asks <b>How many tires in this print?</b> before it links, starts or logs a print of it.
+			The field starts at all that are left (<b>of N left</b>) and takes 1 up to that number.
+		</p>
+		<ul class="help-list">
+			<li>
+				You are asked when you pick the tires plate in <b>Link to plate…</b> for a printer's job (or
+				press <b>Change number…</b> when confirming the app's guess), when you set the plate to
+				<b>Printing</b>, and when you log it. This works from the team page as well as the Print
+				tab.
+				<b>Change…</b> on the Now printing card changes the number later.
+			</li>
+			<li>
+				Only that many tires are marked printing or logged, with that share of the plate's grams
+				(grams you type win). The Now printing card shows <b>n of 16 pieces</b>, and the rest stay
+				<b>To print</b> for the next print. The tires are <b>Printed</b> when all 16 are logged.
+			</li>
+			<li>
+				Only one tires print can be tracked at a time: log or dismiss the first before linking
+				another. A print the app logs by itself takes all the tires that are left.
+			</li>
+		</ul>
+		<h3>Number of prints for a plate</h3>
+		<p>
+			Some plates have to be printed more than once. A plate heading in the Print tab then says
+			<b>Print 2 times · 1 of 2 done</b>, and the Files tab's plate card has a <b>Change</b> button.
+			To set it, open the plate's status menu and choose <b>Number of prints…</b>, type a whole
+			number from 1 to 20 and press <b>Save</b>. Editors can do this.
+		</p>
+		<ul class="help-list">
+			<li>
+				The plate's total time and filament stay the same and are shared out between the prints. The
+				sheet shows what each print then takes (<b>Each of the 2 prints: about …</b>), and the Now
+				printing card shows <b>Run 1 of 2</b>.
+			</li>
+			<li>
+				Part statuses follow the logs. With more prints, a plate that was done goes back to
+				<b>Printing</b> (between prints) until the extra ones are logged. With fewer, it is done as soon
+				as the logged prints reach the number. It cannot go below the successful prints already logged.
+			</li>
+			<li>
+				It is fixed for the tires (they count pieces instead), for plates whose parts print in runs
+				of their own, for plates the app arranged for your printer (arrange them again), for a plate
+				that holds only some pieces of a part, while part of the plate is printing, and when the
+				plate has logs for only some of its parts or pieces.
 			</li>
 		</ul>
 		<h3>Printer badges</h3>
