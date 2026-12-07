@@ -279,6 +279,18 @@ skip)` (inside another mutation, no activity row). A Printing or live part is re
   view exposes `PartState.logTicks` and keeps them out of `comps`). `recomputeParts` and
   `setStatus` → To print clear exactly those ticks; a `comps` patch without `logTicks` ends
   the record; writers carry it with `carryLogTicks`. Rows with no record behave as before.
+- **Finished builds:** `domain/finished.ts` holds the one definition (`isFinishedBuild`:
+  phase `done` and nothing left to print) and the reopen rule (`shouldReopen`).
+  `reopenFinished` runs in `mutateBuild` and `mutateBuildSystem`, in the same change: a
+  `done` build that had nothing left and gets something to print returns to `printing`,
+  and the activity entry carries `reopened: true`. A build is never moved to `done`
+  automatically. `server/builds/list.ts` gives each row `BuildRow.finished`; `menuBuilds`
+  filters finished builds out before the limit of six.
+- **Job-only Now printing card:** `nowPrinting(view)` in `domain/now.ts` builds one card per
+  plate with a Printing part, plus one job-only card per plate in `view.liveJobPlates` that
+  has none. `NowCard.svelte` hides the state controls when `jobOnly` is set (progress,
+  camera, "Not this plate"). `e2e/now-job-split-plate.spec.ts` makes its job from a "Not
+  connected" printer plus one inserted `printer_jobs` row (the row needs an app-supplied id).
 
 ## Plates and 3MF (`plates-3mf`)
 
@@ -986,6 +998,10 @@ can also be added "not connected" (kind `manual`) to log prints by hand.
   `landing/next-up.ts`). `/builds` is "All builds" grouped by chapter.
 - Wizard blocks Files without a printer; `POST /api/builds` with a `designId` starts the
   wizard. Finish folds steps that were done when the page opened.
+- **Finished builds in the lists:** the layout load returns only unfinished builds for the
+  Builds menu; the team page keeps finished builds in a collapsed "Finished (n)" group and
+  "All builds" lists them after the active ones. The Help page has sections for a part on
+  several plates, the tires question and a plate's number of prints.
 
 ## Release and deployment (`release-pwa`)
 
