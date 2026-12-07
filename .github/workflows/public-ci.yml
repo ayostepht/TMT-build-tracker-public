@@ -10,8 +10,8 @@ name: public-ci
 # change detection failed, or when e2e was due and a shard failed, was cancelled or was skipped.
 # Docs-only pull requests: `changes` lists the files a pull request changes (the merge commit
 # against its first parent, the base tip) and sets docs_only=true only when there is at least one
-# file and every file is in the docs set (docs/, .claude/, Markdown directly under .github/ or at
-# the repository root, LICENSE). Nothing in the docs set is read by the tests, the build or the
+# file and every file is in the docs set (docs/, Markdown directly in .claude/agents/ or .github/,
+# Markdown at the repository root, LICENSE). Nothing in the docs set is read by the tests, the build or the
 # image; Markdown below src/, e2e/, scripts/ and so on is code (a test reads one) and counts as a
 # code change. Then `test` only runs Prettier on the changed files, the shards are not run and
 # `image` does not build. All three jobs still start and end green, so the required checks keep
@@ -64,21 +64,27 @@ jobs:
             count=0
             # --no-renames lists both sides of a rename; deleted files count too. -z keeps odd
             # file names (spaces, newlines) in one piece.
+            # The list goes to a file first so a failing `git diff` stops the step (a process
+            # substitution would hide its exit status).
+            git diff --name-only --no-renames -z HEAD^1 HEAD > "$RUNNER_TEMP/changed-files"
             while IFS= read -r -d '' f; do
               count=$((count + 1))
               case "$f" in
                 # Keep in sync with the header comment. A `.md` below src/, e2e/, scripts/ and so
                 # on is code (a unit test reads one), so Markdown counts only at the root,
-                # directly under .github/, and under docs/ and .claude/.
+                # directly under .github/ and .claude/agents/, and under docs/. Anything else
+                # under .claude/ (settings, hooks, commands) is code.
                 */../* | ../*) docs_only=false ;;
-                docs/* | .claude/*) ;;
+                docs/*) ;;
+                .claude/agents/*/*) docs_only=false ;;
+                .claude/agents/*.md) ;;
                 .github/*/*) docs_only=false ;;
                 .github/*.md) ;;
                 */*) docs_only=false ;;
                 *.md | LICENSE) ;;
                 *) docs_only=false ;;
               esac
-            done < <(git diff --name-only --no-renames -z HEAD^1 HEAD)
+            done < "$RUNNER_TEMP/changed-files"
             [ "$count" -gt 0 ] || docs_only=false
             echo "$count changed file(s), docs_only=$docs_only"
           fi
@@ -135,7 +141,11 @@ jobs:
         # Existing changed files only; Prettier skips files it has no parser for or that
         # .prettierignore lists. Same check as `npm run lint`, limited to the pull request. The
         # root config is passed explicitly so a config file added by the pull request is ignored.
-        run: git diff --name-only --no-renames --diff-filter=d -z HEAD^1 HEAD | xargs -0 -r npx prettier --config prettier.config.js --no-editorconfig --check --ignore-unknown --no-error-on-unmatched-pattern --
+        # The list goes to a file first: the default shell is `bash -e` without pipefail, so a
+        # failing `git diff` in a pipe would pass silently.
+        run: |
+          git diff --name-only --no-renames --diff-filter=d -z HEAD^1 HEAD > "$RUNNER_TEMP/changed-files"
+          xargs -0 -r npx prettier --config prettier.config.js --no-editorconfig --check --ignore-unknown --no-error-on-unmatched-pattern -- < "$RUNNER_TEMP/changed-files"
       - name: Install
         if: ${{ needs.changes.outputs.docs_only != 'true' }}
         run: npm ci --no-audit --no-fund
