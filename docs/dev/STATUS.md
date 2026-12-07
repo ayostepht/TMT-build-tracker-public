@@ -83,8 +83,7 @@ the sibling repository [ayostepht/TMT-Build-Tracker](https://github.com/ayosteph
   temperature only; a refused subscribe means no chamber. Open: no e2e or screenshot harness
   for the live panel; confirm on the maintainer's printer after the pull.
 - **A split part on a build from before `0004`** (#68) [build-state, plates-3mf]: it is
-  tracked whole on every plate until "Pieces on this plate…" records the split; "Keep my
-  plates" records no pieces (change approved, in work). Part rows under a plate show that
+  tracked whole on every plate until "Pieces on this plate…" records the split; "Keep my plates" records pieces when the maker confirms the pieces list in the upload review (#77, b941c02, not yet on the live site; only for a part not started, with every holding plate matched by the file; the server checks it under the build lock). Open there: a hand-Printed part is not offered; the Help page does not mention it; not tried with a real sliced file. Part rows under a plate show that
   plate's own figure (`partRowGrams`; a shared plate shows the part's share, marked `~`; the
   piece-count share only without a figure). The Files tab heading adds a pieces count on a
   tires-only plate and on a plate holding only a split part. Fixed in #72 (d233726, live since the

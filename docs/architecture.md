@@ -487,6 +487,12 @@ skip)` (inside another mutation, no activity row). A Printing or live part is re
   (`domain/printer-match.ts`) links by name.
 - `learnPartProfiles` (`domain/part-profile.ts`) gives a plate's grams only to roles its
   parts have (stray slicer slots are skipped unless no slot matches).
+- **"Keep my plates" pieces (#77):** `domain/upload-pieces.ts` also owns the match and
+  eligibility for the print-template mode (`matchesOwnPlate`, `matchedPlates`,
+  `keepPlatePieces`). `applyUpload` in template mode reads `partPieces` (never with
+  `arrange`) through `recordKeptPieces`, after the own-figures update, under the build
+  lock; `ApplyResult.pieceParts` and the `plates.template` activity payload carry the
+  count. `e2e/keep-plates-pieces.spec.ts`.
 - **Pieces of a part per plate:** `domain/upload-pieces.ts` (`splitCandidates`,
   `matchPieceIndex`, `prefillPieces`, `checkUploadPieces`) feeds the picker in
   `PlateUpload.svelte` (test ids `upload-pieces`, `upload-piece`, `pieces-blocked`) and the
