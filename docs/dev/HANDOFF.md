@@ -64,11 +64,14 @@ _Updated 2026-12-07. Rewrite in place; see "Handoff doc" in `CLAUDE.md`. Durable
     three on `main` without the branch, or in CI.
   - The branches `screenshots/now-job-only-card` and `screenshots/finished-builds` only hold
     the pull requests' images and can be deleted by the maintainer.
-- **A coordinator is active (2026-12-07):** the session titled "Repository handoff
-  coordination", named by the maintainer; it runs both repositories (rules in the sibling's
-  `CLAUDE.md`, "Several sessions") and did not take the trust card, so facilitators can
-  message it and check-ins wake it. The session before it ("Coordinator review and
-  facilitator work") is idle.
+- **No coordinator is active (since 2026-12-07, evening).** The last one, the session titled
+  "Repository handoff coordination", ran both repositories (rules in the sibling's
+  `CLAUDE.md`, "Several sessions") and closed its work on the maintainer's word; both of
+  its facilitator sessions are finished. The next coordinator is a new session that the
+  maintainer names; it does not take the trust card and writes a HELLO block for the Unraid
+  session first. Notes for it are in the sibling's handoff ("Notes for the next
+  orchestrator"): this repository has no `.claude/settings.json`, so a facilitator started
+  here is asked before it may message another session.
 - **Port of the sibling's changes since its #151 (2026-12-06).** A project-manager session
   ran two sub-sessions and writes this file. Nothing goes to the sibling from this work.
   - **Merged: #59** (73dd6ac, no migration; sibling #115, #155, #160): one status badge on
@@ -317,7 +320,8 @@ _Updated 2026-12-07. Rewrite in place; see "Handoff doc" in `CLAUDE.md`. Durable
    time is about 322 h after #52, and sign-in after the framework updates.
 2. Port from the sibling, each its own pull request: its #186 (planner version 4: new plans
    hold all 16 tires on kit-pack installs; the version bump and the stored-version compare
-   go together) and a "one live job per printer" guard (its #182 relies on SQLite's single
+   go together; the maintainer said no to starting it on 2026-12-07, so it waits for their
+   word) and a "one live job per printer" guard (its #182 relies on SQLite's single
    writer; here it needs a per-printer advisory lock in the transaction, or a partial
    unique index after a clean-up of existing rows, which is a migration). The sibling has
    the keep-alive default, the e2e read retry and the test temp root since its #181.
@@ -325,7 +329,7 @@ _Updated 2026-12-07. Rewrite in place; see "Handoff doc" in `CLAUDE.md`. Durable
    two-print grams for one rims print; a logged run's `partSlugs` are validated against the
    build, not the plate; a job's stored piece list is not trimmed by a hand tick; the H2D
    tires footprint in the kit data; `docs/architecture.md` sections for everything since
-   #12 (none were written: arranger, plan cache, piece prints, pool lifecycle, demo spares,
+   #12 (only #81 and #82 have entries; none were written for: arranger, plan cache, piece prints, pool lifecycle, demo spares,
    team exit, keep-alive).
 4. With the maintainer: does "same filament" for a join mean the same role or the same
    colour and material; `DATABASE_PREPARE=on` as a try-and-see and the Supabase pool size;
