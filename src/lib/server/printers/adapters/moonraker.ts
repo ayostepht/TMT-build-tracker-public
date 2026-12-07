@@ -104,14 +104,73 @@ const BASE_OBJECTS = {
 	extruder: ['temperature', 'target'],
 	heater_bed: ['temperature', 'target']
 };
-/** The chamber thermometer (some printers have one); subscribed to only when the printer lists it. */
+/** The most common chamber thermometer name (COSMOS lists it); the first preference. */
 export const CHAMBER_OBJECT = 'temperature_sensor chamber';
-/** What the extra objects are asked for: only the chamber temperature. */
-const extraObjects = (listed: Set<string>): Obj =>
-	listed.has(CHAMBER_OBJECT) ? { [CHAMBER_OBJECT]: ['temperature'] } : {};
+/**
+ * Klipper object kinds that carry a read-only `temperature` field and are plausible chamber
+ * thermometers, in preference order. Never anything that heats or moves on its own account:
+ * only `temperature` is subscribed.
+ */
+const CHAMBER_KINDS = ['temperature_sensor', 'heater_generic', 'temperature_fan'] as const;
+/**
+ * Names configs commonly give the chamber thermometer, most likely first (compared
+ * case-insensitively). After these, any name containing `chamber` or `enclosure` is a last tier.
+ * Anything else (mcu, host, raspberry_pi, toolhead, nevermore, ...) is never a chamber.
+ */
+const CHAMBER_NAMES = [
+	'chamber',
+	'chamber_temp',
+	'chamber_temperature',
+	'chamber_heater',
+	'chamber_fan',
+	'enclosure',
+	'enclosure_temp',
+	'box'
+];
+/** Plain Klipper names only: the chosen name is echoed into a subscribe, so nothing exotic. */
+const SAFE_OBJECT_NAME = /^[A-Za-z0-9_][A-Za-z0-9_ .-]*$/;
+
+/**
+ * Choose the one chamber thermometer from a printer's object names (untrusted remote input:
+ * non-strings, over-long and odd names are skipped). Order: name tier first (allow-list order,
+ * then the `chamber`/`enclosure` substring tier), then kind (`temperature_sensor`,
+ * `heater_generic`, `temperature_fan`), then alphabetical by full name so the result never depends
+ * on the printer's list order. Undefined when nothing fits.
+ */
+export function pickChamberObject(listed: Iterable<unknown>): string | undefined {
+	let best: { key: string; rank: number; kind: number } | undefined;
+	let seen = 0;
+	for (const o of listed) {
+		if (++seen > MAX_LISTED_OBJECTS) break;
+		if (typeof o !== 'string' || o.length > MAX_OBJECT_NAME) continue;
+		const sp = o.indexOf(' ');
+		if (sp < 1) continue;
+		const kind = CHAMBER_KINDS.indexOf(o.slice(0, sp) as (typeof CHAMBER_KINDS)[number]);
+		const name = o.slice(sp + 1);
+		if (kind < 0 || !SAFE_OBJECT_NAME.test(name)) continue;
+		const lower = name.toLowerCase();
+		let rank = CHAMBER_NAMES.indexOf(lower);
+		if (rank < 0) {
+			if (!lower.includes('chamber') && !lower.includes('enclosure')) continue;
+			rank = CHAMBER_NAMES.length;
+		}
+		if (
+			!best ||
+			rank < best.rank ||
+			(rank === best.rank && (kind < best.kind || (kind === best.kind && o < best.key)))
+		)
+			best = { key: o, rank, kind };
+	}
+	return best?.key;
+}
+/** What the extra objects are asked for: only the chosen chamber's temperature. */
+const extraObjects = (listed: Iterable<unknown>): Obj => {
+	const pick = pickChamberObject(listed);
+	return pick ? { [pick]: ['temperature'] } : {};
+};
 /** Most object names read from `printer.objects.list` (COSMOS lists about 200), and their length. */
 export const MAX_LISTED_OBJECTS = 1000;
-const MAX_OBJECT_NAME = 100;
+export const MAX_OBJECT_NAME = 100;
 
 /** The few numbers read from a file's slicer metadata (`/server/files/metadata`). */
 export interface FileMeta {
@@ -168,7 +227,11 @@ export function normalizeMoonraker(st: Obj, meta?: FileMeta): PrinterStatus {
 	const vs = isObj(st.virtual_sdcard) ? st.virtual_sdcard : {};
 	const ex = isObj(st.extruder) ? st.extruder : {};
 	const hb = isObj(st.heater_bed) ? st.heater_bed : {};
-	const chamber = isObj(st[CHAMBER_OBJECT]) ? (st[CHAMBER_OBJECT] as Obj) : null;
+	// Only subscribed objects are in `st`; the same preference picks the chamber among them.
+	const chamberKey = pickChamberObject(Object.keys(st));
+	const chamberRaw =
+		chamberKey !== undefined && Object.hasOwn(st, chamberKey) ? st[chamberKey] : null;
+	const chamber = isObj(chamberRaw) ? chamberRaw : null;
 	const info = isObj(ps.info) ? ps.info : {};
 	const st0 = typeof ps.state === 'string' ? ps.state : 'standby';
 	const state: PrinterStatus['state'] =
@@ -455,12 +518,7 @@ export function connectMoonraker(cfg: PrinterConfig): AdapterHandle {
 				if (listAnswered || !subscribed) return;
 				listAnswered = true;
 				const names = isObj(m.result) && Array.isArray(m.result.objects) ? m.result.objects : [];
-				const listed = new Set(
-					names
-						.slice(0, MAX_LISTED_OBJECTS)
-						.filter((n): n is string => typeof n === 'string' && n.length <= MAX_OBJECT_NAME)
-				);
-				const extra = extraObjects(listed);
+				const extra = extraObjects(names.slice(0, MAX_LISTED_OBJECTS));
 				if (Object.keys(extra).length) {
 					withExtra = true;
 					sendSubscribe(extra);

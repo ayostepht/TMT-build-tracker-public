@@ -19,7 +19,7 @@ export interface MockOpts {
 	status?: unknown;
 	/** `printer.objects.list`: the names, an error, or never an answer. */
 	objects?: string[] | 'error' | 'silent';
-	/** Refuse a subscribe that asks for the chamber sensor. */
+	/** Refuse a subscribe that asks for a chamber object (any kind: sensor, generic heater, fan). */
 	refuseChamber?: boolean;
 	/** `/server/files/metadata`: a JSON value, raw text, or a bare status code. */
 	metadata?: (url: URL) => unknown | number;
@@ -40,7 +40,12 @@ export async function linkMock(opts: MockOpts, cleanup: (() => unknown)[]) {
 		} else if (m.method === 'printer.objects.subscribe') {
 			const asked = m.params.objects as Record<string, unknown>;
 			subscribes.push(asked);
-			if (opts.refuseChamber && 'temperature_sensor chamber' in asked)
+			if (
+				opts.refuseChamber &&
+				Object.keys(asked).some((k) =>
+					/^(temperature_sensor|heater_generic|temperature_fan) /.test(k)
+				)
+			)
 				return sendJson(sock, { jsonrpc: '2.0', id: m.id, error: { code: -32602 } });
 			sendJson(sock, { jsonrpc: '2.0', id: m.id, result: { status: opts.status ?? {} } });
 		}

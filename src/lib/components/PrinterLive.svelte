@@ -100,6 +100,9 @@
 			>{/if}
 		{#if live?.nozzleC !== undefined}<span>Nozzle {Math.round(live.nozzleC)}°</span>{/if}
 		{#if live?.bedC !== undefined}<span>Bed {Math.round(live.bedC)}°</span>{/if}
+		{#if live?.chamberC !== undefined}<span data-testid="live-chamber"
+				>Chamber {Math.round(live.chamberC)}°</span
+			>{/if}
 		{#if ctx.canEdit}<button class="btn ghost sm" type="button" disabled={busy} onclick={unlink}
 				>Not this plate</button
 			>{/if}
