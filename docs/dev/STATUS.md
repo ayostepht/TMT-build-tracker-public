@@ -68,6 +68,27 @@ the sibling repository [ayostepht/TMT-Build-Tracker](https://github.com/ayosteph
 
 ## Open items
 
+- **CI** (#69, 2026-12-07) [release-pwa]: `public-ci` runs e2e as four shards
+  `e2e-shard (N/4)`, each with its own Postgres service, `tmt_e2e` database and server; the
+  job `e2e` is the summary and keeps its name. A `changes` job marks a pull request docs-only
+  when every file is under `docs/`, is Markdown directly in `.claude/agents/` or `.github/`,
+  is root Markdown or is `LICENSE`; then only Prettier runs and the check names still end in
+  success. Every push to `main` runs everything and publishes. Push to green is about 13 to
+  15 minutes (33 to 40 before); 431 tests, as unsharded. Open: the docs-only path is unproven
+  on GitHub until the first docs pull request; `e2e/shell.spec.ts:75` timed out once in shard
+  4 and passed on retry [e2e-playwright]; shard 1 is about 5 minutes longer than the others.
+- **Chamber temperature** (#67) [printers]: the Now printing live panel shows it
+  (`data-testid="live-chamber"`) for every connection type; Klipper through a link picks one
+  chamber thermometer from the object list (`pickChamberObject`) and subscribes to its
+  temperature only; a refused subscribe means no chamber. Open: no e2e or screenshot harness
+  for the live panel; confirm on the maintainer's printer after the pull.
+- **A split part on a build from before `0004`** (#68) [build-state, plates-3mf]: it is
+  tracked whole on every plate until "Pieces on this plate…" records the split; "Keep my
+  plates" records no pieces (change approved, in work). Part rows under a plate show that
+  plate's own figure (`partRowGrams`; a shared plate shows the part's share, marked `~`; the
+  piece-count share only without a figure). The Files tab heading adds a pieces count on a
+  tires-only plate and on a plate holding only a split part. Open: stale ticks after a
+  deleted whole-plate log (fix chosen, in work).
 - **Tire counts and number of prints** (#64; sibling #167, #172) [build-state, printers]:
   the tires are generated pieces ("Copy n of 16") on any plate holding only them
   (`copyPieces` in `builds/view.ts`); the total comes from `copiesTotal`
