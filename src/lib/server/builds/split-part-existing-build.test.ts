@@ -203,7 +203,7 @@ describe('a. marking the part Printed from one plate marks it on both', () => {
 		expect(v.runs).toEqual([]);
 	});
 
-	it('"Keep my plates" with the same two file plates gives each its own grams but records no pieces', async () => {
+	it('"Keep my plates" without confirmed pieces gives each plate its own grams but records no pieces', async () => {
 		const id = await oldBuild([60, 100]);
 		const r = await applyFile(id, [67, 120], 'template');
 		expect(r).toMatchObject({ mode: 'template', ownFigurePlates: 2 });

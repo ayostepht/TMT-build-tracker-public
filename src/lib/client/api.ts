@@ -454,6 +454,7 @@ export const applyPlateUpload = (
 		/**
 		 * "plates" mode: plate number -> part slug -> piece indexes (into the part's components) for a part that
 		 * sits on two or more of the new plates. Every piece on exactly one plate (400 with the reason otherwise).
+		 * "template" mode: only parts the maker confirmed, on all the plates that hold them; nothing sent = nothing recorded.
 		 */
 		partPieces?: Record<number, Record<string, number[]>>;
 	}
@@ -471,6 +472,8 @@ export const applyPlateUpload = (
 		customPlates: number;
 		/** 'template': uploaded plates that took their own file plate's time and grams. */
 		ownFigurePlates?: number;
+		/** 'template': parts whose pieces per plate were recorded with this apply (the maker confirmed them). */
+		pieceParts?: number;
 	}>('POST', `${b(buildId)}/plates/upload/${encodeURIComponent(uploadId)}/apply`, body);
 /** Forget the per-part data learned from a sliced file (plates stay). */
 export const forgetPrintTemplate = (buildId: string) =>
