@@ -21,8 +21,10 @@ repository was split off on 2026-11-19) is in the sibling repository,
   lists and return to printing when something is left to print). No migration (journal stays
   at 5), after a `pg_dump` and a tar of `/data` (21:44 UTC). Live: healthy at revision
   bdd09d9, health, `/login` and `/demo` 200, 39 tables with equal row counts before and
-  after, a clean log. Rollback: `sha-1aff4b3`, no database restore. The maintainer said go;
-  the five signed-in checks are not reported yet.
+  after, a clean log. Rollback: `sha-1aff4b3`, no database restore. The maintainer said go
+  and confirmed all five signed-in checks the same day (finished builds in "Finished (n)" and
+  out of the Builds menu, a reprint bringing one back, the job-only Now printing card on a
+  real linked print, the Help sections).
 - **Sixteenth deploy, 2026-12-07 16:59 UTC.** Image `sha-1aff4b3` (= `latest`, `main`
   1aff4b3: #77 at b941c02 plus docs only; digest `sha256:ba9f8f40…eba21b831e`, CI run
   47864540256): "Keep my plates" can record which pieces of a part are on which plate. No
