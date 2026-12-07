@@ -1,6 +1,6 @@
 # Orchestrator handoff
 
-_Updated 2026-12-06. Rewrite in place; see "Handoff doc" in `CLAUDE.md`. Durable facts go to
+_Updated 2026-12-07. Rewrite in place; see "Handoff doc" in `CLAUDE.md`. Durable facts go to
 `docs/dev/STATUS.md`._
 
 ## Rules in force right now
@@ -68,6 +68,19 @@ _Updated 2026-12-06. Rewrite in place; see "Handoff doc" in `CLAUDE.md`. Durable
     (`comp: { index, on }`) that `updatePart` merges under the build lock
     (`mergePieceTick`); the whole-map `comps` body stays for old clients and can go after
     enough deploys. This was the "flaky" `print-some-pieces.spec.ts` test.
+  - **Merged: #64** (fa6c6b8, 2026-12-07, no migration; sibling #167 and #172): the tires
+    are 16 pieces whatever number a print holds; the count is asked from the Overview, the
+    Print tab and when a printer job is linked or confirmed; a plate's number of prints can
+    be changed (`PATCH /api/builds/[id]/plates/[number] {runs}`, activity `plate.runs`);
+    one tires print at a time (409). The hand confirm and the automatic log of a printer
+    job now each run in one transaction under the build lock with the job row locked. Demo
+    users may set a count, pieces and a plate's number of prints on their sandbox build;
+    printer job routes keep `requireNotDemo`. Verifier and two security reviews passed.
+    Left out: six printer-job scenarios of the sibling's `tire-counts-printer.spec.ts`
+    (e2e here cannot create a printer job; unit tests in
+    `src/lib/server/printers/jobs.copies.test.ts` cover them); nothing ran against a real
+    printer or link. Found, not fixed, in STATUS "Open items". A session coordinating both
+    repositories ran this port and merged it.
   - **Sibling:** a session there ports the tick fix and the `Outcome.skip` hardening on its
     branch `fix/piece-tick-lost-update`; its pull request waits behind that repository's
     tire-count fix, and its own orchestrator decides the order.
@@ -201,15 +214,20 @@ _Updated 2026-12-06. Rewrite in place; see "Handoff doc" in `CLAUDE.md`. Durable
 
 ## Next step
 
-0. **Deploy:** `main` holds #57 to #61, not yet pulled. The image carries migration
+0. **Deploy:** `main` holds #57 to #61 and #64 (fa6c6b8, image `sha-fa6c6b8`), not yet
+   pulled. The image carries migration
    `0004`: follow "For the session that upgrades the live site" under State (backup,
    rehearsal on a restored copy, then pull; rollback image `sha-807bc50`). Then the checks
    with the maintainer listed there, and whether their split Harness and Straps shows under
    both plates (#57).
 1. Not confirmed by the maintainer from earlier deploys: that their build's total print
    time is about 322 h after #52, and sign-in after the framework updates.
-2. Offer the sibling's developer, as pull requests into its `edge` (its developer merges):
-   the keep-alive default and e2e read retry (#32) and the test temp cleanup (#35).
+2. Port from the sibling, each its own pull request: its #183 (a running, linked print
+   always has a Now printing card; Help sections for split parts, tires and number of
+   prints) and a "one live job per printer" guard (its #182 relies on SQLite's single
+   writer; here it needs a per-printer advisory lock in the transaction, or a partial
+   unique index after a clean-up of existing rows, which is a migration). The sibling has
+   the keep-alive default, the e2e read retry and the test temp root since its #181.
 3. Small follow-ups in STATUS, each its own pull request: `printer-match.ts` uses the
    two-print grams for one rims print; a logged run's `partSlugs` are validated against the
    build, not the plate; a job's stored piece list is not trimmed by a hand tick; the H2D
