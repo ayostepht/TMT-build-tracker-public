@@ -7,6 +7,7 @@
  */
 import { and, desc, eq, inArray, isNotNull, isNull, ne, or } from 'drizzle-orm';
 import { fileMentionsBuild, matchPlate, plateRunGrams } from '#lib/domain/printer-match.ts';
+import { pieceRunGrams } from '#lib/domain/accounting.ts';
 import {
 	betweenRuns,
 	jobNeverStarted,
@@ -19,7 +20,7 @@ import {
 import { releaseUnstarted } from '#lib/domain/recompute.ts';
 import { progressGrams } from '#lib/domain/logrun.ts';
 import { defaultRunParts } from '#lib/domain/run-choice.ts';
-import { platePieces, splitPlates } from '#lib/domain/plate-pieces.ts';
+import { copiesOnlyPart, platePieces, splitPlates } from '#lib/domain/plate-pieces.ts';
 import { sanePrintSeconds, today } from '#lib/domain/format.ts';
 import type { BuildView, PartPatch } from '#lib/domain/types.ts';
 import type { PrinterExpectedView, PrinterJobView, PrinterStatus } from '#lib/printers/status.ts';
@@ -85,6 +86,31 @@ interface Candidate {
 	partSlugs?: string[];
 	/** Pieces of the single chosen part that are on this print ("Print some pieces…"); see `checkPieces`. */
 	comps?: number[];
+	/**
+	 * "How many tires in this print?": resolved to the first `count` pieces still to print on the LOCKED
+	 * view in `attach` (a count of every piece left is a whole-part link with no list).
+	 */
+	count?: number;
+}
+
+/**
+ * "How many tires in this print?": the count as the first `count` pieces still to print of a plate's
+ * copies part (`copiesOnlyPart`: the tires alone on a plate). Never trusts the client's view of what is
+ * left. Null when the count is every piece left (a whole-part print); 400 for a count that is not a
+ * whole number from 1 to the pieces left, and for a plate that is not a copies plate.
+ */
+export function resolveCount(
+	view: BuildView,
+	plateNumber: number,
+	slugs: readonly string[] | undefined,
+	count: unknown
+): number[] | null {
+	const c = copiesOnlyPart(view, plateNumber);
+	if (!c || (slugs && (slugs.length !== 1 || slugs[0] !== c.slug)))
+		throw new ApiError(400, 'A number of pieces only applies to a plate of identical copies');
+	if (typeof count !== 'number' || !Number.isInteger(count) || count < 1 || count > c.left.length)
+		throw new ApiError(400, `The number must be a whole number from 1 to ${c.left.length}`);
+	return count === c.left.length ? null : c.left.slice(0, count);
 }
 
 /** Two piece lists hold the same indexes (order does not matter; jsonb may hand them back reordered). */
@@ -383,6 +409,63 @@ async function heldByOtherJobs(tx: DbOrTx, buildId: string, jobId: string): Prom
 }
 
 /**
+ * One print of a plate of copies (the tires) at a time: the part keeps ONE list of pieces on the printer
+ * (`printing_comps`), so a second job on a second printer could not be told apart from the first and both
+ * logs would count the same pieces. A message when another job of the build (running, or finished and not
+ * logged or dismissed yet) is already linked to the plate's copies part; null when fine. `jobId` is the job
+ * being linked (changing its own count is fine).
+ *
+ * A check before a write: callers run it inside the build's transaction, under the `build:<id>` advisory
+ * lock `mutateBuild` takes, on the locked view (see `attach`), so two links cannot both pass.
+ */
+export async function copiesBusy(
+	db: DbOrTx,
+	view: BuildView,
+	plateNumber: number,
+	jobId: string
+): Promise<string | null> {
+	const plate = view.plates.find((p) => p.number === plateNumber);
+	const slug = plate?.parts.length === 1 ? plate.parts[0] : null;
+	const part = slug ? view.parts.find((p) => p.slug === slug) : null;
+	if (!slug || !part?.copies) return null;
+	const rows = await db
+		.select({ job: printerJobs, name: printers.name })
+		.from(printerJobs)
+		.innerJoin(printers, eq(printers.id, printerJobs.printerId))
+		.where(and(eq(printerJobs.buildId, view.build.id), ne(printerJobs.id, jobId)));
+	const other = rows.find(
+		(r) =>
+			(r.job.partSlugs ?? []).includes(slug) &&
+			(r.job.status === 'printing' || r.job.status === 'paused' || !r.job.runId)
+	);
+	if (!other) return null;
+	return `${part.name} are already on ${other.name} (plate ${other.job.plateNumber}). Only one print of them can be tracked at a time: log or dismiss that print first.`;
+}
+
+/**
+ * Grams a job should be logged with: the pieces' share by count when the job covers some pieces (its own
+ * list), or all that are left of a plate of copies, else the plate's own figure (`plateRunGrams`).
+ */
+function jobRunGrams(
+	view: BuildView,
+	job: Pick<JobRow, 'plateNumber' | 'partSlugs' | 'comps'>
+): number | null {
+	if (job.plateNumber == null) return null;
+	const plate = view.plates.find((p) => p.number === job.plateNumber);
+	const slug =
+		job.partSlugs?.length === 1
+			? job.partSlugs[0]
+			: plate?.parts.length === 1
+				? plate.parts[0]
+				: null;
+	const part = slug ? view.parts.find((p) => p.slug === slug) : null;
+	let pieces = fittingComps(view, job.partSlugs, job.comps);
+	if (!pieces && slug && part?.copies && plate?.parts.length === 1) pieces = piecesLeft(view, slug);
+	if (pieces?.length && slug) return pieceRunGrams(view, job.plateNumber, slug, pieces);
+	return plateRunGrams(view, job.plateNumber, job.partSlugs ?? undefined);
+}
+
+/**
  * Attach a job to a plate: parts go to Printing with the job's start time. Returns false when nothing
  * was linked: an automatic (file name) link never takes a plate of a split part while another plate of
  * it is on a printer, and a hand link in that case is refused with 409 (rolled back).
@@ -421,7 +504,9 @@ async function attach(
 	const body = async (tx: Tx, view: BuildView) => {
 		// A second plate of a split part is refused while another is on a printer. On the locked view and
 		// inside the transaction, under the build lock `mutateBuild` took, so two links cannot both pass.
-		const busy = await splitPlateBusy(tx, view, c.plate, slugs, job.id);
+		const busy =
+			(await splitPlateBusy(tx, view, c.plate, slugs, job.id)) ??
+			(await copiesBusy(tx, view, c.plate, job.id));
 		if (busy) {
 			if (!auto) throw new ApiError(409, busy);
 			linked = false;
@@ -430,7 +515,10 @@ async function attach(
 		// Pieces: on the locked `view`, so the job row and the patches are written from the same list.
 		// A single part split over plates: the job is that plate's still unticked pieces.
 		const plateDefault = slugs.length === 1 ? plateLeftPieces(view, c.plate, slugs[0]) : null;
-		const comps = lockedComps(view, slugs, c.comps, plateDefault);
+		// A count is resolved on the locked view (null: every piece left, an explicit whole-part link).
+		const counted = c.count !== undefined ? resolveCount(view, c.plate, slugs, c.count) : undefined;
+		const comps =
+			counted === null ? null : lockedComps(view, slugs, counted ?? c.comps, plateDefault);
 		// The printer's run time is the plate's own unless the job is a hand-picked part of the plate.
 		const wholePlate = !comps || (!!plateDefault && sameList(comps, plateDefault));
 		await tx
@@ -609,7 +697,7 @@ async function finishJob(
 			return;
 		}
 	}
-	const grams = plateRunGrams(view, job.plateNumber, job.partSlugs ?? undefined);
+	const grams = jobRunGrams(view, job);
 	const settings = await getOrgSettings(db, printer.organizationId);
 	const auto = settings.autoLogPrints && result === 'done';
 	const payload = {
@@ -878,9 +966,13 @@ export async function linkJob(
 	buildId: string,
 	plateNumber: number,
 	partSlugs?: unknown,
-	comps?: unknown
+	comps?: unknown,
+	count?: unknown
 ): Promise<void> {
 	const { job, printer } = await getJobForOrg(db, jobId, orgId);
+	const hasCount = count !== undefined && count !== null;
+	// A job whose print is logged keeps its pieces (change the log instead).
+	if (hasCount && job.runId) throw new ApiError(409, 'This print is already logged');
 	const b = await first(
 		db.select({ org: builds.organizationId }).from(builds).where(eq(builds.id, buildId))
 	);
@@ -900,7 +992,11 @@ export async function linkJob(
 		!!exp?.comps?.length &&
 		sameList(comps as number[], exp.comps) &&
 		!fittingComps(view, chosen, comps as number[]);
-	const pieces = stale ? undefined : checkPieces(view, plateNumber, chosen, comps);
+	if (hasCount && comps !== undefined && comps !== null)
+		throw new ApiError(400, 'Send either comps or count, not both');
+	// Validated here (400 before anything is written); attach resolves it again on the locked view.
+	if (hasCount) resolveCount(view, plateNumber, chosen, count);
+	const pieces = stale || hasCount ? undefined : checkPieces(view, plateNumber, chosen, comps);
 	const status = (printer.lastStatus ?? {
 		state: 'printing',
 		progress: job.progress
@@ -909,7 +1005,13 @@ export async function linkJob(
 		db,
 		printer,
 		job,
-		{ view, plate: plateNumber, partSlugs: chosen, comps: pieces },
+		{
+			view,
+			plate: plateNumber,
+			partSlugs: chosen,
+			comps: pieces,
+			...(hasCount ? { count: count as number } : {})
+		},
 		status,
 		false,
 		userId
@@ -1016,9 +1118,23 @@ export async function confirmJobRuns(
 				: 'Failed';
 	const view = await loadBuildView(db, job.buildId, userId);
 	if (!view) throw new ApiError(404, 'Not found');
+	// "How many tires in this print?" at the log: the first `count` pieces still to print of the plate's
+	// copies part (resolved here, never from the client's list), "all that are left" stored explicitly.
+	const counted = o.count !== undefined && o.count !== null;
+	const copies = counted ? copiesOnlyPart(view, job.plateNumber) : null;
+	if (counted && !copies)
+		throw new ApiError(400, 'A number of pieces only applies to a plate of identical copies');
+	const jb: JobRow = copies
+		? {
+				...job,
+				partSlugs: [copies.slug],
+				comps:
+					resolveCount(view, job.plateNumber, job.partSlugs ?? undefined, o.count) ?? copies.left
+			}
+		: job;
 	// A print of some pieces logs Success or Failed, never a split (the run is of exactly those pieces).
 	if (
-		fittingComps(view, job.partSlugs, job.comps) &&
+		fittingComps(view, jb.partSlugs, jb.comps) &&
 		(result === 'Partial' || (o.split !== undefined && o.split !== null))
 	)
 		throw new ApiError(400, 'Log Success or Failed for a print of some pieces');
@@ -1055,14 +1171,9 @@ export async function confirmJobRuns(
 			: null;
 	const base = runBody(
 		view,
-		job,
+		jb,
 		result,
-		finished
-			? plateRunGrams(view, job.plateNumber, job.partSlugs ?? undefined)
-			: progressGrams(
-					plateRunGrams(view, job.plateNumber, job.partSlugs ?? undefined),
-					job.progress
-				),
+		finished ? jobRunGrams(view, jb) : progressGrams(jobRunGrams(view, jb), job.progress),
 		elapsed,
 		printer.name,
 		new Date(),
