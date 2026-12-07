@@ -14,6 +14,15 @@ repository was split off on 2026-11-19) is in the sibling repository,
 
 ## 2026-12
 
+- **Thirteenth deploy, 2026-12-07 03:53 UTC.** Image `sha-fa6c6b8` (= `latest`, `main`
+  fa6c6b8, digest `sha256:db5486bb…fa861245`): #57 to #61 and #64 (a part on several
+  plates tracked plate by plate, the printer connection type change and Klipper readings,
+  the lost piece tick, the tire counts and a plate's number of prints). **Migration
+  `0004_plate_part_pieces`**, rehearsed first on a restored copy of the live database
+  (journal 4 to 5, every table's row count equal, every plate got `part_pieces = {}`), after
+  a `pg_dump` and a tar of `/data`. Live: health ok, `/login` and `/demo` 200, journal at 5,
+  a clean log. Rollback: `sha-807bc50`, no database restore needed. Nothing checked signed
+  in yet; the maintainer's findings are not in.
 - **Twelfth deploy, confirmed 2026-12-01.** Image `latest` with the code of `main` through
   #55 (4fe5c97): plate times after a print template (#52), dependency updates (#48, #53),
   the setup wizard's single-flight step changes and the longer print-geometry answer time
