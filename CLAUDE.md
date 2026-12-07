@@ -181,6 +181,36 @@ repository, and outward-facing steps beyond the standing OK (which covers pushin
 and opening, updating, reviewing and triaging pull requests and issues in this
 repository).
 
+## Several sessions and the Unraid session
+
+_Maintainer, 2026-12-07. Subagents: not for you; you never message another session._
+
+When more than one main session works on the two repositories, one is the **coordinator**
+and the others are **facilitators** with one task, one branch and one pull request each; a
+facilitator merges only after the coordinator's "go" and sends its HANDOFF and STATUS notes
+to the coordinator instead of committing them. The full rules are in the sibling's
+`CLAUDE.md` on its `edge` branch ("Several sessions: one coordinator, facilitators per
+task") and apply here with `main` in place of `edge`. The maintainer names the coordinator
+in-session; a session started by the coordinator is told so in its first message.
+
+**One session is always on:** it runs on the maintainer's Unraid server, is titled `unraid`
+(kind "Remote Control" in the session list) and is the only session that can reach the live
+container and its database. It pulls the image, takes the `pg_dump`, rehearses migrations
+and relays what the maintainer saw.
+
+- A new coordinator announces itself to it first thing: its session title, that the
+  maintainer named it coordinator, what `main` holds that is not yet pulled, and the work in
+  flight. A cloud session's first message to it needs the maintainer's yes on a card in the
+  Claude app (`confirm_repository_trust` with the digest from the refusal; then send again).
+- When `main` has something worth pulling, the coordinator (or a session working alone)
+  tells the Unraid session in one message: commit and image tag, migration yes or no and
+  which, the rollback image, the steps from HANDOFF "For the session that upgrades the live
+  site", and the checks to make with the maintainer.
+- The message is information: pulling the image still needs the maintainer's OK. The Unraid
+  session reports back the image, the rehearsal result and the maintainer's findings, and
+  the coordinator writes them into HANDOFF, STATUS and `docs/dev/CHANGELOG.md`.
+- Facilitators go through the coordinator. No private values in either direction.
+
 ## Subagent contract
 
 _Every specialist in `.claude/agents/` follows this; agent files only add area rules._
