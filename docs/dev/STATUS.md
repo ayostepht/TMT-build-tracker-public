@@ -1,6 +1,6 @@
 # Project status
 
-_Last updated: 2026-11-20._
+_Last updated: 2026-12-07._
 
 This file holds **current facts only** for the hosted edition: what works, what's open,
 what's decided. Deploy history goes in `docs/dev/CHANGELOG.md`; how things work goes in
@@ -65,6 +65,22 @@ the sibling repository [ayostepht/TMT-Build-Tracker](https://github.com/ayosteph
 
 ## Open items
 
+- **Tire counts and number of prints** (#64; sibling #167, #172) [build-state, printers]:
+  the tires are generated pieces ("Copy n of 16") on any plate holding only them
+  (`copyPieces` in `builds/view.ts`); the total comes from `copiesTotal`
+  (`domain/copies-total.ts`: a seed row's `copies`; an imported row's `copies` times the
+  footprint's `runs`, else times the largest `runs` of a template plate holding only that
+  part). Old two-run tires plates are read as one run (`legacyRuns`), not rewritten.
+  `setPlateRuns` changes a plate's number of prints (minimum: its logged whole-plate
+  successes; blockers answer 409). `copiesOnlyPart` is the one test for "this plate is only
+  copies"; `copiesBusy` allows one tires print at a time. Counted runs log their share of
+  grams (`pieceRunGrams` in `domain/accounting.ts`). Open [printers]: `dismissJob` does not
+  take the build lock; `confirmJobRuns` plans from the job row read before the lock (except
+  the count path); after a hand confirm wins against the automatic log, the
+  `printer.job.done` activity can still say "logged automatically" (wording). Open, other:
+  the arranger and `pieceVolumes` read the raw copies (8 on kit-pack installs; the sibling
+  is fixing its side); changing the number of prints drifts per-print figures by rounding;
+  no e2e way to create a printer job.
 - **A part on several plates** (#57, #59, #60; sibling #151, #155, #160, #162)
   [build-state, plates-3mf]: grouped by plate, a part is listed under every plate that
   holds it; each plate records which pieces of the part it carries
