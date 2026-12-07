@@ -198,16 +198,22 @@ in-session; a session started by the coordinator is told so in its first message
 container and its database. It pulls the image, takes the `pg_dump`, rehearses migrations
 and relays what the maintainer saw.
 
-- A new coordinator announces itself to it first thing: its session title, that the
+- **Cloud sessions do not message it and never ask for the trust card**
+  (`confirm_repository_trust`): a cloud session allowed to reach the maintainer's machines
+  is limited to trusted devices for good, and its facilitators' messages to it are then
+  refused. The channel is the maintainer, with the standard blocks defined in the sibling's
+  `CLAUDE.md` ("The Unraid session": HELLO, DEPLOY, READY, and the Unraid session's REPORT):
+  the coordinator writes a block in a fenced code block, the maintainer pastes it into the
+  Unraid session and pastes its REPORT back. No docs pull requests are used to pass messages.
+- A new coordinator writes the HELLO block in its first reply: its session title, that the
   maintainer named it coordinator, what `main` holds that is not yet pulled, and the work in
-  flight. A cloud session's first message to it needs the maintainer's yes on a card in the
-  Claude app (`confirm_repository_trust` with the digest from the refusal; then send again).
+  flight.
 - When `main` has something worth pulling, the coordinator (or a session working alone)
-  tells the Unraid session in one message: commit and image tag, migration yes or no and
-  which, the rollback image, the steps from HANDOFF "For the session that upgrades the live
-  site", and the checks to make with the maintainer.
-- The message is information: pulling the image still needs the maintainer's OK. The Unraid
-  session reports back the image, the rehearsal result and the maintainer's findings, and
+  writes a READY block: commit and image tag, migration yes or no and which, the rollback
+  image, the steps from HANDOFF "For the session that upgrades the live site", and the checks
+  to make with the maintainer.
+- A READY block is information: pulling the image still needs the maintainer's OK. The Unraid
+  session's REPORT gives the image, the rehearsal result and the maintainer's findings, and
   the coordinator writes them into HANDOFF, STATUS and `docs/dev/CHANGELOG.md`.
 - Facilitators go through the coordinator. No private values in either direction.
 

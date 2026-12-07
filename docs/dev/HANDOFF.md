@@ -103,7 +103,53 @@ _Updated 2026-12-07. Rewrite in place; see "Handoff doc" in `CLAUDE.md`. Durable
     addresses, Spoolman per printer (LAN or Spoolman only).
   - Cloud sessions: the pinned Playwright wants a newer Chromium than the container has;
     agents use an untracked config that only sets `executablePath`. CI is unaffected.
-- **Live since 2026-12-07 03:53 UTC: `main` fa6c6b8, image `sha-fa6c6b8`** (thirteenth
+- **The maintainer's findings on the thirteenth deploy (2026-12-07), and what followed.**
+  Confirmed: sign-in, existing builds unchanged, a split part listed under both plates,
+  re-upload with "Keep my plates" (each plate's own time and grams), quick piece ticks, the
+  tires count question, a plate's number of prints, a connection type switch, the second
+  plate's printer on the Overview; the total print time question is closed (their file
+  gives 403 h). Two things failed and are fixed; the fixes are live since the fourteenth deploy
+  (2026-12-07 14:26 UTC, image `sha-b1456b1`, see `docs/dev/CHANGELOG.md`):
+  - **#67** (29b972f, no migration): no chamber temperature on the Now printing card for
+    Klipper through a link. The live panel (`PrinterLive.svelte`) never had a chamber line
+    for any connection type; the Moonraker adapter also accepted only
+    `temperature_sensor chamber` and now picks one chamber object from the object list
+    (`pickChamberObject`: name first, then kind, then alphabetical). Two security reviews,
+    three lows fixed. Not run against a real printer; no e2e or screenshot of the line (e2e
+    cannot create a printer job here).
+  - **#68** (b1456b1, no migration): marking one plate of a split part Printed marked both.
+    Cause: the build predates `0004`, both plates held `part_pieces = {}` (the whole part),
+    and "Keep my plates" never records pieces (only "Use these plates" does), so the Printed
+    was a whole-part Printed. The way to record a split on such a build is "Pieces on this
+    plate…" in the part's menu. #68 fixes what was wrong around it: a split part's row shows
+    its plate's own grams (`partRowGrams` in `domain/accounting.ts`), and the Files tab
+    heading adds a pieces count (`platePiecesLabel`, test id `plate-pieces`) on a tires-only
+    plate and on a plate holding only a split part.
+  - **In flight, session "Hosted: marking one plate of a split part Printed marks both",
+    two more pull requests in this order.** (1) Stale ticks: deleting a whole-plate Success
+    log, or a hand To print after one, leaves every piece ticked, and stored data cannot tell
+    those ticks from hand ticks; the maintainer chose to record from now on which ticks a
+    whole-plate log newly set (existing jsonb field, no column, no rewrite of old rows) and
+    clear only those. (2) "Keep my plates" records which pieces sit on which plate, prefilled
+    from the file's object names and confirmed by the maker (maintainer approved). Starting
+    rules: nothing recorded without the confirmation; a part is offered only when every plate
+    holding it was matched and the pieces add up to the whole part once; a part that is
+    Printing, has a live job, a tick or a print log is left alone with a pointer to "Pieces
+    on this plate…"; an existing split is kept; the server checks of "Use these plates" are
+    reused. Its pull request has UI and stays open for the maintainer to see screenshots.
+  - **#69** (6a1441e): `public-ci` runs e2e as four shards behind the `e2e` check and has a
+    docs-only fast path for pull requests; see STATUS "CI".
+  - **Open after the fourteenth deploy, with the maintainer, signed in:** "Chamber NN°" on
+    the Now printing card with a print running on the Centauri Carbon (if it is still
+    missing, the printer's own object list shows which `temperature_sensor`,
+    `heater_generic` or `temperature_fan` entry carries the chamber); the tires plate on the
+    Files tab reads "x/1 printed · n/16 pieces"; a split part's row shows its plate's grams.
+    Rollback image `sha-fa6c6b8`.
+  - **A coordinator session runs both repositories** (rules in the sibling's `CLAUDE.md`,
+    "Several sessions"). The present one took the trust card for the Unraid session before
+    the rule changed: its facilitators cannot message it and scheduled check-ins cannot wake
+    it. The next coordinator is a new session that does not take the card.
+- **Before that, from 2026-12-07 03:53 UTC: `main` fa6c6b8, image `sha-fa6c6b8`** (thirteenth
   deploy: #57 to #61 and #64; migration `0004` applied after a rehearsal on a restored copy;
   see `docs/dev/CHANGELOG.md`). Health, `/login`, `/demo` and the journal were checked;
   nothing signed in yet, and the maintainer's findings are not in. Rollback image
@@ -220,15 +266,14 @@ _Updated 2026-12-07. Rewrite in place; see "Handoff doc" in `CLAUDE.md`. Durable
 
 ## Next step
 
-0. **After the thirteenth deploy** (see State), with the maintainer, signed in: on their
-   real Centauri Carbon, chamber temperature, time left, layer total and one switch between
-   link types; the second plate's printer on the Overview; re-upload the sliced file and
-   check each harness plate has its own figures and "n of y pieces"; marking one plate
-   Printed leaves the other unchanged; their split Harness and Straps shows under both
-   plates (#57); the tires count question and a plate's number of prints (#64).
+0. The three signed-in checks of the fourteenth deploy (see State). Then the two pull
+   requests in flight.
 1. Not confirmed by the maintainer from earlier deploys: that their build's total print
    time is about 322 h after #52, and sign-in after the framework updates.
-2. Port from the sibling, each its own pull request: its #183 (a running, linked print
+2. Port from the sibling, each its own pull request: its #186 (planner version 4: new plans
+   hold all 16 tires on kit-pack installs; the version bump and the stored-version compare
+   go together), its #190 and #192 (finished builds step back in the lists; a finished build
+   returns to the printing phase when something is left to print), its #183 (a running, linked print
    always has a Now printing card; Help sections for split parts, tires and number of
    prints) and a "one live job per printer" guard (its #182 relies on SQLite's single
    writer; here it needs a per-printer advisory lock in the transaction, or a partial
