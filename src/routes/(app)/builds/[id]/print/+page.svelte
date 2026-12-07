@@ -9,6 +9,7 @@
 	import PlateTime from '#lib/components/PlateTime.svelte';
 	import PlateGrams from '#lib/components/PlateGrams.svelte';
 	import PlateControl from '#lib/components/PlateControl.svelte';
+	import PlateRuns from '#lib/components/PlateRuns.svelte';
 	import { isSoloPlate } from '#lib/components/solo-plate.ts';
 	import PrinterHint from '#lib/components/PrinterHint.svelte';
 	import PrintToolbar from '#lib/components/PrintToolbar.svelte';
@@ -147,7 +148,7 @@
 
 {#snippet startFor(key: string)}
 	{@const pl = ctx.view.plates.find((p) => String(p.number) === key)}
-	{#if pl}<PlateGrams plate={pl} /><PlateTime plate={pl} /><PlateControl
+	{#if pl}<PlateGrams plate={pl} /><PlateTime plate={pl} /><PlateRuns plate={pl} /><PlateControl
 			plate={pl}
 			badge={!isSoloPlate(pl)}
 		/>{/if}

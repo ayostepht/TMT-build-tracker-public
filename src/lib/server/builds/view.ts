@@ -1,5 +1,6 @@
-import { and, asc, desc, eq, inArray, ne } from 'drizzle-orm';
-import { tickLoggedPieces } from '#lib/domain/actions.ts';
+import { and, asc, desc, eq, inArray, ne, sql } from 'drizzle-orm';
+import { MAX_PIECES, tickLoggedPieces } from '#lib/domain/actions.ts';
+import { readLegacyRuns, readLegacyState } from '#lib/domain/plate-pieces.ts';
 import { filterSteps } from '#lib/domain/assembly.ts';
 import { CUSTOM_SECTION, isCustomSource } from '#lib/domain/custom.ts';
 import { buildStarted, type LiveJobs } from '#lib/domain/started.ts';
@@ -51,6 +52,7 @@ import {
 	templateModels,
 	templatePartPlacements,
 	templateParts,
+	templatePrintGeometry,
 	templatePlateLayouts,
 	templatePlates,
 	templates,
@@ -172,7 +174,7 @@ export async function loadBuildView(
 		buildPartRows,
 		tplPlateRows,
 		layoutRows,
-		rawPlates,
+		storedPlates,
 		profileRows,
 		runRows,
 		actRows,
@@ -186,7 +188,8 @@ export async function loadBuildView(
 		photoRows,
 		handoff,
 		liveJobs,
-		pieceRows
+		pieceRows,
+		geometryRows
 	] = await Promise.all([
 		db
 			.select()
@@ -264,7 +267,21 @@ export async function loadBuildView(
 			.select()
 			.from(buildCustomPieces)
 			.where(eq(buildCustomPieces.buildId, buildId))
-			.orderBy(asc(buildCustomPieces.createdAt), asc(buildCustomPieces.id))
+			.orderBy(asc(buildCustomPieces.createdAt), asc(buildCustomPieces.id)),
+		// Only the piece count and the first piece's copies are read from the footprint jsonb, not the
+		// whole document; a footprint of an unexpected shape yields null, never a cast error.
+		db
+			.select({
+				slug: templatePrintGeometry.slug,
+				pieces: sql<
+					number | null
+				>`CASE WHEN jsonb_typeof(${templatePrintGeometry.footprint} -> 'pieces') = 'array' THEN jsonb_array_length(${templatePrintGeometry.footprint} -> 'pieces') END`,
+				copies: sql<
+					number | null
+				>`CASE WHEN jsonb_typeof(${templatePrintGeometry.footprint} #> '{pieces,0,copies}') = 'number' THEN (${templatePrintGeometry.footprint} #>> '{pieces,0,copies}')::float8 END`
+			})
+			.from(templatePrintGeometry)
+			.where(eq(templatePrintGeometry.templateId, tpl.id))
 	]);
 
 	const design = (b.design ?? null) as {
@@ -328,6 +345,13 @@ export async function loadBuildView(
 	const variantInactive = inactiveSlugs(variantGroups, variantChoices);
 	const variantOf = variantOfPart(variantGroups);
 
+	// A part that is N identical copies of one piece and has no pieces of its own (the tires: 16 of one
+	// footprint) gets N generated pieces, so "Print some pieces…" can take any number of them per print.
+	const copiesOf = new Map<string, number>();
+	for (const r of geometryRows) {
+		const n = r.pieces === 1 ? Math.round(Number(r.copies ?? 1)) : 1;
+		if (n >= 2 && n <= MAX_PIECES) copiesOf.set(r.slug, n);
+	}
 	const allParts: PartDef[] = partRows.map((p) => ({
 		slug: p.slug,
 		name: p.name,
@@ -343,7 +367,7 @@ export async function loadBuildView(
 		brim: p.brim,
 		sourceFile: p.sourceFile,
 		notes: p.notes,
-		components: p.components,
+		...copyPieces(p, copiesOf.get(p.slug)),
 		allowedMaterials: p.allowedMaterials,
 		symmetryGroup: p.symmetryGroup,
 		variantGroup: variantOf.get(p.slug)?.group ?? null,
@@ -422,17 +446,44 @@ export async function loadBuildView(
 		};
 	}
 
-	const runNotes = new Map(tplPlateRows.map((p) => [p.number, p.runNote]));
+	// A run note ("Print twice") describes the kit's own count of prints: once the maker changes a
+	// plate's number of prints it no longer fits and is left out, so the plain "Print N times" shows.
+	const runNotes = new Map(tplPlateRows.map((p) => [p.number, { note: p.runNote, runs: p.runs }]));
 	// Plates copied from a built-in layout take their run note from that layout.
-	const layoutNotes = new Map<string, Map<number, string | null>>();
+	const layoutNotes = new Map<string, Map<number, { note: string | null; runs: number }>>();
 	for (const l of layoutRows)
-		layoutNotes.set(l.key, new Map(l.plates.map((p) => [p.number, p.runNote ?? null])));
-	const noteFor = (source: string | null, number: number): string | null => {
+		layoutNotes.set(
+			l.key,
+			new Map(l.plates.map((p) => [p.number, { note: p.runNote ?? null, runs: p.runs }]))
+		);
+	const noteFor = (source: string | null, number: number, runs: number): string | null => {
 		if (isCustomSource(source)) return null;
-		if (source?.startsWith('layout:')) return layoutNotes.get(source.slice(7))?.get(number) ?? null;
 		if (source?.startsWith('upload:') || source === 'arranged') return null;
-		return runNotes.get(number) ?? null;
+		const n = source?.startsWith('layout:')
+			? layoutNotes.get(source.slice(7))?.get(number)
+			: runNotes.get(number);
+		return n && n.runs === runs ? (n.note ?? null) : null;
 	};
+	// A plate of nothing but copies of one piece (the tires on a two-run plate) is read as ONE run holding
+	// all of them: the maker prints any number of the pieces per print, so the pieces decide when it is
+	// done, not a run count. Its totals stay (per-run figures times the stored runs).
+	const rawPlates = storedPlates.map((p) => {
+		const only = p.parts.length === 1 && allParts.find((x) => x.slug === p.parts[0])?.copies;
+		if (!only || p.perPartRuns || p.runs < 2 || p.source === 'arranged') return p;
+		const k = p.runs;
+		const times = (rec: Record<string, number> | null) =>
+			Object.fromEntries(Object.entries(rec ?? {}).map(([r, g]) => [r, g * k]));
+		return {
+			...p,
+			runs: 1,
+			legacyRuns: k,
+			estSeconds: p.estSeconds ? p.estSeconds * k : p.estSeconds,
+			manualEstSeconds: p.manualEstSeconds ? p.manualEstSeconds * k : p.manualEstSeconds,
+			slicerGrams: p.slicerGrams ? p.slicerGrams * k : p.slicerGrams,
+			slicerByPart: times(p.slicerByPart),
+			filamentGrams: times(p.filamentGrams)
+		};
+	});
 	// Time precedence: a manual entry (build_plates.manual_est_seconds) > slicer (uploaded sliced 3MF) > MakeGood's profile time > our estimate.
 	// Arranged plates carry no time of their own; estimate it from MakeGood's X/P/A times.
 	// The build's print template (per-part data learned from a sliced file) comes before MakeGood's numbers.
@@ -543,7 +594,8 @@ export async function loadBuildView(
 					: base;
 			})(),
 			runs: p.runs,
-			runNote: noteFor(p.source, p.number),
+			...('legacyRuns' in p ? { legacyRuns: p.legacyRuns as number } : {}),
+			runNote: noteFor(p.source, p.number, p.runs),
 			perPartRuns: p.perPartRuns,
 			parts: p.parts,
 			partPieces: p.partPieces ?? {},
@@ -560,7 +612,7 @@ export async function loadBuildView(
 		.map((p) => ({ ...p, parts: p.parts.filter((s) => !inactive.has(s)) }))
 		.filter((p) => p.parts.length > 0);
 
-	const runs: PrintRun[] = runRows.map(({ r, userName }) => ({
+	const rawRuns: PrintRun[] = runRows.map(({ r, userName }) => ({
 		id: r.id,
 		plateNumber: r.plateNumber,
 		partSlug: r.partSlug,
@@ -577,6 +629,8 @@ export async function loadBuildView(
 		note: r.note,
 		createdAt: r.createdAt ? r.createdAt.getTime() : null
 	}));
+	// Old whole-plate logs of a copies plate stored as several runs are read as piece runs (nothing is rewritten).
+	const runs = readLegacyRuns({ plates, parts }, rawRuns);
 
 	const acts: ActivityItem[] = actRows.map(({ a, userName }) => ({
 		id: a.id,
@@ -689,7 +743,7 @@ export async function loadBuildView(
 		canEdit: access.canEdit,
 		filaments,
 		parts,
-		state: tickLoggedPieces({ runs, parts }, state),
+		state: readLegacyState({ plates, runs }, tickLoggedPieces({ runs, parts }, state)),
 		variantGroups,
 		variantChoices,
 		allParts,
@@ -864,5 +918,20 @@ async function loadHandoff(
 		safetyChecked: h.safetyChecked,
 		updatedBy: h.updatedBy,
 		updatedAt: h.updatedAt ? h.updatedAt.toISOString() : null
+	};
+}
+
+/** The pieces of a part that is N identical copies ("Copy 1 of 16"): its own list, or N generated ones. */
+function copyPieces(
+	p: { components: PartDef['components']; qty: number | null },
+	copies: number | undefined
+): { components: PartDef['components']; copies?: number } {
+	if (p.components.length || p.qty != null || !copies) return { components: p.components };
+	return {
+		components: Array.from({ length: copies }, (_, i) => ({
+			name: `Copy ${i + 1} of ${copies}`,
+			settings: ''
+		})),
+		copies
 	};
 }

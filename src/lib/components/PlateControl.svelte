@@ -3,6 +3,7 @@
 	import {
 		betweenRuns,
 		platePartProgress,
+		plateRunsBlocker,
 		platePieces,
 		printingPieces,
 		splittableParts
@@ -16,6 +17,7 @@
 	import PartPickSheet, { type PickItem } from './PartPickSheet.svelte';
 	import PartPiecesAction, { piecesOffered } from './PartPiecesAction.svelte';
 	import PlatePiecesSheet from './PlatePiecesSheet.svelte';
+	import PlateRunsSheet from './PlateRunsSheet.svelte';
 
 	/**
 	 * THE status / start / finish / log control for a plate, used on the Print tab (plate headings and
@@ -189,6 +191,11 @@
 			: []
 	);
 	const offerPieces = $derived(!!pieceSlug && piecesOffered(ctx, pieceSlug, plate.number));
+	// "Number of prints…": how many times the plate is printed (the plate's heading, not a part's run).
+	let runsOpen = $state(false);
+	const canSetRuns = $derived(
+		ctx.canEdit && badge && !bare && !only && !plateRunsBlocker(ctx.view, plate)
+	);
 	const extras = $derived.by(() => {
 		const out: { label: string; testid: string; ariaLabel: string; run: () => void }[] = [];
 		// "Not printing" (the plate, or on a one-part-per-run plate this part) comes first so the
@@ -225,6 +232,13 @@
 				run: () => (piecesPicking = true)
 			});
 		}
+		if (canSetRuns)
+			out.push({
+				label: 'Number of prints…',
+				testid: 'plate-runs-menu',
+				ariaLabel: `Number of prints for plate ${plate.number}`,
+				run: () => (runsOpen = true)
+			});
 		for (const sp of splittable)
 			out.push({
 				label: splittable.length > 1 ? `Pieces of ${sp.name}…` : 'Pieces on this plate…',
@@ -317,6 +331,7 @@
 	{/if}
 </span>
 {#if ctx.canEdit}
+	{#if canSetRuns}<PlateRunsSheet bind:open={runsOpen} {plate} />{/if}
 	{#if assigning}<PlatePiecesSheet
 			slug={assigning}
 			bind:open={assignOpen}

@@ -672,7 +672,7 @@ test('The API refuses bad piece lists and parts that cannot print pieces', async
 		)
 	).toBe(400); // all nine
 	expect(await status(startBody([HARNESS, 'connectors'], [0]))).toBe(400); // two parts
-	expect(await status(startBody(['tires'], [0]))).toBe(400); // a part without pieces
+	expect(await status(startBody(['handle-left'], [0]))).toBe(400); // a part without pieces
 	expect((await view(page, buildId)).state[HARNESS].status).toBe('To print');
 
 	// A piece that is already ticked cannot start again.

@@ -306,6 +306,15 @@ function describeMarked(a: ActivityItem, view: Names): string {
 			if (p.slicerGrams === null) return `${who} cleared the slicer weight of ${label}`;
 			return `${who} updated the slicer weights of ${label}`;
 		}
+		case 'plate.runs': {
+			const n = num(p.number);
+			const label = n !== null ? plateRef(n) : 'a plate';
+			const to = num(p.to);
+			const from = num(p.from);
+			const prints = (k: number) => `${k} print${k === 1 ? '' : 's'}`;
+			if (to === null) return `${who} changed the number of prints of ${label}`;
+			return `${who} changed ${label} to ${prints(to)}${from !== null ? ` (was ${from})` : ''}${recomputedText(p.recomputed, part)}`;
+		}
 		case 'plates.layout': {
 			const n = num(p.convertedRuns) ?? 0;
 			return `${who} switched the plates to MakeGood's ${str(p.name) ?? 'selected'} profile (${num(p.plates) ?? 0} plates)${n ? ` and converted ${n} print log${n === 1 ? '' : 's'} to part logs` : ''}`;

@@ -175,6 +175,10 @@ export const updatePlate = (
 	}
 ) => call('PATCH', `${b(id)}/plates/${number}`, patch);
 
+/** Set how many prints a plate takes. Totals stay; per-print time and grams are re-split (server). */
+export const setPlateRuns = (id: string, number: number, runs: number) =>
+	call('PATCH', `${b(id)}/plates/${number}`, { runs });
+
 export const updateFilament = (
 	id: string,
 	role: string,

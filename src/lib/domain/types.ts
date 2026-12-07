@@ -75,6 +75,8 @@ export interface PartDef {
 	sourceFile: string;
 	notes: string[];
 	components: PartComponent[];
+	/** Set when `components` are generated copies of one piece ("Copy 3 of 16", the tires): any number of them can be printed at once. */
+	copies?: number;
 	allowedMaterials: string[];
 	symmetryGroup: string | null;
 	variantGroup: string | null; // VariantGroup.key when this part belongs to a variant option
@@ -135,6 +137,8 @@ export interface Plate {
 	estRough?: boolean;
 	/** Part slug -> the piece indexes of that part printed on THIS plate (see domain/plate-pieces.ts). Absent slug = the whole part. */
 	partPieces?: Record<string, number[]>;
+	/** Only on a plate of copies of one part that is stored as several runs: that stored count. The view reads the plate as one run (`runs` 1) and old whole-plate logs as piece runs of copies / this many (`readLegacyRuns`). */
+	legacyRuns?: number;
 }
 
 /** Where a grams figure comes from. 'slice' = learned from the build's own slice (print template). */
@@ -169,6 +173,8 @@ export interface PrintRun {
 	 * none) and never counts as one of a plate's runs. Null/absent = a whole part or plate run.
 	 */
 	comps?: number[] | null;
+	/** Set (never stored) on an old whole-plate log read as a piece run of one share of a copies plate that used to print this many times (`readLegacyRuns`). */
+	legacyOf?: number;
 	date: string; // YYYY-MM-DD
 	result: RunResult;
 	grams: number | null;

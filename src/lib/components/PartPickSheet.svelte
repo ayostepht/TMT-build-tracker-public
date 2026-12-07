@@ -23,6 +23,8 @@
 		title,
 		unit = 'part',
 		items,
+		count = false,
+		noun = '',
 		onprint,
 		onlog
 	}: {
@@ -31,6 +33,10 @@
 		unit?: 'part' | 'piece';
 		/** What can be picked, in order. */
 		items: PickItem[];
+		/** Identical copies (the tires): ask "how many" and take the first ones, instead of a checkbox each. */
+		count?: boolean;
+		/** What the copies are called in the question ("tires"); falls back to the unit. */
+		noun?: string;
 		onprint: (picked: string[]) => void;
 		onlog: (picked: string[]) => void;
 	} = $props();
@@ -40,12 +46,16 @@
 	let dlg = $state<HTMLDialogElement>();
 	let trigger: HTMLElement | null = null;
 	let ticked = $state<string[]>([]);
+	let howMany = $state('');
 	const ids = $derived(items.map((i) => i.id));
+	const howNum = $derived(/^\d{1,3}$/.test(howMany.trim()) ? Number(howMany.trim()) : 0);
+	const howOk = $derived(howNum >= 1 && howNum <= items.length);
 
 	$effect(() => {
 		if (!dlg) return;
 		if (open && !dlg.open) {
 			ticked = [...ids];
+			howMany = String(ids.length);
 			trigger = document.activeElement instanceof HTMLElement ? document.activeElement : null;
 			dlg.showModal();
 		} else if (!open && dlg.open) dlg.close();
@@ -55,7 +65,9 @@
 		if (trigger?.isConnected) trigger.focus();
 		trigger = null;
 	}
-	const picked = $derived(ids.filter((s) => ticked.includes(s)));
+	const picked = $derived(
+		count ? (howOk ? ids.slice(0, howNum) : []) : ids.filter((s) => ticked.includes(s))
+	);
 	const n = $derived(picked.length);
 	const plural = (k: number) => `${k} ${unit}${k === 1 ? '' : 's'}`;
 	function toggle(s: string, on: boolean) {
@@ -90,36 +102,57 @@
 				>
 			</header>
 			<div class="ds-modal__body pps-body">
-				<div class="pps-quick">
-					<button
-						class="btn sm"
-						type="button"
-						data-testid="{tid}-all"
-						onclick={() => (ticked = [...ids])}>All</button
-					>
-					<button
-						class="btn sm"
-						type="button"
-						data-testid="{tid}-none"
-						onclick={() => (ticked = [])}>None</button
-					>
-					<span class="meta num">{n} of {items.length} ticked</span>
-				</div>
-				<ul class="pps-list">
-					{#each items as it (it.id)}
-						<li>
-							<label class="pps-item" data-testid="{tid}-item">
-								<input
-									type="checkbox"
-									checked={ticked.includes(it.id)}
-									onchange={(e) => toggle(it.id, e.currentTarget.checked)}
-								/>
-								<span>{it.name}</span>
-								{#if it.hint}<small class="meta">{it.hint}</small>{/if}
-							</label>
-						</li>
-					{/each}
-				</ul>
+				{#if count}
+					<label class="pps-count" for="{uid}-n"
+						>How many {noun || `${unit}s`} in this print?
+						<span class="pps-count-row">
+							<input
+								id="{uid}-n"
+								type="text"
+								inputmode="numeric"
+								autocomplete="off"
+								data-testid="{tid}-count"
+								aria-invalid={!howOk}
+								bind:value={howMany}
+							/>
+							<span class="meta num">of {items.length} left</span>
+						</span>
+					</label>
+					{#if !howOk}<p class="pps-bad" role="alert">
+							Enter a number from 1 to {items.length}.
+						</p>{/if}
+				{:else}
+					<div class="pps-quick">
+						<button
+							class="btn sm"
+							type="button"
+							data-testid="{tid}-all"
+							onclick={() => (ticked = [...ids])}>All</button
+						>
+						<button
+							class="btn sm"
+							type="button"
+							data-testid="{tid}-none"
+							onclick={() => (ticked = [])}>None</button
+						>
+						<span class="meta num">{n} of {items.length} ticked</span>
+					</div>
+					<ul class="pps-list">
+						{#each items as it (it.id)}
+							<li>
+								<label class="pps-item" data-testid="{tid}-item">
+									<input
+										type="checkbox"
+										checked={ticked.includes(it.id)}
+										onchange={(e) => toggle(it.id, e.currentTarget.checked)}
+									/>
+									<span>{it.name}</span>
+									{#if it.hint}<small class="meta">{it.hint}</small>{/if}
+								</label>
+							</li>
+						{/each}
+					</ul>
+				{/if}
 			</div>
 			<footer class="ds-modal__foot pps-foot">
 				<button
@@ -173,6 +206,29 @@
 		align-items: center;
 		gap: var(--sp-4);
 		margin-bottom: var(--sp-4);
+	}
+	.pps-count {
+		display: grid;
+		gap: var(--sp-3);
+		font-weight: 600;
+	}
+	.pps-count-row {
+		display: flex;
+		align-items: center;
+		gap: var(--sp-4);
+	}
+	.pps-count-row input {
+		width: 6rem;
+		padding: var(--sp-4) var(--sp-5);
+		border: 1px solid var(--field-line);
+		border-radius: var(--r-md);
+		background: var(--paper);
+		font: inherit;
+	}
+	.pps-bad {
+		margin: var(--sp-3) 0 0;
+		color: var(--bad);
+		font-size: var(--fs-sm);
 	}
 	.pps-list {
 		list-style: none;
