@@ -13,11 +13,11 @@
 			"Bash(npm run lint)",
 			"Bash(npm run check)",
 			"Bash(git fetch)",
-			"Bash(git fetch *)",
+			"Bash(git fetch origin)",
 			"Bash(gh pr view *)",
 			"Bash(gh pr checks *)",
 			"Bash(gh run view *)",
-			"Bash(npx prettier --check *)"
+			"Bash(npx prettier --check .)"
 		]
 	}
 }
