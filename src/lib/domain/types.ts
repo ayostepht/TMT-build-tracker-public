@@ -368,6 +368,8 @@ export interface SkippedPart {
 	/** The plate it sits on (the stored plate row), null when on no plate. */
 	plateNumber: number | null;
 	plateName: string | null;
+	/** Every plate the part sits on, ascending (a part split over plates is on several); [] when on none. */
+	plates: { number: number; name: string | null }[];
 	custom: boolean;
 }
 

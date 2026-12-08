@@ -1,5 +1,7 @@
 <script lang="ts">
 	import { getBuildCtx, filLabel } from './build-context.svelte.ts';
+	import { platesWords } from '#lib/domain/plate-words.ts';
+	import type { SkippedPart } from '#lib/domain/types.ts';
 
 	/**
 	 * "Not printing (N)": the parts a maker set aside ("Not printing this part / plate"), folded at the
@@ -16,8 +18,13 @@
 		await ctx.restoreSkipped(slugs);
 		busy = false;
 	}
-	const where = (n: number | null, name: string | null) =>
-		n === null ? '' : `Plate ${n}${name ? ` · ${name}` : ''}`;
+	/** One plate: "Plate 2 · name". A part split over plates names them all: "Plates 2 and 5". */
+	const where = (s: SkippedPart) =>
+		s.plates.length > 1
+			? platesWords(s.plates.map((p) => p.number))
+			: s.plateNumber === null
+				? ''
+				: `Plate ${s.plateNumber}${s.plateName ? ` · ${s.plateName}` : ''}`;
 </script>
 
 {#if items.length}
@@ -34,7 +41,7 @@
 						<span class="np-meta"
 							>{[
 								s.custom ? 'Custom' : '',
-								where(s.plateNumber, s.plateName),
+								where(s),
 								filLabel(ctx.filament(s.role), s.role),
 								s.status === 'To print' ? '' : s.status
 							]

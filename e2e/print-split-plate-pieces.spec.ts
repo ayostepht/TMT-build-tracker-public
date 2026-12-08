@@ -272,3 +272,13 @@ test('a non-member gets 404 from the pieces route', async ({ page, browser }) =>
 		await context.close();
 	}
 });
+
+test('"Not printing" names every plate a split part is on', async ({ page }) => {
+	const { buildId } = await splitBuild(page, 'ppskip');
+	const { b } = await openPrint(page, buildId);
+	await chooseExtra(b.getByTestId('part-status'), 'part-skip');
+	await page.getByTestId('not-printing').locator('summary').click();
+	await expect(page.getByTestId('not-printing-row').filter({ hasText: 'Harness' })).toContainText(
+		`Plates ${A} and ${B}`
+	);
+});
