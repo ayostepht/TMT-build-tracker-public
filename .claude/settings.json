@@ -17,7 +17,33 @@
 			"Bash(gh pr view *)",
 			"Bash(gh pr checks *)",
 			"Bash(gh run view *)",
-			"Bash(npx prettier --check .)"
+			"Bash(npx prettier --check .)",
+			"Bash(node .claude/hooks/coordinator.mjs *)"
+		]
+	},
+	"hooks": {
+		"SessionStart": [
+			{
+				"hooks": [
+					{
+						"type": "command",
+						"command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/coordinator.mjs\" hook session-start",
+						"timeout": 10
+					}
+				]
+			}
+		],
+		"PreToolUse": [
+			{
+				"matcher": "Bash|Edit|Write|MultiEdit|mcp__.*pull_request_merge|mcp__.*merge_pull_request",
+				"hooks": [
+					{
+						"type": "command",
+						"command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/coordinator.mjs\" hook pre-tool-use",
+						"timeout": 10
+					}
+				]
+			}
 		]
 	}
 }

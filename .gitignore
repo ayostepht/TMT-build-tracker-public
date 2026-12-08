@@ -53,3 +53,6 @@ blob-report/
 
 # Agent worktrees
 /.claude/worktrees/
+
+# Claude Code machine-local state (coordinator claim)
+.claude/*.local.json
