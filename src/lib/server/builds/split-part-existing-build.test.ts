@@ -282,7 +282,8 @@ describe('c. awkward starting states', () => {
 		const v = await view(id);
 		expect(await stored(id)).toEqual({ 1: { [HARNESS]: FIRST }, 2: { [HARNESS]: SECOND } });
 		expect(v.state[HARNESS].status).toBe('Printed');
-		expect(ticked(v)).toEqual([]);
+		// Printed ticked every piece
+		expect(ticked(v)).toHaveLength(9);
 		expect(progress(v)).toEqual([
 			{ status: 'Printed', done: 4, of: 4 },
 			{ status: 'Printed', done: 5, of: 5 }

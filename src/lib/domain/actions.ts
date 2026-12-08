@@ -57,6 +57,32 @@ export function validPrintedOn(value: unknown, now: Date): value is string {
 }
 
 /**
+ * The ticks a part gets by reaching Printed, whichever way (status badge, part log, plate log, a take-off
+ * that puts a printed part back): every piece ticked, and the record (`logTicks`) of the ones that were
+ * not ticked before, so going back to To print or Printing, or deleting the log, takes exactly those off
+ * again and leaves what the maker ticked by hand. A part with no pieces gets nothing. `shares` are the
+ * pieces earlier runs of a multi-run plate ticked: they are the log's, not the maker's.
+ */
+export function printedTicks(
+	view: BuildView,
+	slug: string,
+	shares: readonly number[] = []
+): Pick<PartPatch, 'comps' | 'logTicks'> {
+	const part = view.parts.find((p) => p.slug === slug);
+	const st = view.state[slug];
+	if (!part?.components.length || !st) return {};
+	const cur = st.comps ?? {};
+	const log = new Set([
+		...(carryLogTicks(st, cur) ?? []),
+		...part.components.map((_, i) => i).filter((i) => !cur[String(i)] || shares.includes(i))
+	]);
+	return {
+		comps: Object.fromEntries(part.components.map((_, i) => [String(i), true])),
+		...(log.size ? { logTicks: [...log].sort((a, b) => a - b) } : {})
+	};
+}
+
+/**
  * Status change for one part. `opts.printedOn` (already validated by the caller) is honoured only
  * when the new status is Printed: it is how Undo puts back the original printed date.
  */
@@ -80,11 +106,13 @@ export function setStatus(
 	if (status === 'To print') patch.printedOn = null;
 	// A status picked by hand ends any piece-level print: the pieces on the printer are no longer a list.
 	if (st.printingComps) patch.printingComps = null;
-	// Back to To print: the ticks a whole-plate log set go with it; hand ticks and pieces a Success piece
-	// run covers stay. (A patch with comps and no logTicks also ends the record.)
-	if (status === 'To print' && st.logTicks?.length) {
+	// Back to To print or Printing: the ticks a whole-plate log or a Printed status set go with it; hand ticks
+	// and pieces a Success piece run covers stay. (A patch with comps and no logTicks also ends the record.)
+	if ((status === 'To print' || status === 'Printing') && st.logTicks?.length) {
 		patch.comps = keepLoggedTicks(view, slug, withoutLogTicks(st.comps ?? {}, st.logTicks));
 	}
+	// Printed ticks every piece (a hand untick is the maker's override for afterwards, not before).
+	if (status === 'Printed') Object.assign(patch, printedTicks(view, slug));
 	return [patch];
 }
 
@@ -117,17 +145,51 @@ export function printingPieces(view: BuildView, slug: string): number[] | null {
 }
 
 /**
- * Pieces of `slug` that a Success piece run in the print log covers, sorted, read against the part's
- * CURRENT components (indexes that no longer fit are ignored). The run history is the source of truth:
- * these pieces are ticked and locked (no hand untick) until the run is deleted, undone or edited away
- * from Success.
+ * The pieces the runs of a multi-run plate that are done but not the last one cover: a part with pieces on
+ * a plate that prints N times (not per part, not split over plates) has its first `floor(k * n / N)`
+ * pieces ticked after k of the N runs, so a half-printed plate shows 8/16, not 0/16. `wins` is the number
+ * of whole-plate Success runs of the part; the last run is left out (it completes the part and ticks all).
  */
-export function loggedPieces(view: Pick<BuildView, 'runs' | 'parts'>, slug: string): number[] {
+export function runShares(
+	view: Pick<BuildView, 'parts'>,
+	plate: Pick<Plate, 'runs' | 'perPartRuns' | 'partPieces'> | undefined,
+	slug: string,
+	wins: number
+): number[] {
+	const n = view.parts.find((p) => p.slug === slug)?.components.length ?? 0;
+	const needed = plate?.runs ?? 1;
+	if (!plate || needed < 2 || plate.perPartRuns || plate.partPieces?.[slug] || n < 2) return [];
+	const k = Math.min(Math.max(0, wins), needed - 1);
+	return Array.from({ length: Math.floor((k * n) / needed) }, (_, i) => i);
+}
+
+/**
+ * Pieces of `slug` that a Success piece run in the print log covers, plus the share of a multi-run plate
+ * that its finished runs cover (`runShares`), sorted, read against the part's CURRENT components (indexes
+ * that no longer fit are ignored). The run history is the source of truth: these pieces are ticked and
+ * locked (no hand untick) until the run is deleted, undone or edited away from Success.
+ */
+export function loggedPieces(
+	view: Pick<BuildView, 'runs' | 'parts'> & { plates?: readonly Plate[] },
+	slug: string
+): number[] {
 	const n = view.parts.find((p) => p.slug === slug)?.components.length ?? 0;
 	const out = new Set<number>();
 	for (const r of view.runs) {
 		if (r.result !== 'Success' || r.partSlug !== slug || !r.comps?.length) continue;
 		for (const i of r.comps) if (Number.isInteger(i) && i >= 0 && i < n) out.add(i);
+	}
+	for (const plate of view.plates ?? []) {
+		if (plate.runs < 2 || !plate.parts.includes(slug)) continue;
+		const wins = view.runs.filter(
+			(r) =>
+				r.plateNumber === plate.number &&
+				r.result === 'Success' &&
+				!isPieceRun(r) &&
+				(!r.partSlug || r.partSlug === slug) &&
+				(!r.partSlugs?.length || r.partSlugs.includes(slug))
+		).length;
+		for (const i of runShares(view, plate, slug, wins)) out.add(i);
 	}
 	return [...out].sort((a, b) => a - b);
 }
@@ -139,10 +201,10 @@ export function loggedPieces(view: Pick<BuildView, 'runs' | 'parts'>, slug: stri
  * when nothing is missing.
  */
 export function tickLoggedPieces(
-	view: Pick<BuildView, 'runs' | 'parts'>,
+	view: Pick<BuildView, 'runs' | 'parts'> & { plates?: readonly Plate[] },
 	state: Record<string, PartState>
 ): Record<string, PartState> {
-	if (!view.runs.some((r) => r.result === 'Success' && r.comps?.length)) return state;
+	if (!view.runs.some((r) => r.result === 'Success')) return state;
 	let out = state;
 	for (const slug of Object.keys(state)) {
 		const logged = loggedPieces(view, slug);
@@ -163,7 +225,7 @@ export function tickLoggedPieces(
  * again by `keepLoggedTicks`.
  */
 export function pieceTickError(
-	view: Pick<BuildView, 'runs' | 'parts'>,
+	view: Pick<BuildView, 'runs' | 'parts'> & { plates?: readonly Plate[] },
 	slug: string,
 	comps: Record<string, boolean>
 ): string | null {
@@ -174,7 +236,7 @@ export function pieceTickError(
 
 /** `comps` with the pieces a Success run covers ticked (a hand write never drops them). */
 export function keepLoggedTicks(
-	view: Pick<BuildView, 'runs' | 'parts'>,
+	view: Pick<BuildView, 'runs' | 'parts'> & { plates?: readonly Plate[] },
 	slug: string,
 	comps: Record<string, boolean>
 ): Record<string, boolean> {
@@ -400,7 +462,8 @@ export function stopPrinting(view: BuildView, slugs: string[]): PartPatch[] {
 				status: st.printedOn ? 'Printed' : 'To print',
 				startedAt: null,
 				runEstSeconds: null,
-				...(st.printingComps ? { printingComps: null } : {})
+				...(st.printingComps ? { printingComps: null } : {}),
+				...(st.printedOn ? printedTicks(view, slug) : {})
 			});
 		}
 	}
@@ -505,7 +568,8 @@ export function applyRun(
 					printedOn: run.date,
 					startedAt: null,
 					runEstSeconds: null,
-					...endPieces(slug)
+					...endPieces(slug),
+					...printedTicks(view, slug)
 				});
 			} else if (run.result === 'Failed') {
 				out.push({
@@ -534,22 +598,12 @@ export function applyRun(
 	return targets.flatMap((slug): PartPatch[] => {
 		if (keepLive(slug)) return [];
 		const st = view.state[slug];
-		const part = view.parts.find((p) => p.slug === slug);
 		const patch: PartPatch = { slug, startedAt: null, runEstSeconds: null, ...endPieces(slug) };
 		if (run.result === 'Success') {
 			if (wins >= needed) {
 				patch.status = 'Printed';
 				if (!st.printedOn) patch.printedOn = run.date;
-				if (part?.components.length) {
-					patch.comps = Object.fromEntries(part.components.map((_, i) => [String(i), true]));
-					// Remember the pieces this log newly ticked (and keep what an earlier log recorded).
-					const cur = st.comps ?? {};
-					const log = new Set([
-						...(carryLogTicks(st, cur) ?? []),
-						...part.components.map((_, i) => i).filter((i) => !cur[String(i)])
-					]);
-					if (log.size) patch.logTicks = [...log].sort((a, b) => a - b);
-				}
+				Object.assign(patch, printedTicks(view, slug, runShares(view, plate, slug, wins - 1)));
 			} else if (st.status !== 'Printed') {
 				patch.status = 'Printing';
 			}

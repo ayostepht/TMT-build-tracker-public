@@ -72,6 +72,7 @@ The hosted edition starts from the self-hosted 0.9.2 release and turns it into a
 
 ### Fixed
 
+- **A part marked Printed shows all its pieces ticked.** Setting a part (or a plate) to Printed, or logging it without a plate, left every piece unticked ("0/16 pieces" on the tires); now all pieces tick, a plate that prints twice ticks each print's share (8/16, then 16/16), and putting the part back to To print or Printing takes the inherited ticks off again while the ones you ticked by hand stay. No database migration.
 - **The container stops promptly on `docker stop` or a platform restart.** Open live-update and camera streams no longer keep the server from closing: on `SIGTERM` or `SIGINT` it ends them, stops the printer connections, waits for requests in flight, ends the database pool after the HTTP server has closed (so no request is cut mid-transaction) and exits, within about 5 seconds instead of waiting for the 10-second kill. A hard exit follows at 8 seconds. No database migration.
 - **"Not printing" names every plate of a split part.** A part whose pieces are on several plates now reads "Plates 2 and 5" in the list, not only its first plate. No database migration.
 - **Piece ticks from print logs stay within the part.** A stored print-log tick that points past a part's last piece is ignored when the build loads, so it can no longer count as a ticked piece. No database migration.

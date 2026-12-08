@@ -740,7 +740,7 @@ export async function loadBuildView(
 		canEdit: access.canEdit,
 		filaments,
 		parts,
-		state: readLegacyState({ plates, runs }, tickLoggedPieces({ runs, parts }, state)),
+		state: readLegacyState({ plates, runs }, tickLoggedPieces({ runs, parts, plates }, state)),
 		variantGroups,
 		variantChoices,
 		allParts,
