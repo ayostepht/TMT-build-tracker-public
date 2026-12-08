@@ -48,9 +48,8 @@ for the maintainer, and the exact next step. Rewrite it in place (it describes n
 history; durable facts go to STATUS). Update and push it whenever a pull request opens or
 merges, a plan or decision changes, before a context reset and at the end of the session.
 Never keep it only in the scratchpad or a worktree: those are lost when a cloud container
-ends or a chat is archived. Commit it straight to `main` when protection allows (docs-only
-under `docs/dev/`); otherwise push it on a `docs/handoff-…` branch with a pull request into
-`main` and say so to the maintainer. It is public like the rest of the repo: no private
+ends or a chat is archived. Push it on a `docs/…` branch with a pull request into `main`
+and merge it when the checks are green (docs-only pull requests take the CI fast path). It is public like the rest of the repo: no private
 values, no machine paths that only exist in one container (name branches, not worktree
 folders), no unfixed security problems.
 
@@ -77,9 +76,11 @@ session.
   publishes `ghcr.io/ayostepht/tmt-build-tracker-public:latest`, which the live site pulls.
   Don't merge anything you wouldn't put in front of users today; hold a pull request open
   rather than merge half a feature. A pull request opened by anyone else, Dependabot
-  included, is merged only on the maintainer's go-ahead. Docs-only commits under
-  `docs/dev/` may go straight to `main` when protection allows it (they still publish an
-  image; that is harmless). Never force-push. There is no `edge` branch, no promotion
+  included, is merged only on the maintainer's go-ahead. Nothing goes straight to
+  `main`, docs included: since 2026-12-08 its protection requires a pull request (0
+  approvals), applies to admins and requires `check, lint, unit`, `e2e` and
+  `docker build (no push)` on an up-to-date branch (maintainer, 2026-12-08). A docs merge
+  still publishes an image; that is harmless. Never force-push. There is no `edge` branch, no promotion
   workflow and no exclude list here: everything in the repository is on `main`.
 - **Images.** `public-ci.yml` publishes `latest` and `sha-<short>` from every green push to
   `main`; pull requests never publish. There are no release tags or semver images yet.
