@@ -83,12 +83,48 @@ describe('claim and release', () => {
 		assert.equal(readState(file).kind, 'none');
 	});
 
-	test('claim inside cd … && is recognised', () => {
-		assert.equal(
-			run(bash(HOLDER, 'cd "/repo" && node ./.claude/hooks/coordinator.mjs claim \'T 1\'')),
-			null
-		);
+	test('a lone claim with a relative path and single quotes is recognised', () => {
+		assert.equal(run(bash(HOLDER, "node ./.claude/hooks/coordinator.mjs claim 'T 1'")), null);
 		assert.equal(readState(file).state.thread, 'T 1');
+	});
+
+	test('claim chained after cd … && is denied and writes nothing', () => {
+		const out = run(
+			bash(HOLDER, 'cd "/repo" && node ./.claude/hooks/coordinator.mjs claim \'T 1\'')
+		);
+		assert.equal(decision(out), 'deny');
+		assert.match(out.hookSpecificOutput.permissionDecisionReason, /on its own/);
+		assert.equal(readState(file).kind, 'none');
+	});
+
+	describe('compound commands containing a coordinator command', () => {
+		const compound = [
+			'node .claude/hooks/coordinator.mjs status && gh pr merge 5',
+			'node .claude/hooks/coordinator.mjs claim x; curl -s http://host:8421/hooks/deploy-test',
+			'node .claude/hooks/coordinator.mjs release | cat',
+			'node .claude/hooks/coordinator.mjs claim "$(gh pr merge 5)"'
+		];
+		for (const cmd of compound) {
+			for (const [who, session] of [
+				['holder', HOLDER],
+				['non-holder', OTHER]
+			]) {
+				test(`${who}: ${cmd}`, () => {
+					claim(HOLDER);
+					const before = fs.readFileSync(file, 'utf8');
+					const out = run(bash(session, cmd));
+					assert.equal(decision(out), 'deny');
+					assert.match(out.hookSpecificOutput.permissionDecisionReason, /on its own/);
+					assert.equal(fs.readFileSync(file, 'utf8'), before, 'state unchanged');
+				});
+			}
+		}
+
+		test('no state file: still denied', () => {
+			const out = run(bash(OTHER, 'node .claude/hooks/coordinator.mjs status && gh pr merge 5'));
+			assert.equal(decision(out), 'deny');
+			assert.equal(readState(file).kind, 'none');
+		});
 	});
 
 	test('release by the holder removes the file', () => {

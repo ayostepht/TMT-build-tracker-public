@@ -410,6 +410,10 @@ const malformedReason = (file, error) =>
 	`\`node .claude/hooks/coordinator.mjs claim "<thread title>" --force\`, or clears it with ` +
 	`\`node .claude/hooks/coordinator.mjs release --force\` (use --force only on the maintainer's word).`;
 
+const COMPOUND_REASON =
+	'Run the coordinator command on its own: `node .claude/hooks/coordinator.mjs ' +
+	'claim|release|status …` cannot be chained with other commands (&&, ;, |, $(…)).';
+
 const deny = (reason) => ({
 	hookSpecificOutput: {
 		hookEventName: 'PreToolUse',
@@ -472,7 +476,12 @@ export function preToolUse(input, { file, now = new Date() } = {}) {
 
 	if (tool === 'Bash') {
 		const parsed = parseCoordinatorCommand(toolInput.command);
-		if (parsed) return handleCoordinatorCommand(parsed, input, stateFile(), now);
+		if (parsed) {
+			// Only a lone coordinator command is handled; anything chained to it would skip
+			// the coordinator-only check below.
+			if (parseSegments(toolInput.command).length !== 1) return deny(COMPOUND_REASON);
+			return handleCoordinatorCommand(parsed, input, stateFile(), now);
+		}
 	}
 
 	let label = null;
