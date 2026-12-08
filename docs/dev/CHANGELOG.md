@@ -14,6 +14,14 @@ repository was split off on 2026-11-19) is in the sibling repository,
 
 ## 2026-12
 
+- **Eighteenth deploy, 2026-12-08 03:46 UTC.** Image `sha-c0d273b` (= `latest`, `main`
+  c0d273b: #89 at a84310a plus docs #90; digest `sha256:bf52ff9c…bd227986`, CI run
+  47976118093): #89 (planner version 4, a port of the sibling's #186: new plans put the 16
+  tires on two plates of 8; stored arrangements are never flagged or rewritten). No
+  migration (journal stays at 5), after a `pg_dump` and a tar of `/data` (03:45 UTC). Live:
+  health, `/login` and `/demo` 200 inside the container and through the tunnel, 39 tables
+  with equal row counts before and after, a clean log. Rollback: `sha-bdd09d9`, no database
+  restore. The maintainer said go ("Yup"); signed-in checks not reported yet.
 - **Seventeenth deploy, 2026-12-07 21:45 UTC.** Image `sha-bdd09d9` (= `latest`, `main`
   bdd09d9: #82 at a52426a plus docs only; digest `sha256:a2529153…988ac4e29`, CI run
   47913694948): #81 (a running, linked print always has a Now printing card; Help sections
