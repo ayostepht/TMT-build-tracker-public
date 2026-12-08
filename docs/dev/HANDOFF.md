@@ -332,11 +332,9 @@ _Updated 2026-12-08. Rewrite in place; see "Handoff doc" in `CLAUDE.md`. Durable
      camera-streamer as WebRTC (e.g. the paxx12 firmware on the Snapmaker U1) is shown
      through its MJPEG stream (`moonrakerStreamUrls` in `camera-source.ts`). Verified on the
      sibling's test copy on a real U1; here only by unit tests of share links.
-   - **Waiting on the maintainer, signed in:** existing builds open with their plates
-     unchanged and no "out of date" notice; "Re-arrange plates" on a test build gives two
-     tires plates of 8 at about 451 g; a new build plans the tires the same way; a U1 on
-     paxx12 linked through OctoEverywhere shows a smooth camera tile, and another linked
-     printer's camera is unchanged.
+   - **Checked by the maintainer signed in (2026-12-08: "it all passes"):** existing builds
+     unchanged with no "out of date" notice, "Re-arrange plates" and new builds give two
+     tires plates of 8, the U1 on paxx12 shows a smooth camera tile, other cameras unchanged.
 1. Not confirmed by the maintainer from earlier deploys: that their build's total print
    time is about 322 h after #52, and sign-in after the framework updates.
 2. Port from the sibling, its own pull request: a "one live job per printer" guard (its

@@ -192,7 +192,16 @@ facilitator merges only after the coordinator's "go" and sends its HANDOFF and S
 to the coordinator instead of committing them. The full rules are in the sibling's
 `CLAUDE.md` on its `edge` branch ("Several sessions: one coordinator, facilitators per
 task") and apply here with `main` in place of `edge`. The maintainer names the coordinator
-in-session; a facilitator started by the coordinator is told so in its brief. Sessions run
+in-session; a facilitator started by the coordinator is told so in its brief. **Coordinator
+hooks** (maintainer, 2026-12-08; same files as the sibling's, rules in its `CLAUDE.md` "Which
+one am I?"): the coordinator claims the role in this repository too with
+`node .claude/hooks/coordinator.mjs claim "<its T3 thread title>"` (`release`, `status`); each
+repository keeps its own claim in the untracked `.claude/coordinator.local.json`. A
+`SessionStart` hook tells every other session that it is a facilitator and which thread to
+check in with (`t3_thread_search`, then `t3_thread_send`: task, repository, branch); a
+`PreToolUse` hook blocks merges, the sibling's deployer hooks and their token, Unraid access
+and edits of `docs/dev/HANDOFF.md`, `STATUS.md` and `CHANGELOG.md` in those sessions. The
+coordinator merges every pull request. Sessions run
 in T3 Code on the maintainer's Mac (since 2026-12-07) and use its thread tools for this
 (`delegate_task`, `t3_thread_read`, `t3_thread_send`, `watch_pull_request`), as the sibling's
 rules describe.
