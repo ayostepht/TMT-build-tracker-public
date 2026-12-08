@@ -89,7 +89,7 @@ The settings you need, all described in [`.env.example`](../../.env.example):
 | `TRUST_CLOUDFLARE` or `ADDRESS_HEADER` | See step 6 and the [Security checklist](#security-checklist)                |
 | `ANALYTICS_PROVIDER` and its settings  | Optional, see step 7                                                        |
 
-The image already sets `NODE_ENV=production`, `DATA_DIR=/data`, `MAX_3MF_MB=95`, `BODY_SIZE_LIMIT=100M`, `KEEP_ALIVE_TIMEOUT=120` and `HEADERS_TIMEOUT=125` (Cloudflare's free plan refuses request bodies over 100 MB, hence 95 MB for a 3MF file).
+The image already sets `NODE_ENV=production`, `DATA_DIR=/data`, `MAX_3MF_MB=95`, `BODY_SIZE_LIMIT=100M`, `KEEP_ALIVE_TIMEOUT=120`, `HEADERS_TIMEOUT=125` and `SHUTDOWN_TIMEOUT=5` (Cloudflare's free plan refuses request bodies over 100 MB, hence 95 MB for a 3MF file).
 
 **What the server checks at start.** In production the container refuses to start, and lists every problem in its log, unless all of these hold:
 

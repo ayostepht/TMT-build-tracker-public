@@ -6,7 +6,7 @@ import { startup } from '#lib/server/startup.ts';
 import { getSupervisor } from '#lib/server/printers/supervisor.ts';
 import { closeDb, getDb, warmPool } from '#lib/server/db/index.ts';
 import { startSparePool, stopSparePool } from '#lib/server/demo/spares.ts';
-import { closeLiveStreams } from '#lib/server/live-stream.ts';
+import { installShutdown } from '#lib/server/shutdown.ts';
 import { compressResponse } from '#lib/server/compress.ts';
 import {
 	authRequestHeaders,
@@ -50,19 +50,14 @@ export const init: ServerInit = async () => {
 	warmPool();
 	// Keep a few ready-made demos in reserve (background; off with DEMO_SPARES=0).
 	startSparePool(getDb());
-	// adapter-node emits this once its HTTP server has closed (in-flight requests have finished):
-	// release what would keep the process alive, the printer connections and the database pool.
-	// Open event streams never end by themselves and would hold the HTTP server open until the
-	// adapter's shutdown timeout; end them as soon as the stop signal arrives (the adapter still
-	// closes the server and lets ordinary requests finish).
-	for (const signal of ['SIGTERM', 'SIGINT'] as const) {
-		process.once(signal, closeLiveStreams);
-		process.once(signal, () => void stopSparePool());
-	}
-	process.once('sveltekit:shutdown', () => {
-		getSupervisor()?.stop();
-		void stopSparePool();
-		closeDb().catch((e) => console.error('[tmt] closing the database failed', e));
+	// SIGTERM/SIGINT: end event and camera streams, stop printers and the demo pool, and, once
+	// adapter-node reports the HTTP server closed, end the database pool and exit (hard exit at 8 s).
+	installShutdown({
+		stopBackground: () => {
+			getSupervisor()?.stop();
+			void stopSparePool();
+		},
+		closeDb: () => closeDb()
 	});
 };
 

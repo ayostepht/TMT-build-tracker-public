@@ -11,6 +11,7 @@ import type { CameraSource } from './camera-source';
 import { boundaryOf, cleanJpeg, MAX_FRAME_BYTES, MjpegParser } from './mjpeg';
 import { guardedFetch, isRedirect, OutboundError, REDIRECT_MESSAGE } from './outbound';
 import { backoff, maskSecrets } from './types';
+import { shutdownSignal } from '../shutdown';
 
 export interface Frame {
 	data: Buffer;
@@ -447,7 +448,9 @@ const OUT_BOUNDARY = 'tmtframe';
  * A `multipart/x-mixed-replace` response for one browser. Slow readers skip frames (latest wins);
  * the stream ends when the browser leaves or the camera fails, which closes the viewer's hold.
  */
-export function streamResponse(session: CameraSession, signal: AbortSignal): Response {
+export function streamResponse(session: CameraSession, requestSignal: AbortSignal): Response {
+	// Also ends on server shutdown, so a stop is not held up by an open stream.
+	const signal = AbortSignal.any([requestSignal, shutdownSignal()]);
 	const enc = new TextEncoder();
 	let pending: Frame | null = null;
 	let wake: (() => void) | null = null;
