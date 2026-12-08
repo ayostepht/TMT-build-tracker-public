@@ -35,12 +35,13 @@ import {
 } from '../builds/actions';
 import { MAX_RUN_GRAMS, runGramsMessage } from '../builds/actions';
 import { loadBuildView } from '../builds/view';
-import { advisoryLock, first, one, type Db, type DbOrTx, type Tx } from '../db';
+import { advisoryLock, first, type Db, type DbOrTx, type Tx } from '../db';
 import { builds, printerJobs, printers } from '../db/schema';
 import { emitBuildEvent } from '../events';
 import { getExpected, getOrgSettings, setExpected } from '../org-settings';
 import { emitPrinterEvent } from './bus';
 import { getMemberActor } from './system';
+import { maskSecrets } from './types';
 
 type PrinterRow = typeof printers.$inferSelect;
 type JobRow = typeof printerJobs.$inferSelect;
@@ -66,7 +67,7 @@ export async function activeJob(db: DbOrTx, printerId: string): Promise<JobRow |
 					inArray(printerJobs.status, ['printing', 'paused'])
 				)
 			)
-			.orderBy(desc(printerJobs.startedAt))
+			.orderBy(desc(printerJobs.startedAt), desc(printerJobs.id)) // ids are random: arbitrary but stable on a tie
 			.limit(1)
 	);
 }
@@ -501,6 +502,20 @@ async function attach(
 	};
 	let linked = true;
 	const body = async (tx: Tx, view: BuildView) => {
+		// The job as it is now, under the build lock: the one passed in may be older (an automatic link
+		// runs after the status transaction committed, and another instance can have ended the job
+		// since). An ended job is never linked automatically: its parts would go to Printing with
+		// nothing left to log or release them. A hand link of a finished job (to log it) stays allowed.
+		const [fresh] = await tx
+			.select()
+			.from(printerJobs)
+			.where(eq(printerJobs.id, job.id))
+			.for('update');
+		if (!fresh) throw new ApiError(404, 'Not found');
+		if (auto && fresh.status !== 'printing' && fresh.status !== 'paused') {
+			linked = false;
+			return { kind: 'printer.job.start', skip: true };
+		}
 		// A second plate of a split part is refused while another is on a printer. On the locked view and
 		// inside the transaction, under the build lock `mutateBuild` took, so two links cannot both pass.
 		const busy =
@@ -524,7 +539,7 @@ async function attach(
 			.update(printerJobs)
 			.set({ buildId: c.view.build.id, plateNumber: c.plate, partSlugs: slugs, comps })
 			.where(eq(printerJobs.id, job.id));
-		const live = job.status === 'printing' || job.status === 'paused';
+		const live = fresh.status === 'printing' || fresh.status === 'paused';
 		const patches = live
 			? linkPatches(
 					view,
@@ -543,10 +558,7 @@ async function attach(
 		return {
 			kind: auto ? 'printer.job.start' : 'printer.job.link',
 			payload,
-			patches:
-				job.status === 'printing' || job.status === 'paused'
-					? [...stopPrinting(view, dropped), ...patches]
-					: []
+			patches: live ? [...stopPrinting(view, dropped), ...patches] : []
 		};
 	};
 	if (userId) await mutateBuild(db, c.view.build.id, userId, (tx, view) => body(tx, view));
@@ -638,8 +650,9 @@ export async function pendingExpected(
 	return out;
 }
 
-async function createJob(
-	db: Db,
+/** Insert the live row of a job that just started (the plate link follows, see `linkNewJob`). */
+async function insertJob(
+	db: DbOrTx,
 	printer: PrinterRow,
 	s: PrinterStatus,
 	now: Date
@@ -655,22 +668,30 @@ async function createJob(
 			startedAt
 		})
 		.returning();
-	const c = await findPlateForFile(db, printer, job.fileName);
-	if (!c || !(await attach(db, printer, job, c, s, true))) await bindExpected(db, printer, job);
-	return one(db.select().from(printerJobs).where(eq(printerJobs.id, job.id)));
+	return job;
 }
 
-async function finishJob(
+/** Link a new job to a build plate (the file name says which) or bind it to a waiting suggestion. */
+async function linkNewJob(
 	db: Db,
 	printer: PrinterRow,
 	job: JobRow,
-	result: 'done' | 'failed' | 'cancelled',
+	s: PrinterStatus
+): Promise<void> {
+	const c = await findPlateForFile(db, printer, job.fileName);
+	if (!c || !(await attach(db, printer, job, c, s, true))) await bindExpected(db, printer, job);
+}
+
+type JobResult = 'done' | 'failed' | 'cancelled';
+
+/** The row half of ending a job: runs inside the printer's lock; `afterFinish` follows outside it. */
+async function closeRow(
+	db: DbOrTx,
+	job: JobRow,
+	result: JobResult,
 	s: PrinterStatus,
 	now: Date
 ): Promise<void> {
-	const elapsed =
-		s.elapsedSec ??
-		(job.startedAt ? Math.max(0, (now.getTime() - job.startedAt.getTime()) / 1000) : null);
 	await db
 		.update(printerJobs)
 		.set({
@@ -679,6 +700,20 @@ async function finishJob(
 			progress: result === 'done' ? 100 : maxProgress(s.progress, job.progress)
 		})
 		.where(eq(printerJobs.id, job.id));
+}
+
+/** What ending a job leads to: drop its suggestion, release or log its plate. */
+async function afterFinish(
+	db: Db,
+	printer: PrinterRow,
+	job: JobRow,
+	result: JobResult,
+	s: PrinterStatus,
+	now: Date
+): Promise<void> {
+	const elapsed =
+		s.elapsedSec ??
+		(job.startedAt ? Math.max(0, (now.getTime() - job.startedAt.getTime()) / 1000) : null);
 	// A suggestion is about one job: it ends with it.
 	if ((await getExpected(db, printer.organizationId, printer.id))?.jobId === job.id)
 		await setExpected(db, printer.organizationId, printer.id, null);
@@ -779,7 +814,23 @@ export interface ProcessResult {
 	changed: boolean;
 }
 
-/** Feed one status of a printer into the job lifecycle. Idempotent for repeated identical statuses. */
+/** Work that follows a job-row change and must not hold the printer's lock (it takes build locks). */
+type Follow =
+	| { kind: 'finish'; job: JobRow; result: JobResult; s: PrinterStatus }
+	| { kind: 'link'; job: JobRow; s: PrinterStatus }
+	| { kind: 'retry'; job: JobRow; s: PrinterStatus };
+
+/**
+ * Feed one status of a printer into the job lifecycle. Idempotent for repeated identical statuses.
+ *
+ * One printer runs one job. Everything that reads or writes the printer's live rows happens in one
+ * transaction behind a per-printer advisory lock, so two handlers of one printer (two processes, a
+ * late status after a restart) cannot each insert a live row. A database that already holds two
+ * live rows is healed here: the older ones end as cancelled (each with its own progress, not the
+ * newest job's status) and the newest stays. Plate linking, releasing and logging take build locks
+ * and run after the commit, so the printer's lock never waits on one and holds no extra connection
+ * while it does.
+ */
 export async function processStatus(
 	db: Db,
 	printerId: string,
@@ -788,73 +839,111 @@ export async function processStatus(
 ): Promise<ProcessResult> {
 	const printer = await first(db.select().from(printers).where(eq(printers.id, printerId)));
 	if (!printer) return { changed: false };
-	let active = await activeJob(db, printerId);
-	let changed = false;
 	const running = (s.state === 'printing' || s.state === 'paused') && !!s.fileName;
+	let changed = false;
+	const follow: Follow[] = [];
 
-	if (running) {
-		if (active) {
-			// Same file continuing. Elapsed print time does not move while paused, so wall-clock
-			// arithmetic would split a paused job; a restart shows as elapsed time starting over.
-			const restarted =
-				s.elapsedSec != null && s.elapsedSec < RESTART_ELAPSED_SEC && (active.progress ?? 0) >= 10;
-			const same = active.fileName === s.fileName && !restarted;
-			if (!same) {
-				await finishJob(db, printer, active, 'cancelled', { ...s, progress: active.progress }, now);
-				active = undefined;
-				changed = true;
-			}
-		}
-		if (!active) {
-			await createJob(db, printer, s, now);
+	await db.transaction(async (tx) => {
+		await advisoryLock(tx, `printer-jobs:${printerId}`);
+		const live = await tx
+			.select()
+			.from(printerJobs)
+			.where(
+				and(
+					eq(printerJobs.printerId, printerId),
+					inArray(printerJobs.status, ['printing', 'paused'])
+				)
+			)
+			.orderBy(desc(printerJobs.startedAt), desc(printerJobs.id));
+		let active: JobRow | undefined = live[0];
+		for (const j of live.slice(1)) {
+			// The status that closes an old job carries only that job's own progress: the current
+			// status (layer, elapsed time, file) describes the newest job, not this one.
+			const own: PrinterStatus = { state: 'idle', progress: j.progress };
+			await closeRow(tx, j, 'cancelled', own, now);
+			follow.push({ kind: 'finish', job: j, result: 'cancelled', s: own });
 			changed = true;
-		} else {
-			const status = s.state === 'paused' ? 'paused' : 'printing';
-			// Stored progress only goes up while the job is live (a poll that dips to 0 changes nothing).
-			const best = maxProgress(s.progress, active.progress);
-			const moved = best != null && Math.abs(best - (active.progress ?? -10)) >= 1;
-			if (status !== active.status || moved) {
-				await db
-					.update(printerJobs)
-					.set({ status, progress: best })
-					.where(eq(printerJobs.id, active.id));
-				changed = true;
-			}
-			// Retry the plate link every ~10% while unlinked (plates may have been marked Printing since).
-			if (
-				!active.buildId &&
-				s.progress != null &&
-				Math.floor(s.progress / 10) !== Math.floor((active.progress ?? 0) / 10)
-			) {
-				const c = await findPlateForFile(db, printer, active.fileName);
-				if (c) {
-					if (await attach(db, printer, active, c, s, true)) changed = true;
+		}
+
+		if (running) {
+			if (active) {
+				// Same file continuing. Elapsed print time does not move while paused, so wall-clock
+				// arithmetic would split a paused job; a restart shows as elapsed time starting over.
+				const restarted =
+					s.elapsedSec != null &&
+					s.elapsedSec < RESTART_ELAPSED_SEC &&
+					(active.progress ?? 0) >= 10;
+				const same = active.fileName === s.fileName && !restarted;
+				if (!same) {
+					const own = { ...s, progress: active.progress };
+					await closeRow(tx, active, 'cancelled', own, now);
+					follow.push({ kind: 'finish', job: active, result: 'cancelled', s: own });
+					active = undefined;
+					changed = true;
 				}
 			}
+			if (!active) {
+				const job = await insertJob(tx, printer, s, now);
+				follow.push({ kind: 'link', job, s });
+				changed = true;
+			} else {
+				const status = s.state === 'paused' ? 'paused' : 'printing';
+				// Stored progress only goes up while the job is live (a poll that dips to 0 changes nothing).
+				const best = maxProgress(s.progress, active.progress);
+				const moved = best != null && Math.abs(best - (active.progress ?? -10)) >= 1;
+				if (status !== active.status || moved) {
+					await tx
+						.update(printerJobs)
+						.set({ status, progress: best })
+						.where(eq(printerJobs.id, active.id));
+					changed = true;
+				}
+				// Retry the plate link every ~10% while unlinked (plates may have been marked Printing since).
+				if (
+					!active.buildId &&
+					s.progress != null &&
+					Math.floor(s.progress / 10) !== Math.floor((active.progress ?? 0) / 10)
+				)
+					follow.push({ kind: 'retry', job: active, s });
+			}
+		} else if (
+			active &&
+			(s.state === 'done' || s.state === 'failed' || s.state === 'error' || s.state === 'idle')
+		) {
+			const result: JobResult =
+				s.state === 'done'
+					? 'done'
+					: s.state === 'idle'
+						? (active.progress ?? 0) >= 98
+							? 'done'
+							: 'cancelled'
+						: s.cancelled
+							? 'cancelled'
+							: 'failed';
+			const own = s.state === 'idle' ? { ...s, progress: active.progress } : s;
+			await closeRow(tx, active, result, own, now);
+			follow.push({ kind: 'finish', job: active, result, s: own });
+			changed = true;
 		}
-	} else if (
-		active &&
-		(s.state === 'done' || s.state === 'failed' || s.state === 'error' || s.state === 'idle')
-	) {
-		const result =
-			s.state === 'done'
-				? 'done'
-				: s.state === 'idle'
-					? (active.progress ?? 0) >= 98
-						? 'done'
-						: 'cancelled'
-					: s.cancelled
-						? 'cancelled'
-						: 'failed';
-		await finishJob(
-			db,
-			printer,
-			active,
-			result,
-			s.state === 'idle' ? { ...s, progress: active.progress } : s,
-			now
-		);
-		changed = true;
+	});
+
+	// Each follow-up stands alone: one that throws is logged and never drops the ones behind it
+	// (the link of the job just inserted, for example). The job rows are already committed.
+	for (const f of follow) {
+		try {
+			if (f.kind === 'finish') await afterFinish(db, printer, f.job, f.result, f.s, now);
+			else if (f.kind === 'link') await linkNewJob(db, printer, f.job, f.s);
+			else {
+				const c = await findPlateForFile(db, printer, f.job.fileName);
+				if (c && (await attach(db, printer, f.job, c, f.s, true))) changed = true;
+			}
+		} catch (e) {
+			console.error(
+				'[tmt] printer job follow-up failed',
+				f.kind,
+				maskSecrets(e instanceof Error ? e.message : String(e))
+			);
+		}
 	}
 	if (changed) {
 		emitPrinterEvent(printer.organizationId, { type: 'job', printerId });

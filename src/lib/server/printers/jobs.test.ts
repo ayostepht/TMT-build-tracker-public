@@ -1,5 +1,5 @@
 import { ApiError } from '../access';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { printerFromCatalog } from '#lib/printers/printer.ts';
 import { catalogPrinter } from '#lib/printers/catalog.ts';
@@ -24,6 +24,28 @@ import { addRun, deleteRun, printingAction, updatePlate } from '../builds/action
 import { sanePrintSeconds } from '#lib/domain/format.ts';
 import { filamentStats } from '#lib/domain/accounting.ts';
 import { loadBuildView } from '../builds/view';
+
+// A hook on the view loader lets a test act between two steps of one `processStatus` call.
+const viewHook = vi.hoisted(() => ({
+	after: null as null | (() => Promise<void>),
+	before: null as null | (() => void)
+}));
+vi.mock('../builds/view', async (orig) => {
+	const real = await orig<typeof import('../builds/view')>();
+	return {
+		...real,
+		loadBuildView: async (...a: Parameters<typeof real.loadBuildView>) => {
+			const before = viewHook.before;
+			viewHook.before = null;
+			before?.();
+			const v = await real.loadBuildView(...a);
+			const after = viewHook.after;
+			viewHook.after = null;
+			await after?.();
+			return v;
+		}
+	};
+});
 import { nowPrinting } from '#lib/domain/now.ts';
 import { onBuildEvents } from '../builds/test-helpers';
 import { getExpected, setExpected, setOrgSettings } from '../org-settings';
@@ -1320,5 +1342,44 @@ describe('some parts of a plate on a printer ("Print some parts…" + "Where is 
 		await confirmJob(db, (await jobs())[0].id, 'org1', 'owner', { result: 'Failed' });
 		expect((await grams())[0]).toMatchObject({ partSlugs: [a, b], result: 'Failed' });
 		expect(await partStatus(c)).toBe('To print');
+	});
+});
+
+describe('post-commit follow-ups of processStatus', () => {
+	const FILE_A = 'Plate 1 - Handle Left.gcode';
+
+	it('an automatic link never lands on a job another instance ended after the commit', async () => {
+		// the job row is committed, then (before the plate link) it is closed elsewhere
+		viewHook.after = async () => {
+			await db.update(printerJobs).set({ status: 'cancelled', finishedAt: at(6) });
+		};
+		await processStatus(db, printerId, printing(FILE_A, 5, 300), at(5));
+		const [j] = await jobs();
+		expect(j.status).toBe('cancelled');
+		expect(j.buildId).toBeNull();
+		expect(j.plateNumber).toBeNull();
+		expect(await partStatus('handle-left')).not.toBe('Printing');
+	});
+
+	it('a follow-up that throws does not drop the ones behind it', async () => {
+		await processStatus(db, printerId, printing(FILE_A, 5, 300), at(5));
+		expect((await jobs())[0].buildId).toBe(buildId);
+		const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+		// the file changes: A ends (its follow-up throws), then B is linked by its name anyway
+		viewHook.before = () => {
+			throw new Error('boom');
+		};
+		await processStatus(db, printerId, printing('Plate 2 - Handle Right.gcode', 5, 300), at(10));
+		expect(err).toHaveBeenCalledWith(
+			'[tmt] printer job follow-up failed',
+			'finish',
+			expect.stringContaining('boom')
+		);
+		err.mockRestore();
+		const all = await jobs();
+		expect(all).toHaveLength(2);
+		const b = all.find((j) => j.fileName.startsWith('Plate 2'))!;
+		expect(b.status).toBe('printing');
+		expect(b.buildId).toBe(buildId);
 	});
 });
