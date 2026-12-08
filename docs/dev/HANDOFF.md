@@ -319,20 +319,17 @@ _Updated 2026-12-08. Rewrite in place; see "Handoff doc" in `CLAUDE.md`. Durable
 
 ## Next step
 
-0. **Merged, not yet on the live site: #89** (a84310a, 2026-12-08, no migration; port of the
-   sibling's #186): planner version 4 plans the tires for the kit total, two plates of 8 at
-   about 451 g instead of one plate of 8 at 901 g. Arrangements stored by planner 2, 3 or
-   without a version are never flagged or rewritten; existing builds get the new tires
-   plates only through "Re-arrange plates" on the Files tab (or the automatic re-arrange of
-   an unstarted build). The sibling's #180 was not needed (no stored `runs` falls back to
-   the kit plate's runs). Verifier passed; no security review (no route, upload or auth
-   code). The live site runs `main` bdd09d9 (image `sha-bdd09d9`, seventeenth deploy).
-   **For the session that upgrades the live site:** no migration, so no rehearsal; rollback
-   image `sha-bdd09d9`. Checks with the maintainer after the pull: existing builds open with
-   their plates unchanged and no "out of date" notice; "Re-arrange plates" on a test build
-   gives two tires plates of 8 at about 451 g; a new build plans the tires the same way.
-   Open: each tires plate's heading reads "0/16 pieces" (the part's total), as in the
-   sibling.
+0. **The live site runs `main` c0d273b** (eighteenth deploy, 2026-12-08 03:46 UTC, image
+   `sha-c0d273b`; no migration; rollback `sha-bdd09d9`, no database restore; see
+   `docs/dev/CHANGELOG.md`): #89 (a84310a, port of the sibling's #186): planner version 4
+   plans the tires for the kit total, two plates of 8 at about 451 g. Arrangements stored by
+   planner 2, 3 or without a version are never flagged or rewritten; existing builds get the
+   new tires plates only through "Re-arrange plates" on the Files tab (or the automatic
+   re-arrange of an unstarted build). **Waiting on the maintainer, signed in:** existing
+   builds open with their plates unchanged and no "out of date" notice; "Re-arrange plates"
+   on a test build gives two tires plates of 8 at about 451 g; a new build plans the tires
+   the same way. Open: each tires plate's heading reads "0/16 pieces" (the part's total), as
+   in the sibling. Nothing waits to be pulled; no pull request is open here.
 1. Not confirmed by the maintainer from earlier deploys: that their build's total print
    time is about 322 h after #52, and sign-in after the framework updates.
 2. Port from the sibling, its own pull request: a "one live job per printer" guard (its
