@@ -1,6 +1,5 @@
-import { and, asc, desc, eq, inArray, ne, sql } from 'drizzle-orm';
-import { MAX_PIECES, tickLoggedPieces } from '#lib/domain/actions.ts';
-import { copiesTotal, kitRunsBySlug } from '#lib/domain/copies-total.ts';
+import { and, asc, desc, eq, inArray, ne } from 'drizzle-orm';
+import { tickLoggedPieces } from '#lib/domain/actions.ts';
 import { readLegacyRuns, readLegacyState } from '#lib/domain/plate-pieces.ts';
 import { joinLogTicks, splitLogTicks } from '#lib/domain/log-ticks.ts';
 import { filterSteps } from '#lib/domain/assembly.ts';
@@ -33,6 +32,7 @@ import { buildTimeModel, type PlateTimeEstimate } from '#lib/domain/time-estimat
 import { hardwareModelUrl } from '../models/hardware';
 import { first, type DbOrTx } from '../db';
 import { estimateArrangedPlates } from './time-model';
+import { geometryCopiesRows, kitRunsFromRows, kitTotalsFromRows } from './kit-runs';
 import { loadProfileRows, resolveProfiles } from './part-profiles';
 import {
 	activity,
@@ -54,7 +54,6 @@ import {
 	templateModels,
 	templatePartPlacements,
 	templateParts,
-	templatePrintGeometry,
 	templatePlateLayouts,
 	templatePlates,
 	templates,
@@ -270,26 +269,7 @@ export async function loadBuildView(
 			.from(buildCustomPieces)
 			.where(eq(buildCustomPieces.buildId, buildId))
 			.orderBy(asc(buildCustomPieces.createdAt), asc(buildCustomPieces.id)),
-		// Only the piece count and the first piece's copies are read from the footprint jsonb, not the
-		// whole document; a footprint of an unexpected shape yields null, never a cast error.
-		db
-			.select({
-				slug: templatePrintGeometry.slug,
-				note: templatePrintGeometry.sourceNote,
-				pieces: sql<
-					number | null
-				>`CASE WHEN jsonb_typeof(${templatePrintGeometry.footprint} -> 'pieces') = 'array' THEN jsonb_array_length(${templatePrintGeometry.footprint} -> 'pieces') END`,
-				// The numbers come back as text (cut short) and are parsed below: a numeric cast in SQL
-				// could raise "out of range" on a stored 1e400 and fail the view of every build.
-				copies: sql<
-					string | null
-				>`CASE WHEN jsonb_typeof(${templatePrintGeometry.footprint} #> '{pieces,0,copies}') = 'number' THEN left(${templatePrintGeometry.footprint} #>> '{pieces,0,copies}', 40) END`,
-				runs: sql<
-					string | null
-				>`CASE WHEN jsonb_typeof(${templatePrintGeometry.footprint} -> 'runs') = 'number' THEN left(${templatePrintGeometry.footprint} ->> 'runs', 40) END`
-			})
-			.from(templatePrintGeometry)
-			.where(eq(templatePrintGeometry.templateId, tpl.id))
+		geometryCopiesRows(db, tpl.id)
 	]);
 
 	const design = (b.design ?? null) as {
@@ -356,25 +336,7 @@ export async function loadBuildView(
 	// A part that is N identical copies of one piece and has no pieces of its own (the tires: 16 of one
 	// footprint) gets N generated pieces, so "Print some pieces…" can take any number of them per print.
 	// N is the kit's total (`copiesTotal`): an imported footprint counts one print of the author's plate.
-	const copiesOf = new Map<string, number>();
-	const kitRuns = kitRunsBySlug([
-		...tplPlateRows.map((p) => ({ runs: p.runs, perPartRuns: p.perPartRuns, parts: p.parts })),
-		...layoutRows.flatMap((l) =>
-			l.plates.map((p) => ({ runs: p.runs, perPartRuns: !!p.perPartRuns, parts: p.parts }))
-		)
-	]);
-	for (const r of geometryRows) {
-		const n =
-			r.pieces === 1
-				? copiesTotal({
-						copies: Number(r.copies ?? 1),
-						seed: r.note === 'seed',
-						runs: r.runs == null ? null : Number(r.runs),
-						kitRuns: kitRuns.get(r.slug)
-					})
-				: 1;
-		if (n >= 2 && n <= MAX_PIECES) copiesOf.set(r.slug, n);
-	}
+	const copiesOf = kitTotalsFromRows(geometryRows, kitRunsFromRows(tplPlateRows, layoutRows));
 	const allParts: PartDef[] = partRows.map((p) => ({
 		slug: p.slug,
 		name: p.name,

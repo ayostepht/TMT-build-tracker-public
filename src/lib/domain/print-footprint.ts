@@ -79,6 +79,12 @@ export interface PrintFootprint {
 	unitsPerPlate?: number;
 	/** Pieces as laid out on the plates of the source profile; absent for seed footprints and older imports. */
 	groups?: SourceGroup[];
+	/**
+	 * Imported rows (kit pack, admin import): how often the kit author's file prints the plate the copies were
+	 * counted on ("(PRINT X2)"). Stored even when 1: an explicit 1 says the copies already are the kit total.
+	 * Absent on seed rows and on rows stored before it existed; see `copiesTotal`.
+	 */
+	runs?: number;
 }
 
 /** Seed form (numbers only): a single box or several pieces. */

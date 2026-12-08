@@ -1393,8 +1393,8 @@ export async function arrangementWithPlan(
 	const compare =
 		stored.length === 0 || storedV === PLANNER_VERSION
 			? await plan()
-			: storedV === 2
-				? await planForBuild(db, view, footprints, hint, 2)
+			: storedV === 2 || storedV === 3
+				? await planForBuild(db, view, footprints, hint, storedV)
 				: planArrangement(view, footprints, hint, undefined, 'legacy');
 	const fresh = opts.summary === false ? null : await plan();
 	const used: Record<string, PrintFootprint> = {};

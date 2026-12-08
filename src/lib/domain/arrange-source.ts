@@ -33,6 +33,7 @@ import { sameGeometry } from './print-footprint.ts';
 import {
 	arrange,
 	defaultCompatible,
+	withKitTotal,
 	type ArrangeInput,
 	type ArrangedItem,
 	type ArrangedPlate,
@@ -190,6 +191,13 @@ export function arrangeFromSource(
 ): SourceArrangeResult {
 	const { printer } = input;
 	const warnings: ArrangeWarning[] = [];
+	// a part that carries its kit total plans for it on the source plate it sits on (`withKitTotal`)
+	if (input.parts.some((p) => p.kitTotal !== undefined)) {
+		const runsOf = new Map<string, number>();
+		for (const pl of source)
+			for (const s of pl.parts) if (!runsOf.has(s)) runsOf.set(s, pl.runs ?? 1);
+		input = { ...input, parts: input.parts.map((p) => withKitTotal(p, runsOf.get(p.slug) ?? 1)) };
+	}
 	const partOf = new Map(input.parts.map((p) => [p.slug, p]));
 	const roleOf = new Map(input.roles.map((r) => [r.key, r]));
 	const getRole = (key: string): ArrangeRole =>

@@ -74,6 +74,39 @@ export interface ArrangePart {
 	brims?: number[];
 	/** The filament role the kit author gives this part: plates the kit printed in several colors stay that way. */
 	baseRole?: string;
+	/**
+	 * Planner 4: how many copies of the part's single piece the whole kit has (the tires: 16), when the
+	 * footprint's own `copies` is only ONE print of them (a kit-pack row: 8). Only for a one-piece part with
+	 * one unit. The arranger then plans all of them, as it does for a footprint that already counts the
+	 * kit total (a seed row): see `withKitTotal`. Absent = the footprint's copies are all there are.
+	 */
+	kitTotal?: number;
+}
+
+/**
+ * The part as the arranger lays it out: a part that carries its kit total (`kitTotal`) with a footprint
+ * that counts fewer copies than the kit needs in `runs` prints (the plate it sits on is printed `runs`
+ * times, 1 when it has no plate) gets the copies it needs per print, so it is planned exactly like a
+ * footprint that stored the kit total: the same plates, prints and grams. A plate printed often
+ * enough already (8 tires, twice) is left alone. The author's groups (their 8 tires on one plate) no
+ * longer describe the copies and are dropped. Only flat layout is touched: nothing here turns a part.
+ */
+export function withKitTotal(p: ArrangePart, runs = 1): ArrangePart {
+	const { kitTotal, ...rest } = p;
+	if (kitTotal === undefined) return p;
+	const pc = p.footprint.pieces[0];
+	if (p.footprint.pieces.length !== 1 || Math.max(1, p.units) !== 1 || !pc) return rest;
+	const copies = Math.max(1, pc.copies);
+	const prints = Math.max(1, Math.round(runs));
+	if (!(kitTotal > copies * prints)) return rest;
+	return {
+		...rest,
+		footprint: {
+			...p.footprint,
+			groups: undefined,
+			pieces: [{ ...pc, copies: Math.ceil(kitTotal / prints) }]
+		}
+	};
 }
 
 export interface ArrangeUnsized {
@@ -421,6 +454,8 @@ export const orientsOf = boxOrients;
  * number with fewer split parts. Ties keep the per-piece layout. Two deterministic passes at most.
  */
 export function arrange(input: ArrangeInput): ArrangeResult {
+	if (input.parts.some((p) => p.kitTotal !== undefined))
+		input = { ...input, parts: input.parts.map((p) => withKitTotal(p)) };
 	const withGroups = input.parts.filter((p) => p.footprint.groups?.length);
 	if (!withGroups.length) return arrangeCore(input);
 	const strip = (parts: ArrangePart[], keep: Set<string>) =>
