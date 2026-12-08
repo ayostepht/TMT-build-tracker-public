@@ -904,9 +904,16 @@ export async function runOutcome(
 			(body.result === 'Success' || body.result === 'Failed') &&
 			(body.split === undefined || body.split === null)
 		) {
-			const only = view.plates.find((p) => p.number === plateNumber)?.parts;
+			const pl = view.plates.find((p) => p.number === plateNumber);
+			const only = pl?.parts;
 			const slug = only?.length === 1 ? only[0] : null;
-			if (slug && view.parts.find((p) => p.slug === slug)?.copies) {
+			// A plate that prints several times counts whole runs, each covering its share of the pieces.
+			if (
+				slug &&
+				!pl?.perPartRuns &&
+				!(pl && pl.runs > 1) &&
+				view.parts.find((p) => p.slug === slug)?.copies
+			) {
 				const left = piecesLeft(view, slug);
 				if (view.state[slug]?.status !== 'Printed' && left.length) {
 					partSlug = slug;

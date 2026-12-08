@@ -155,8 +155,11 @@ describe('a hand "To print"', () => {
 		expect(await ticked()).toEqual(ALL);
 	});
 
-	it('a hand Printed stores no ticks and no record', async () => {
+	it('a hand Printed ticks every piece and records them, so a hand To print takes them off again', async () => {
 		await setPartStatus(db, id, 'owner', H, { status: 'Printed' });
+		expect(await ticked()).toEqual(ALL);
+		expect(await logTicks()).toEqual(ALL);
+		await setPartStatus(db, id, 'owner', H, { status: 'To print' });
 		expect(await stored()).toEqual({});
 	});
 });
