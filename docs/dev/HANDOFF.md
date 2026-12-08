@@ -1,6 +1,6 @@
 # Orchestrator handoff
 
-_Updated 2026-12-07. Rewrite in place; see "Handoff doc" in `CLAUDE.md`. Durable facts go to
+_Updated 2026-12-08. Rewrite in place; see "Handoff doc" in `CLAUDE.md`. Durable facts go to
 `docs/dev/STATUS.md`._
 
 ## Rules in force right now
@@ -319,19 +319,27 @@ _Updated 2026-12-07. Rewrite in place; see "Handoff doc" in `CLAUDE.md`. Durable
 
 ## Next step
 
-0. The live site runs `main` bdd09d9 (image `sha-bdd09d9`, seventeenth deploy; rollback
-   `sha-1aff4b3`); nothing waits to be pulled; everything through #82 is confirmed by the
-   maintainer signed in. No pull request is open and no
-   facilitator is running.
+0. **Merged, not yet on the live site: #89** (a84310a, 2026-12-08, no migration; port of the
+   sibling's #186): planner version 4 plans the tires for the kit total, two plates of 8 at
+   about 451 g instead of one plate of 8 at 901 g. Arrangements stored by planner 2, 3 or
+   without a version are never flagged or rewritten; existing builds get the new tires
+   plates only through "Re-arrange plates" on the Files tab (or the automatic re-arrange of
+   an unstarted build). The sibling's #180 was not needed (no stored `runs` falls back to
+   the kit plate's runs). Verifier passed; no security review (no route, upload or auth
+   code). The live site runs `main` bdd09d9 (image `sha-bdd09d9`, seventeenth deploy).
+   **For the session that upgrades the live site:** no migration, so no rehearsal; rollback
+   image `sha-bdd09d9`. Checks with the maintainer after the pull: existing builds open with
+   their plates unchanged and no "out of date" notice; "Re-arrange plates" on a test build
+   gives two tires plates of 8 at about 451 g; a new build plans the tires the same way.
+   Open: each tires plate's heading reads "0/16 pieces" (the part's total), as in the
+   sibling.
 1. Not confirmed by the maintainer from earlier deploys: that their build's total print
    time is about 322 h after #52, and sign-in after the framework updates.
-2. Port from the sibling, each its own pull request: its #186 (planner version 4: new plans
-   hold all 16 tires on kit-pack installs; the version bump and the stored-version compare
-   go together; the maintainer said no to starting it on 2026-12-07, so it waits for their
-   word) and a "one live job per printer" guard (its #182 relies on SQLite's single
-   writer; here it needs a per-printer advisory lock in the transaction, or a partial
-   unique index after a clean-up of existing rows, which is a migration). The sibling has
-   the keep-alive default, the e2e read retry and the test temp root since its #181.
+2. Port from the sibling, its own pull request: a "one live job per printer" guard (its
+   #182 relies on SQLite's single writer; here it needs a per-printer advisory lock in the
+   transaction, or a partial unique index after a clean-up of existing rows, which is a
+   migration). The sibling has the keep-alive default, the e2e read retry and the test temp
+   root since its #181.
 3. Small follow-ups in STATUS, each its own pull request: `printer-match.ts` uses the
    two-print grams for one rims print; a logged run's `partSlugs` are validated against the
    build, not the plate; a job's stored piece list is not trimmed by a hand tick; the H2D
