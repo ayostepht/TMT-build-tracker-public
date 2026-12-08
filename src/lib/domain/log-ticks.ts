@@ -38,6 +38,11 @@ export function splitLogTicks(stored: Record<string, boolean>): {
 	return { comps, logTicks: log.sort((a, b) => a - b) };
 }
 
+/** The record limited to real pieces (index < `pieceCount`): a corrupt or crafted `log:<i>` key makes no phantom tick. */
+export function capLogTicks(logTicks: readonly number[], pieceCount: number): number[] {
+	return logTicks.filter((i) => i < pieceCount);
+}
+
 /** What gets stored: `comps` plus the record keys of `logTicks` (none when empty). */
 export function joinLogTicks(
 	comps: Record<string, boolean>,

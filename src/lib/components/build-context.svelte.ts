@@ -171,6 +171,9 @@ export class BuildCtx {
 				status: before.state[p.slug]?.status ?? ('To print' as PartStatus),
 				plateNumber: before.plates.find((pl) => pl.parts.includes(p.slug))?.number ?? null,
 				plateName: before.plates.find((pl) => pl.parts.includes(p.slug))?.name ?? null,
+				plates: before.plates
+					.filter((pl) => pl.parts.includes(p.slug))
+					.map((pl) => ({ number: pl.number, name: pl.name })),
 				custom: !!p.custom
 			}));
 		this.view = {

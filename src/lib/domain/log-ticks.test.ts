@@ -8,7 +8,7 @@ import {
 	setStatus
 } from './actions.ts';
 import { recomputeParts } from './recompute.ts';
-import { joinLogTicks, splitLogTicks } from './log-ticks.ts';
+import { capLogTicks, joinLogTicks, splitLogTicks } from './log-ticks.ts';
 import { makeView, run } from './fixtures.ts';
 import type { BuildView, PartPatch } from './types.ts';
 
@@ -222,5 +222,12 @@ describe('writes that do not know the record', () => {
 		expect(p[0].logTicks).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
 		const next = applyDomainPatches(v, [{ slug: H, comps: { '0': true } }]);
 		expect(next.state[H].logTicks).toBeUndefined();
+	});
+});
+
+describe('capLogTicks', () => {
+	it('keeps only indexes below the piece count', () => {
+		expect(capLogTicks([0, 2, 3, 9999], 4)).toEqual([0, 2, 3]);
+		expect(capLogTicks([1], 0)).toEqual([]);
 	});
 });
