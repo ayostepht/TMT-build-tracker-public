@@ -191,23 +191,26 @@ facilitator merges only after the coordinator's "go" and sends its HANDOFF and S
 to the coordinator instead of committing them. The full rules are in the sibling's
 `CLAUDE.md` on its `edge` branch ("Several sessions: one coordinator, facilitators per
 task") and apply here with `main` in place of `edge`. The maintainer names the coordinator
-in-session; a session started by the coordinator is told so in its first message.
+in-session; a facilitator started by the coordinator is told so in its brief. Sessions run
+in T3 Code on the maintainer's Mac (since 2026-12-07) and use its thread tools for this
+(`delegate_task`, `t3_thread_read`, `t3_thread_send`, `watch_pull_request`), as the sibling's
+rules describe.
 
 **One session is always on:** it runs on the maintainer's Unraid server, is titled `unraid`
-(kind "Remote Control" in the session list) and is the only session that can reach the live
-container and its database. It pulls the image, takes the `pg_dump`, rehearses migrations
-and relays what the maintainer saw.
+and is the only session that can reach the live container and its database. It pulls the
+image, takes the `pg_dump`, rehearses migrations and relays what the maintainer saw. The
+deployer hooks the sibling uses for its test copy (`tmt-deployer`) **do not cover this
+edition's live site**.
 
-- **Cloud sessions do not message it and never ask for the trust card**
-  (`confirm_repository_trust`): a cloud session allowed to reach the maintainer's machines
-  is limited to trusted devices for good, and its facilitators' messages to it are then
-  refused. The channel is the maintainer, with the standard blocks defined in the sibling's
-  `CLAUDE.md` ("The Unraid session": HELLO, DEPLOY, READY, and the Unraid session's REPORT):
-  the coordinator writes a block in a fenced code block, the maintainer pastes it into the
-  Unraid session and pastes its REPORT back. No docs pull requests are used to pass messages.
-- A new coordinator writes the HELLO block in its first reply: its session title, that the
-  maintainer named it coordinator, what `main` holds that is not yet pulled, and the work in
-  flight.
+- Sessions on the Mac cannot message it (Remote Control is not available in T3 Code; cloud
+  sessions are retired). The channel is the maintainer, with the standard blocks defined in
+  the sibling's `CLAUDE.md` ("The Unraid session": READY, TASK, and the Unraid session's
+  REPORT): the coordinator writes a block in a fenced code block, the maintainer pastes it
+  into the Unraid session and pastes its REPORT back. No docs pull requests are used to pass
+  messages.
+- A new coordinator tells the maintainer in its first reply what `main` holds that the live
+  site does not run yet (from HANDOFF) and the work in flight; if HANDOFF may be out of date,
+  it asks for the live site's state with a TASK block.
 - When `main` has something worth pulling, the coordinator (or a session working alone)
   writes a READY block: commit and image tag, migration yes or no and which, the rollback
   image, the steps from HANDOFF "For the session that upgrades the live site", and the checks
@@ -215,6 +218,11 @@ and relays what the maintainer saw.
 - A READY block is information: pulling the image still needs the maintainer's OK. The Unraid
   session's REPORT gives the image, the rehearsal result and the maintainer's findings, and
   the coordinator writes them into HANDOFF, STATUS and `docs/dev/CHANGELOG.md`.
+- **Unraid access is the coordinator's alone** (maintainer, 2026-12-07; full rule in the
+  sibling's `CLAUDE.md`, "Deploying to the test copy"): only the coordinator uses SSH to
+  Unraid, and only to read, never printing a secret value. Every change on Unraid goes through
+  the deployer hooks, which cover only the sibling's test copy; so this edition's live site is
+  changed only by the Unraid session, with the maintainer's OK.
 - Facilitators go through the coordinator. No private values in either direction.
 
 ## Subagent contract
