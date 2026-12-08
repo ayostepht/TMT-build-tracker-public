@@ -72,6 +72,7 @@ The hosted edition starts from the self-hosted 0.9.2 release and turns it into a
 
 ### Fixed
 
+- **The container stops promptly on `docker stop` or a platform restart.** Open live-update and camera streams no longer keep the server from closing: on `SIGTERM` or `SIGINT` it ends them, stops the printer connections, waits for requests in flight, ends the database pool after the HTTP server has closed (so no request is cut mid-transaction) and exits, within about 5 seconds instead of waiting for the 10-second kill. A hard exit follows at 8 seconds. No database migration.
 - **"Not printing" names every plate of a split part.** A part whose pieces are on several plates now reads "Plates 2 and 5" in the list, not only its first plate. No database migration.
 - **Piece ticks from print logs stay within the part.** A stored print-log tick that points past a part's last piece is ignored when the build loads, so it can no longer count as a ticked piece. No database migration.
 - **The team page's tab bar fits a 360 px phone.** The tabs (Builds, Members, Printers, Stats, Integrations) no longer cut "Integrations" off at the edge; on narrower screens the bar scrolls with a fade at the edge that has more tabs.

@@ -1,6 +1,7 @@
 import { eq } from 'drizzle-orm';
 import { first, type Db } from './db';
 import { session } from './db/auth.schema';
+import { shutdownSignal } from './shutdown';
 /**
  * Server-sent-events response shared by the live endpoints.
  *
@@ -24,18 +25,6 @@ export interface LiveStreamOptions<E> {
 	sessionValid?: () => boolean | Promise<boolean>;
 	release: () => void;
 	heartbeatMs?: number;
-}
-
-/** Cleanups of the streams that are open right now (see `closeLiveStreams`). */
-const openStreams = new Set<() => void>();
-
-/**
- * End every open stream. Called when the process is told to stop: an HTTP server waits for open
- * connections before it finishes closing, and these never end by themselves, so a stop would
- * otherwise wait out the whole shutdown timeout. Browsers reconnect to the next instance.
- */
-export function closeLiveStreams(): void {
-	for (const cleanup of [...openStreams]) cleanup();
 }
 
 export function liveStream<E>(o: LiveStreamOptions<E>): Response {
@@ -62,7 +51,6 @@ export function liveStream<E>(o: LiveStreamOptions<E>): Response {
 			cleanup = () => {
 				if (done) return;
 				done = true;
-				openStreams.delete(cleanup);
 				clearInterval(beat);
 				unsub();
 				o.release();
@@ -72,7 +60,6 @@ export function liveStream<E>(o: LiveStreamOptions<E>): Response {
 					/* already closed */
 				}
 			};
-			openStreams.add(cleanup);
 			function send(s: string) {
 				try {
 					controller.enqueue(enc.encode(s));
@@ -87,8 +74,10 @@ export function liveStream<E>(o: LiveStreamOptions<E>): Response {
 					send(`data: ${JSON.stringify(e)}\n\n`);
 				})
 			);
-			if (o.signal.aborted) return cleanup();
-			o.signal.addEventListener('abort', cleanup);
+			// Ends when the client goes away or the server shuts down (which would otherwise wait).
+			const signal = AbortSignal.any([o.signal, shutdownSignal()]);
+			if (signal.aborted) return cleanup();
+			signal.addEventListener('abort', cleanup);
 			send('retry: 3000\n: connected\n\n');
 		},
 		cancel() {

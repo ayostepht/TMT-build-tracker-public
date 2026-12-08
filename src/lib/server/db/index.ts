@@ -142,6 +142,7 @@ let instance: Db | undefined;
 
 /** Lazily opened singleton so importing this module never connects (e.g. during build). */
 export function getDb(): Db {
+	if (closed) throw new Error('The database is closed: the server is shutting down');
 	if (!instance) {
 		const url = databaseUrl();
 		if (!url) throw new Error('DATABASE_URL is not set (a Postgres connection string).');
@@ -187,8 +188,20 @@ export function warmPool(
 let stopWarming: () => void = () => {};
 let warmed: Db | null = null;
 
-/** Close a pool (default: the singleton). For shutdown and tests. */
+/** Set once the singleton was closed on shutdown: `getDb()` throws instead of silently reopening. */
+let closed = false;
+
+/** Tests only: allow `getDb()` to open a fresh pool again after `closeDb()`. */
+export function resetClosedDbForTests(): void {
+	closed = false;
+}
+
+/**
+ * Close a pool (default: the singleton; `getDb()` throws afterwards). Ends gracefully: queries in
+ * flight get up to 5 s to finish, then the connections are dropped. For shutdown, tests and CLIs.
+ */
 export async function closeDb(db?: Db): Promise<void> {
+	if (!db || db === instance) closed = true;
 	const target = db ?? instance;
 	// The warm-up touches one pool: stop it when that pool closes, so its timer and queries end too.
 	if (!target || target === warmed) stopWarming();
