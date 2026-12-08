@@ -3,15 +3,15 @@
 Work happens on more than one machine. This file holds everything about them that is safe
 to commit. Private values (the real domain, server address, Supabase project, tokens, exact
 host paths) live in each machine's untracked `CLAUDE.local.md`, whose shape is
-`CLAUDE.local.example.md`. Cloud sessions have no `CLAUDE.local.md` and never deploy.
+`CLAUDE.local.example.md`. Cloud sessions (retired 2026-12-07) had no `CLAUDE.local.md` and never deployed.
 
 ## Machines
 
-| Machine                         | Used for                                    | Tooling                                                                          |
-| ------------------------------- | ------------------------------------------- | -------------------------------------------------------------------------------- |
-| Cloud sessions (claude.ai/code) | Most agent work, pull requests              | Fresh Linux container: Node 22, Postgres 16 package, Docker (daemon not started) |
-| Maintainer's Mac                | Local sessions, local preview, phone checks | Node 22 first on PATH, Postgres 16, `flock` from Homebrew                        |
-| Maintainer's Unraid server      | **The live site** (not a dev machine)       | Docker; pulls the published image; Cloudflare Tunnel                             |
+| Machine                         | Used for                                                                                 | Tooling                                                                              |
+| ------------------------------- | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| Maintainer's Mac                | All agent work (local sessions in T3 Code since 2026-12-07), local preview, phone checks | Node 22 first on PATH (fnm), Postgres 16 in Docker (OrbStack), `flock` from Homebrew |
+| Cloud sessions (claude.ai/code) | Retired 2026-12-07                                                                       | Fresh Linux container: Node 22, Postgres 16 package, Docker (daemon not started)     |
+| Maintainer's Unraid server      | **The live site** (not a dev machine)                                                    | Docker; pulls the published image; Cloudflare Tunnel                                 |
 
 All push to the same GitHub repository. **At session start:** `git fetch`; if you are on a
 branch, or `main` differs from `origin/main`, say so before working. **At session end:**
@@ -122,6 +122,8 @@ the owner, or `http://localhost:5201/?as=editor` as the editor. That helper list
 port 5201. `--fresh` drops and recreates the preview database.
 
 ## Docker in a cloud session
+
+_Cloud sessions are retired (2026-12-07); kept for reference._
 
 The container has Docker, buildx and compose, but the daemon is not running: start `dockerd`
 in the background (log to the scratchpad) and wait for `docker info`. Build containers cannot
