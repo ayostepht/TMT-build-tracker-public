@@ -319,26 +319,24 @@ _Updated 2026-12-08. Rewrite in place; see "Handoff doc" in `CLAUDE.md`. Durable
 
 ## Next step
 
-0. **The live site runs `main` c0d273b** (eighteenth deploy, 2026-12-08 03:46 UTC, image
-   `sha-c0d273b`; no migration; rollback `sha-bdd09d9`, no database restore; see
-   `docs/dev/CHANGELOG.md`): #89 (a84310a, port of the sibling's #186): planner version 4
-   plans the tires for the kit total, two plates of 8 at about 451 g. Arrangements stored by
-   planner 2, 3 or without a version are never flagged or rewritten; existing builds get the
-   new tires plates only through "Re-arrange plates" on the Files tab (or the automatic
-   re-arrange of an unstarted build). **Waiting on the maintainer, signed in:** existing
-   builds open with their plates unchanged and no "out of date" notice; "Re-arrange plates"
-   on a test build gives two tires plates of 8 at about 451 g; a new build plans the tires
-   the same way. Open: each tires plate's heading reads "0/16 pieces" (the part's total), as
-   in the sibling.
-   **Merged, not yet on the live site: #91** (d1b8fee, 2026-12-08, no migration; port of the
-   sibling's #211): a Klipper camera served by camera-streamer as WebRTC (e.g. the paxx12
-   firmware on the Snapmaker U1) is shown through its MJPEG stream (`moonrakerStreamUrls` in
-   `camera-source.ts`) instead of a snapshot a second. Verifier passed, security review no
-   findings (two low notes, not vulnerabilities). Verified on the sibling's test copy on a
-   real U1 ("Success!"); here only through unit tests of share links. For the session that
-   upgrades the live site: no migration; rollback image `sha-c0d273b`; check with the
-   maintainer: a U1 on paxx12 linked through OctoEverywhere shows a smooth camera tile, and
-   another linked printer's camera is unchanged.
+0. **The live site runs `main` 4da689c** (nineteenth deploy, 2026-12-08 04:35 UTC, image
+   `sha-4da689c`; no migration; rollback `sha-c0d273b`, no database restore; see
+   `docs/dev/CHANGELOG.md`). Nothing waits to be pulled. Since the seventeenth deploy:
+   - **#89** (a84310a, port of the sibling's #186; live since the eighteenth deploy): planner
+     version 4 plans the tires for the kit total, two plates of 8 at about 451 g.
+     Arrangements stored by planner 2, 3 or without a version are never flagged or
+     rewritten; existing builds get the new tires plates only through "Re-arrange plates"
+     on the Files tab (or the automatic re-arrange of an unstarted build). Open: each tires
+     plate's heading reads "0/16 pieces" (the part's total), as in the sibling.
+   - **#91** (d1b8fee, port of the sibling's #211): a Klipper camera served by
+     camera-streamer as WebRTC (e.g. the paxx12 firmware on the Snapmaker U1) is shown
+     through its MJPEG stream (`moonrakerStreamUrls` in `camera-source.ts`). Verified on the
+     sibling's test copy on a real U1; here only by unit tests of share links.
+   - **Waiting on the maintainer, signed in:** existing builds open with their plates
+     unchanged and no "out of date" notice; "Re-arrange plates" on a test build gives two
+     tires plates of 8 at about 451 g; a new build plans the tires the same way; a U1 on
+     paxx12 linked through OctoEverywhere shows a smooth camera tile, and another linked
+     printer's camera is unchanged.
 1. Not confirmed by the maintainer from earlier deploys: that their build's total print
    time is about 322 h after #52, and sign-in after the framework updates.
 2. Port from the sibling, its own pull request: a "one live job per printer" guard (its

@@ -14,6 +14,15 @@ repository was split off on 2026-11-19) is in the sibling repository,
 
 ## 2026-12
 
+- **Nineteenth deploy, 2026-12-08 04:35 UTC.** Image `sha-4da689c` (= `latest`, `main`
+  4da689c: #91 at d1b8fee plus docs #92; digest `sha256:458ecf55…e3e1d448`, CI run
+  47984250781): #91 (a Klipper camera served by camera-streamer as WebRTC, e.g. the paxx12
+  firmware on the Snapmaker U1, is shown through its MJPEG stream; port of the sibling's
+  #211). No migration (journal stays at 5), after a `pg_dump` and a tar of `/data` (04:35
+  UTC). Live: health, `/login` and `/demo` 200 inside the container and through the tunnel,
+  39 tables with equal row counts before and after, a clean log. Rollback: `sha-c0d273b`, no
+  database restore. The maintainer said go ("Update"); camera tiles and signed-in checks not
+  reported yet.
 - **Eighteenth deploy, 2026-12-08 03:46 UTC.** Image `sha-c0d273b` (= `latest`, `main`
   c0d273b: #89 at a84310a plus docs #90; digest `sha256:bf52ff9c…bd227986`, CI run
   47976118093): #89 (planner version 4, a port of the sibling's #186: new plans put the 16
