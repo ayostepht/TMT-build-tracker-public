@@ -262,6 +262,34 @@ for (const [label, name] of [
 	});
 }
 
+test('the team tab bar fits at 360px, and scrolls with no page overflow at 320px', async ({
+	page
+}) => {
+	const { chapterUrl } = await ownerWithBuild(page, 'landing-tabs');
+	for (const width of [320, 360, 390]) {
+		await page.setViewportSize({ width, height: 844 });
+		await page.goto(chapterUrl);
+		await settled(page);
+		const nav = page.getByRole('navigation', { name: 'Team sections' });
+		await expect(nav.getByRole('link', { name: 'Integrations' })).toBeVisible();
+		const m = await page.evaluate(() => {
+			const n = document.querySelector('nav[aria-label="Team sections"]') as HTMLElement;
+			const last = n.querySelector('a:last-child') as HTMLElement;
+			return {
+				page: document.documentElement.scrollWidth - innerWidth,
+				scrolls: n.scrollWidth - n.clientWidth,
+				lastRight: last.getBoundingClientRect().right
+			};
+		});
+		expect(m.page, `${width}px page`).toBeLessThanOrEqual(0);
+		if (width >= 360) {
+			// Every tab is inside the viewport, none hidden behind a sideways scroll.
+			expect(m.scrolls, `${width}px scroll`).toBeLessThanOrEqual(0);
+			expect(m.lastRight, `${width}px last tab`).toBeLessThanOrEqual(width);
+		}
+	}
+});
+
 const SIZES = [
 	[390, 844],
 	[1440, 900],
