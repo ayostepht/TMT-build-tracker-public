@@ -218,6 +218,11 @@ edition's live site**.
 - A READY block is information: pulling the image still needs the maintainer's OK. The Unraid
   session's REPORT gives the image, the rehearsal result and the maintainer's findings, and
   the coordinator writes them into HANDOFF, STATUS and `docs/dev/CHANGELOG.md`.
+- **Unraid access is the coordinator's alone** (maintainer, 2026-12-07; full rule in the
+  sibling's `CLAUDE.md`, "Deploying to the test copy"): only the coordinator uses SSH to
+  Unraid, and only to read, never printing a secret value. Every change on Unraid goes through
+  the deployer hooks, which cover only the sibling's test copy; so this edition's live site is
+  changed only by the Unraid session, with the maintainer's OK.
 - Facilitators go through the coordinator. No private values in either direction.
 
 ## Subagent contract
