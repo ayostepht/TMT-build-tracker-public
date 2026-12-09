@@ -1,3 +1,4 @@
+import type { PrinterSchedule } from '#lib/domain/schedule-windows.ts';
 import { buildPrinterJobs, listPrinters } from './api.ts';
 import type {
 	PrinterExpectedView,
@@ -97,6 +98,11 @@ export class PrinterStore {
 		if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
 		void this.load();
 	};
+
+	/** A printer's saved "when can someone be here?" schedule (null: none set). */
+	schedule(id: string): PrinterSchedule | null {
+		return this.printers.find((p) => p.id === id)?.planner?.schedule ?? null;
+	}
 
 	status(id: string): PrinterStatus | null {
 		return this.printers.find((p) => p.id === id)?.status ?? null;

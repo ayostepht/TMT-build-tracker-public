@@ -4,6 +4,7 @@
 	import { jobAction } from '#lib/client/api.ts';
 	import { PrinterStore } from '#lib/client/printer-store.svelte.ts';
 	import PrinterCard from '#lib/components/PrinterCard.svelte';
+	import PrinterScheduleSheet from '#lib/components/PrinterScheduleSheet.svelte';
 	import UnloggedNotice from '#lib/components/UnloggedNotice.svelte';
 	import PrinterJobLink from '#lib/components/PrinterJobLink.svelte';
 	import { splitTeamJobs, type PrinterJobView } from '#lib/printers/status.ts';
@@ -20,6 +21,9 @@
 		await jobAction(id, { action: 'unlink' }).catch(() => {});
 		await store.load();
 	}
+	let schedFor = $state<string | null>(null);
+	let schedOpen = $state(false);
+	const schedPrinter = $derived(store.printers.find((p) => p.id === schedFor) ?? null);
 	const split = $derived(splitTeamJobs(store.jobs));
 	const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString() : '');
 </script>
@@ -58,9 +62,29 @@
 
 	<div class="grid" data-testid="printer-list">
 		{#each store.printers as p (p.id)}
-			<PrinterCard printer={p} manageHref={data.canEdit ? integrationsHref : undefined} />
+			<PrinterCard
+				printer={p}
+				manageHref={data.canEdit ? integrationsHref : undefined}
+				onSchedule={data.canEdit
+					? () => {
+							schedFor = p.id;
+							schedOpen = true;
+						}
+					: undefined}
+			/>
 		{/each}
 	</div>
+
+	{#if schedPrinter}
+		<PrinterScheduleSheet
+			bind:open={schedOpen}
+			printerId={schedPrinter.id}
+			printerName={schedPrinter.name}
+			schedule={schedPrinter.planner.schedule}
+			defaults={schedPrinter.planner.defaults}
+			onsaved={() => store.load()}
+		/>
+	{/if}
 
 	{#snippet jobRow(j: PrinterJobView, older: boolean)}
 		<li class="ds-card ds-card--compact jobrow">

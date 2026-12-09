@@ -1,5 +1,6 @@
 import { ApiError, requireEditor, requireNotDemo } from '#lib/server/access.ts';
 import { readJson, requireUserId, respond } from '#lib/server/api.ts';
+import { getPrinterSchedules, setPrinterSchedule } from '#lib/server/org-settings.ts';
 import { getDb } from '#lib/server/db/index.ts';
 import { deletePrinter, getPrinter, toPublic, updatePrinter } from '#lib/server/printers/store.ts';
 import { getSupervisor } from '#lib/server/printers/supervisor.ts';
@@ -18,17 +19,20 @@ export const PATCH: RequestHandler = (event) =>
 	respond(async () => {
 		requireNotDemo(event.locals.user);
 		const org = await orgOf(event.params.id, requireUserId(event));
-		const row = await updatePrinter(getDb(), event.params.id, org, await readJson(event));
+		const db = getDb();
+		const row = await updatePrinter(db, event.params.id, org, await readJson(event));
 		await getSupervisor()?.refresh(row.id);
 		cameraChanged(row.id);
-		return { printer: toPublic(row) };
+		return { printer: toPublic(row, (await getPrinterSchedules(db, org))[row.id] ?? null) };
 	});
 
 export const DELETE: RequestHandler = (event) =>
 	respond(async () => {
 		requireNotDemo(event.locals.user);
 		const org = await orgOf(event.params.id, requireUserId(event));
-		await deletePrinter(getDb(), event.params.id, org);
+		const db = getDb();
+		await deletePrinter(db, event.params.id, org);
+		await setPrinterSchedule(db, org, event.params.id, null); // and its planner schedule
 		cameraChanged(event.params.id);
 		getSupervisor()?.remove(event.params.id);
 	});

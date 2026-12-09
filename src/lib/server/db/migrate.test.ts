@@ -10,7 +10,16 @@ afterAll(async () => {
 
 const n = (rows: unknown) => (rows as { n: number }[])[0].n;
 
+/** Undo 0005 (print planner), to rewind a migrated database to the 0004 state. */
+const dropPlanner = async (db: Db) => {
+	await db.execute(sql`drop table "build_plate_plans"`);
+	await db.execute(sql`drop table "build_plate_printer_figures"`);
+	await db.execute(sql`alter table "build_filaments" drop column "not_on_hand"`);
+	await db.execute(sql`alter table "build_filaments" drop column "back_on"`);
+};
+
 const dropCustomParts = async (db: Db) => {
+	await dropPlanner(db);
 	await db.execute(sql`drop table "build_custom_pieces"`);
 	await db.execute(sql`drop table "workspace_custom_pieces"`);
 	await db.execute(sql`alter table "build_parts" drop column "skipped"`);
@@ -41,7 +50,7 @@ describe('runMigrations', () => {
 		made.push(db);
 		await Promise.all([runMigrations(db), runMigrations(db), runMigrations(db)]);
 		const rows = await db.execute(sql`select count(*)::int as n from drizzle.__drizzle_migrations`);
-		expect(n(rows)).toBe(5);
+		expect(n(rows)).toBe(6);
 	});
 });
 
@@ -192,6 +201,7 @@ describe('0004 plate part pieces', () => {
 		made.push(db);
 		await runMigrations(db);
 		// The live state: 0000 to 0003 applied, 0004 not.
+		await dropPlanner(db);
 		await db.execute(sql`alter table "build_plates" drop column "part_pieces"`);
 		await db.execute(
 			sql`delete from drizzle.__drizzle_migrations where id > (select min(id) + 3 from drizzle.__drizzle_migrations)`
@@ -228,6 +238,47 @@ describe('0004 plate part pieces', () => {
 			},
 			{ number: 2, name: 'Plate 2', parts: ['seat'], slicer_by_part: {}, part_pieces: {} }
 		]);
+		await runMigrations(db); // second run is a no-op
+	});
+});
+
+describe('0005 print planner', () => {
+	it('adds two tables and two filament columns to a database at 0004 without touching its rows', async () => {
+		const db = await createEmptyTestDb();
+		made.push(db);
+		await runMigrations(db);
+		// The live state: 0000 to 0004 applied, 0005 not.
+		await dropPlanner(db);
+		await db.execute(
+			sql`delete from drizzle.__drizzle_migrations where id > (select min(id) + 4 from drizzle.__drizzle_migrations)`
+		);
+		await db.execute(
+			sql`insert into "user" (id, name, email) values ('u1', 'U', 'u1@example.com')`
+		);
+		await db.execute(
+			sql`insert into organization (id, name, slug, created_at) values ('o1', 'Team', 'team', now())`
+		);
+		await db.execute(
+			sql`insert into templates (id, slug, name, version) values ('t1', 'tmt', 'TMT', '1')`
+		);
+		await db.execute(
+			sql`insert into builds (id, organization_id, template_id, name, created_by) values ('b1', 'o1', 't1', 'B', 'u1')`
+		);
+		await db.execute(
+			sql`insert into build_filaments (build_id, role_key, name, material, hex) values ('b1', 'primary', 'Blue', 'PLA', '#0000ff')`
+		);
+
+		await runMigrations(db);
+		const rows = (await db.execute(
+			sql`select role_key, name, not_on_hand, back_on from build_filaments`
+		)) as unknown as Record<string, unknown>[];
+		expect(rows).toEqual([
+			{ role_key: 'primary', name: 'Blue', not_on_hand: false, back_on: null }
+		]);
+		const tables = (await db.execute(
+			sql`select count(*)::int as n from information_schema.tables where table_schema = 'public' and table_name in ('build_plate_plans', 'build_plate_printer_figures')`
+		)) as unknown;
+		expect(n(tables)).toBe(2);
 		await runMigrations(db); // second run is a no-op
 	});
 });

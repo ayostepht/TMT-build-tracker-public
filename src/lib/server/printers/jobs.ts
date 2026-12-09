@@ -344,6 +344,13 @@ export async function findPlateForFile(
 		if (mine.length) hits = mine;
 	}
 	if (hits.length > 1) {
+		// Planner: a plate planned for this printer wins. Only narrows file-name matches.
+		const planned = hits.filter(
+			(c) => c.view.plates.find((p) => p.number === c.plate)?.plannedPrinterId === printer.id
+		);
+		if (planned.length) hits = planned;
+	}
+	if (hits.length > 1) {
 		const pr = hits.filter(printingOn);
 		if (pr.length) hits = pr;
 	}

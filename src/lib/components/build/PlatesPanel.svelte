@@ -28,6 +28,8 @@
 	import RunTable from '#lib/components/RunTable.svelte';
 	import LogRunSheet from '#lib/components/LogRunSheet.svelte';
 	import PlateTime from '#lib/components/PlateTime.svelte';
+	import PlateFigureLine from '#lib/components/PlateFigureLine.svelte';
+	import PlatePrinterTimes from '#lib/components/PlatePrinterTimes.svelte';
 	import PlateGrams from '#lib/components/PlateGrams.svelte';
 	import PlateControl from '#lib/components/PlateControl.svelte';
 	import PlateRuns from '#lib/components/PlateRuns.svelte';
@@ -1076,6 +1078,7 @@
 				{#each rolesOf(pl) as r (r)}<RoleChip filament={ctx.filament(r)} role={r} />{/each}
 				<PlateGrams plate={pl} />
 				<PlateTime plate={pl} />
+				<PlateFigureLine plate={pl} />
 				{#if pl.runNote || pl.runs > 1}
 					<span class="meta" style="color:var(--warn);font-weight:600"
 						>{pl.runNote ?? runsLabel(pl)}{ri ? ` · run ${ri.run} of ${ri.of}` : ''}</span
@@ -1211,8 +1214,9 @@
 								: "Using the parts' weights until you enter grams."}</span
 						>
 					{/if}
-					<span style="margin-left:auto"><PlateControl plate={pl} alwaysLog /></span>
+					<span style="margin-left:auto"><PlateControl plate={pl} alwaysLog plan /></span>
 				</div>
+				<PlatePrinterTimes plate={pl} />
 			{/if}
 
 			{#if runs.length && track}

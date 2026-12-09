@@ -1,3 +1,6 @@
+import type { StockEntry } from '#lib/domain/plan-input.ts';
+import type { PlanUnit } from '#lib/domain/planner.ts';
+import type { PrinterSchedule } from '#lib/domain/schedule-windows.ts';
 import type { ConnectionOptionView } from '#lib/printers/connection-options.ts';
 import type {
 	PrinterExpectedView,
@@ -190,6 +193,12 @@ export const addSpool = (id: string, role: string, body: { kg: number; note?: st
 	call<{ id: string }>('POST', `${b(id)}/filaments/${encodeURIComponent(role)}/stock`, body).then(
 		(r) => r.id
 	);
+/** Mark a color not on hand (the planner skips prints that need it), with an optional 'YYYY-MM-DD' it is back; or on hand again. */
+export const setFilamentOnHand = (
+	id: string,
+	role: string,
+	body: { notOnHand: boolean; backOn?: string | null }
+) => call('PUT', `${b(id)}/filaments/${encodeURIComponent(role)}/on-hand`, body);
 /** Remove one earlier add from a color's stock. */
 export const removeSpoolAdd = (id: string, role: string, addId: string) =>
 	call(
@@ -446,7 +455,11 @@ export const applyPlateUpload = (
 		/** Answers the 409 `build-started` prompt (the build has started printing). */
 		confirm?: boolean;
 		/** 'plates' (default): the file's plates become the build's plates. 'template': keep my plates, learn per-part data. */
-		mode?: 'plates' | 'template';
+		mode?: 'plates' | 'template' | 'printer';
+		/** 'printer' mode: the workspace printer the file was sliced for (404 for a foreign one). */
+		printerId?: string;
+		/** 'printer' mode: also use the figures for the workspace's other printers of the same model. */
+		alsoSameModel?: boolean;
 		/** Template mode: arrange the plates for the build's printer right away with the learned data. */
 		arrange?: boolean;
 		/** Object keys whose twins are not added: the object stays on the one part it is mapped to. */
@@ -463,7 +476,7 @@ export const applyPlateUpload = (
 		plates: number;
 		skipped: number;
 		convertedRuns: number;
-		mode: 'plates' | 'template';
+		mode: 'plates' | 'template' | 'printer';
 		learned: number;
 		arranged: boolean;
 		twinPlates: { plate: number; parts: string[]; runsPerPart: number; totalRuns: number }[];
@@ -474,6 +487,14 @@ export const applyPlateUpload = (
 		ownFigurePlates?: number;
 		/** 'template': parts whose pieces per plate were recorded with this apply (the maker confirmed them). */
 		pieceParts?: number;
+		/** 'printer': what became figures of which plate, and the file plates left out. */
+		printerFigures?: {
+			printer: string;
+			printerId: string;
+			also: string[];
+			matched: { file: number; plate: number; estSeconds: number | null; grams: number | null }[];
+			unmatched: number[];
+		};
 	}>('POST', `${b(buildId)}/plates/upload/${encodeURIComponent(uploadId)}/apply`, body);
 /** Forget the per-part data learned from a sliced file (plates stay). */
 export const forgetPrintTemplate = (buildId: string) =>
@@ -873,6 +894,26 @@ export const setPrinter = (
 	printer: import('#lib/domain/types.ts').BuildPrinter | null
 ) => call('PATCH', `${b(id)}/printer`, { printer });
 
+/** Plan plates for a workspace printer (`printerId: null` clears). A label only; nothing is sent to a printer. */
+export const assignPlanned = (id: string, plates: number[], printerId: string | null) =>
+	call('PUT', `${b(id)}/plan/assign`, { plates, printerId });
+
+/** Accept the planner's proposal: the planned printer of each listed plate (pinned plates stay). One activity row. */
+export const applyPlan = (id: string, assignments: { plate: number; printerId: string }[]) =>
+	call('POST', `${b(id)}/plan/apply`, { assignments });
+
+/** Pin plates to a printer (the planner may not move them), or unpin with `pinned: false`. */
+export const pinPlanned = (id: string, plates: number[], printerId: string, pinned = true) =>
+	call('PUT', `${b(id)}/plan/assign`, { plates, printerId, pinned });
+
+/** Type a plate's time (seconds) and/or grams on one workspace printer; `seconds: null` clears it. Allowed while printing. */
+export const setPrinterTime = (
+	id: string,
+	plate: number,
+	printerId: string,
+	figure: { seconds?: number | null; grams?: number | null }
+) => call('PUT', `${b(id)}/plates/${plate}/printer-time`, { printerId, ...figure });
+
 /** Arrange the build's plates for its printer; `confirm` answers the 409 `build-started` prompt (also converts plate logs). */
 export const arrangePlates = (id: string, confirm = false) =>
 	call<{
@@ -1095,6 +1136,60 @@ export const testPrinterCamera = (org: string, input: PrinterInput & { id?: stri
 		'/api/printers/camera-test',
 		{ ...input, organizationId: org }
 	);
+/** Print planner: one printer's "when can someone be here?" schedule; `null` clears it. */
+export const getPrinterSchedule = (printerId: string) =>
+	call<{ schedule: PrinterSchedule | null; canEdit: boolean }>(
+		'GET',
+		`/api/printers/${encodeURIComponent(printerId)}/schedule`
+	);
+export const putPrinterSchedule = (printerId: string, schedule: PrinterSchedule | null) =>
+	call<{ schedule: PrinterSchedule | null }>(
+		'PUT',
+		`/api/printers/${encodeURIComponent(printerId)}/schedule`,
+		{ schedule }
+	);
+/**
+ * Print planner: change one calendar date ('YYYY-MM-DD', in the printer's schedule zone) without resending
+ * the schedule. `windows` [] = away all day, a list replaces that date's weekly windows, `null` removes the
+ * override. `tz` is only needed for a printer with no schedule yet. `applyToAll` repeats it on every printer
+ * in the workspace; `changed` lists the printer ids that changed, `skipped` those that could not take it
+ * (no schedule and no `tz`). `schedule` is the addressed printer's schedule afterwards.
+ */
+export const putScheduleOverride = (
+	printerId: string,
+	body: {
+		date: string;
+		windows: { start: string; end: string }[] | null;
+		tz?: string;
+		applyToAll?: boolean;
+	}
+) =>
+	call<{ schedule: PrinterSchedule | null; changed: string[]; skipped: string[] }>(
+		'PUT',
+		`/api/printers/${encodeURIComponent(printerId)}/schedule/override`,
+		body
+	);
+/**
+ * Print planner, one shared plan per workspace: the plan units of the workspace's other active builds
+ * (`exclude` = the build whose plan this is) with the priority order. `selfPriority` is where `exclude`
+ * stands (0 = first); `truncated` says later builds were left out (the server's caps).
+ */
+export const getWorkspacePlanUnits = (orgId: string, exclude: string) =>
+	call<{
+		units: PlanUnit[];
+		selfPriority: number;
+		order: { id: string; name: string; self: boolean }[];
+		truncated: boolean;
+		stock: StockEntry[];
+	}>(
+		'GET',
+		`/api/workspaces/${encodeURIComponent(orgId)}/plan-units?exclude=${encodeURIComponent(exclude)}`
+	);
+/** Print planner: save the builds' priority order (build ids, first = gets the printers first). Editors. */
+export const putPlanOrder = (orgId: string, order: string[]) =>
+	call<{ order: string[] }>('PUT', `/api/workspaces/${encodeURIComponent(orgId)}/plan-order`, {
+		order
+	});
 export const buildPrinterJobs = (buildId: string) =>
 	call<{
 		organizationId: string;

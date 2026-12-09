@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { untrack } from 'svelte';
 	import { followProp } from './follow-prop.svelte.ts';
 	let {
 		label,
@@ -15,7 +14,9 @@
 		onsave: (v: number | null) => void;
 	} = $props();
 
-	// The box follows `value` except while the maker is typing in it (see `followProp`).
+	// The box follows `value` except while the maker is typing in it (see `followProp`). It has no `value`
+	// attribute on purpose: Svelte re-applies a templated `value` when another attribute changes in the same
+	// refresh, which emptied a box being typed in.
 	let el = $state<HTMLInputElement>();
 	const follow = followProp(
 		() => el,
@@ -24,7 +25,11 @@
 
 	function commit(e: Event & { currentTarget: HTMLInputElement }) {
 		follow.committed();
-		const raw = e.currentTarget.value;
+		save(e.currentTarget);
+	}
+
+	function save(input: HTMLInputElement) {
+		const raw = input.value;
 		onsave(raw === '' ? null : Math.max(0, Number(raw)));
 	}
 </script>
@@ -37,10 +42,12 @@
 		step="1"
 		placeholder="g"
 		bind:this={el}
-		value={untrack(() => value ?? '')}
 		{disabled}
 		oninput={follow.input}
-		onblur={follow.blur}
+		onblur={(e) => {
+			// focus lost with typed text that no change event saved: save it rather than drop it
+			if (follow.blur() && e.currentTarget.value !== String(value ?? '')) save(e.currentTarget);
+		}}
 		onchange={commit}
 		onkeydown={(e) => {
 			if (e.key === 'Enter') e.currentTarget.blur();
