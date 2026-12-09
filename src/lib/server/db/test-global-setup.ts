@@ -60,23 +60,28 @@ function withDatabase(url: string, name: string): string {
 }
 
 export default async function setup(project: TestProject) {
-	// One temp root per run: workers inherit TMPDIR, so every `mkdtemp(tmpdir())` in a test file
-	// (and test-setup.ts's data directory) lands inside it and is removed in teardown, even for a
-	// file whose afterAll never ran (all tests skipped, worker killed). Skipped when the caller
-	// already points TMT_TEST_KEEP_TMP at something: then nothing is redirected or removed.
+	// One temp root per run: workers inherit TMPDIR/TMP/TEMP (os.tmpdir() reads them in that
+	// order on POSIX), so every `mkdtemp(tmpdir())` in a test file (and test-setup.ts's data
+	// directory) lands inside it and is removed in teardown, even for a file whose afterAll never
+	// ran (all tests skipped, worker killed). An exit handler covers a run that ends without
+	// teardown. Skipped when the caller already points TMT_TEST_KEEP_TMP at something: then
+	// nothing is redirected or removed.
 	let dataRoot: string | undefined;
+	let removed = false;
 	if (!process.env.TMT_TEST_KEEP_TMP) {
 		dataRoot = mkdtempSync(join(tmpdir(), 'tmt-test-run-'));
-		process.env.TMPDIR = dataRoot;
+		process.env.TMPDIR = process.env.TMP = process.env.TEMP = dataRoot;
 	}
 	const removeDataRoot = () => {
-		if (!dataRoot) return;
+		if (!dataRoot || removed) return;
+		removed = true;
 		try {
 			rmSync(dataRoot, { recursive: true, force: true });
 		} catch {
 			// never fail a run over cleanup
 		}
 	};
+	process.once('exit', removeDataRoot);
 	const adminUrl = process.env.TEST_DATABASE_URL || DEFAULT_TEST_DATABASE_URL;
 	const run = randomBytes(4).toString('hex');
 	const prefix = `tmt_t_${run}_`;

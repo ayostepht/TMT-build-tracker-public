@@ -3,6 +3,11 @@ import { E2E_DATABASE_URL } from './e2e/db';
 
 const PORT = Number(process.env.E2E_PORT ?? 4173);
 const DB_DIR = 'data/e2e';
+// The server runs from a private copy of the build, so another `npm run build` in this checkout during a
+// run (verifier, preview, another agent) cannot swap the hashed client chunks under it (same idea as
+// `npm run preview:demo`). The copy sits under DB_DIR so package resolution walks up to the repo's
+// node_modules, and cwd stays the repo root so migrations load from ./drizzle.
+const APP_DIR = `${DB_DIR}/app`;
 // E2E_BASE_URL points the suite at an already running instance (for example the Docker image).
 const EXTERNAL = process.env.E2E_BASE_URL;
 
@@ -30,7 +35,7 @@ export default defineConfig({
 	webServer: EXTERNAL
 		? undefined
 		: {
-				command: `rm -rf ${DB_DIR} && mkdir -p ${DB_DIR} && node e2e/reset-db.mjs && NODE_ENV=production npm run build && NODE_ENV=test npm start`,
+				command: `rm -rf ${DB_DIR} && mkdir -p ${DB_DIR} && node e2e/reset-db.mjs && NODE_ENV=production npm run build && cp -R build ${APP_DIR} && NODE_ENV=test node --import ./scripts/proxy-origin.mjs ${APP_DIR}`,
 				url: `http://127.0.0.1:${PORT}/api/health`,
 				timeout: 240_000,
 				reuseExistingServer: false,
