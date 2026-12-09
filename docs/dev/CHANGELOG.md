@@ -14,6 +14,15 @@ repository was split off on 2026-11-19) is in the sibling repository,
 
 ## 2026-12
 
+- **Twentieth deploy, 2026-12-09 04:54 UTC.** Image `sha-12a5e00` (= `latest`, `main`
+  12a5e00; digest `sha256:21b911d7…61b2f5`, CI run 48132233231): #94 (coordinator hooks),
+  #95 (one live job per printer), #96 (ports of the sibling's #223, #227, #229), #97 (graceful
+  shutdown: `docker stop` 0.2 s, exit 0), #98 (Printed ticks every piece; port of the
+  sibling's #234). No migration (journal stays at 5), after a `pg_dump` and a tar of `/data`
+  (04:54 UTC). Live: health, `/login` and `/demo` 200 inside the container and through the
+  tunnel, 39 tables with equal row counts before and after. Rollback: `sha-4da689c`, no
+  database restore. The maintainer said go ("Go live") and checked it signed in the same day: "Confirming my
+  checks passed".
 - **Nineteenth deploy, 2026-12-08 04:35 UTC.** Image `sha-4da689c` (= `latest`, `main`
   4da689c: #91 at d1b8fee plus docs #92; digest `sha256:458ecf55…e3e1d448`, CI run
   47984250781): #91 (a Klipper camera served by camera-streamer as WebRTC, e.g. the paxx12
