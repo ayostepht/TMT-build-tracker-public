@@ -181,8 +181,11 @@
 			<p class="plv-proj" data-testid="plan-projected">
 				{#if plan.projectedFinish != null}
 					Projected: all plates done <strong>{dateLabel(plan.projectedFinish, tz)}</strong>
-					<span class="plv-muted">{clockLabel(plan.projectedFinish, tz)}</span>{#if !plan.complete}
-						<span class="plv-muted"> (plates that can be planned)</span>{/if}
+					<span class="plv-muted"
+						>{clockLabel(plan.projectedFinish, tz)}{plan.complete
+							? ''
+							: ' (plates that can be planned)'}</span
+					>
 				{:else if anyRows}
 					Projected: nothing left to wait for.
 				{:else}

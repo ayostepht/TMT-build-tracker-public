@@ -240,3 +240,37 @@ test('"The plan has changed" shows when an accepted plate would now go elsewhere
 	await expect(page.getByTestId('plan-changed')).toHaveCount(0);
 	void idA;
 });
+
+test('the projected finish keeps a space before the "plates that can be planned" note', async ({
+	page
+}) => {
+	test.setTimeout(150_000);
+	const { buildId, idA, idB } = await setup(page, 'planproj');
+	// Tight windows leave some plates beyond the planning horizon, so the plan is not complete.
+	for (const id of [idA, idB]) {
+		const r = await page.request.put(`/api/printers/${id}/schedule`, {
+			data: {
+				schedule: {
+					tz: 'America/Chicago',
+					windows: [
+						{ days: [1, 2, 3, 4, 5], start: '07:00', end: '08:00' },
+						{ days: [1, 2, 3, 4, 5, 6, 0], start: '18:00', end: '22:00' }
+					],
+					tpu: false
+				}
+			},
+			headers: { origin: originOf(page) }
+		});
+		expect(r.ok()).toBe(true);
+	}
+	for (const n of [4, 5, 6, 7, 8, 9]) {
+		await typeTime(page, buildId, n, idA, 3 * 3600 + n * 900);
+		await typeTime(page, buildId, n, idB, 5 * 3600 + n * 900);
+	}
+	await openPlan(page, buildId);
+	await expect(page.getByTestId('plan-projected')).toContainText('(plates that can be planned)');
+	const projected = ((await page.getByTestId('plan-projected').textContent()) ?? '')
+		.replace(/\s+/g, ' ')
+		.trim();
+	expect(projected).toMatch(/\d{2}:\d{2} \(plates that can be planned\)/);
+});
