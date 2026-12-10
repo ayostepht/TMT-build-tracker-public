@@ -356,6 +356,18 @@
 		align-items: flex-start;
 		gap: 12px;
 	}
+	/* A long build name wraps inside its column; the button keeps its own width and stays on screen. */
+	.wh > div {
+		min-width: 0;
+		flex: 1 1 auto;
+	}
+	.wh h1 {
+		overflow-wrap: anywhere;
+	}
+	.wh .btn {
+		flex: none;
+		white-space: nowrap;
+	}
 	.steps {
 		list-style: none;
 		margin: 0;

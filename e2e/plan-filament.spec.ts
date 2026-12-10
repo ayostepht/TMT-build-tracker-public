@@ -235,6 +235,22 @@ test('with a date the prints are planned from that day; a past date is cleared; 
 
 	// A date three days out: not waiting, and plate 1 does not start before it.
 	expect((await send(page, 'PUT', url, { notOnHand: true, backOn: day(3) })).ok()).toBe(true);
+
+	// Desktop Overview: the date badge never squeezes the colour name, and the row stays compact.
+	for (const w of [1440, 1920]) {
+		await page.setViewportSize({ width: w, height: 900 });
+		await page.goto(`/builds/${buildId}`);
+		await settled(page);
+		const wideTile = page.locator(`[data-testid="filament-tile"][data-role="${role}"]`);
+		await expect(wideTile.getByTestId('filament-not-on-hand')).toContainText(
+			/^\s*Not on hand,\s*Back /
+		);
+		const name = wideTile.locator('.ft-name');
+		expect(await name.evaluate((e) => e.scrollWidth <= e.clientWidth), `name whole at ${w}`).toBe(
+			true
+		);
+		expect((await wideTile.boundingBox())!.height).toBeLessThanOrEqual(80);
+	}
 	await openPlan(page, buildId);
 	await expectNotWaiting(page, 1);
 	await showAll(page);

@@ -77,7 +77,31 @@ test('build header: four Stats cards on every build tab, live, linking to Stats'
 	for (const k of ['parts', 'time', 'filament', 'finish'])
 		await expect(page.getByTestId(`header-kpi-${k}`)).toBeVisible();
 	await expect(page.getByTestId('header-kpi-parts')).toContainText('0');
+	// Parts still to print without a weight are left out of the filament estimate: the card says how many.
+	const unweighed = new Set(
+		(
+			await page
+				.getByTestId('unknown-weights')
+				.evaluateAll((els) => els.flatMap((e) => [...e.querySelectorAll('a')].map((a) => a.href)))
+		).map((h) => new URL(h).hash)
+	).size;
+	expect(unweighed, 'the fresh build has parts without weight').toBeGreaterThan(0);
+	const filDetail = page.getByTestId('header-kpi-filament').locator('.st-detail');
+	await expect(filDetail).toHaveText(new RegExp(`^of ~.+ · ${unweighed} unweighed$`));
+	await expect(page.getByTestId('header-kpi-filament')).toHaveAccessibleName(
+		new RegExp(`${unweighed} parts? (has|have) no weight.* Print tab`)
+	);
+	expect(await filDetail.evaluate((e) => e.scrollWidth <= e.clientWidth), 'hint fits').toBe(true);
 	await page.setViewportSize({ width: 390, height: 844 });
+	// Phones keep the short estimate line; the hint stays in the card's name (and the Overview rows say it in full).
+	await expect(filDetail).toHaveText(/^of ~[\d,.]+ kg$/);
+	const box = (await page.getByTestId('header-kpi-filament').boundingBox())!;
+	expect(box.x + box.width, 'card inside the phone').toBeLessThanOrEqual(390);
+	expect(
+		await page.evaluate(
+			() => document.documentElement.scrollWidth - document.documentElement.clientWidth
+		)
+	).toBeLessThanOrEqual(0);
 	await shot(page, 'fresh-390-light');
 	await page.setViewportSize({ width: 1440, height: 900 });
 	await shot(page, 'fresh-1440-light');

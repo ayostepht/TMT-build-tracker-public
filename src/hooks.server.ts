@@ -6,7 +6,7 @@ import { startup } from '#lib/server/startup.ts';
 import { getSupervisor } from '#lib/server/printers/supervisor.ts';
 import { closeDb, getDb, warmPool } from '#lib/server/db/index.ts';
 import { startSparePool, stopSparePool } from '#lib/server/demo/spares.ts';
-import { installShutdown } from '#lib/server/shutdown.ts';
+import { installShutdown, trackRequest } from '#lib/server/shutdown.ts';
 import { compressResponse } from '#lib/server/compress.ts';
 import {
 	authRequestHeaders,
@@ -148,7 +148,14 @@ function pageCspSources(pathname: string) {
 
 export const handle: Handle = async (input) => {
 	if (building) return input.resolve(input.event);
-	const res = await handleRequest(input);
+	// Counted until the Response is ready, so shutdown waits for it before closing the database.
+	const done = trackRequest();
+	let res: Response;
+	try {
+		res = await handleRequest(input);
+	} finally {
+		done();
+	}
 	return withHeaders(
 		res,
 		securityHeaders({
