@@ -304,3 +304,108 @@ export function keepPlatePieces(
 	}
 	return { offered, notes };
 }
+
+// ---- "Times for another printer": file plates matched to the build's plates by content
+
+/** A file plate as the by-content match sees it. `partPieces`: pieces per part when the file's objects name them. */
+export interface FileSetPlate extends FilePlateRow {
+	partPieces?: Record<string, number[]> | null;
+}
+
+/** A build plate as the by-content match sees it, whatever its source. */
+export interface OwnSetPlate {
+	number: number;
+	parts: readonly string[];
+	runs: number;
+	perPartRuns?: boolean | null;
+	partPieces?: Record<string, number[]> | null;
+}
+
+const piecesKey = (pp: Record<string, number[]> | null | undefined) =>
+	Object.entries(pp ?? {})
+		.filter(([, l]) => l?.length)
+		.map(([s, l]) => `${s}[${[...l].sort((a, b) => a - b).join(',')}]`)
+		.sort()
+		.join('|');
+
+/**
+ * The same part set, the same runs, the same per-part runs and, when the build plate records pieces, the same
+ * pieces. A build plate with no recorded pieces holds its parts whole as far as the build knows, so the pieces
+ * a file plate's object names suggest are not held against it.
+ */
+const sameSet = (plate: OwnSetPlate, file: FileSetPlate): boolean =>
+	setKey(plate.parts) === setKey(file.parts) &&
+	plate.runs === file.runs &&
+	!!plate.perPartRuns === file.perPartRuns &&
+	(!piecesKey(plate.partPieces) || piecesKey(plate.partPieces) === piecesKey(file.partPieces));
+
+/**
+ * The number of the build plate a file plate stands for, or null. The match is by content (the same part set,
+ * the same pieces when recorded, the same runs and per-part runs), so it works for plates of any source
+ * (`arranged`, `layout:`, `upload:`), unlike `matchesOwnPlate`. The plate number only breaks ties between
+ * identical plates (two plates of tires, say): the same number first, then the nearest. Plates in `taken` are
+ * skipped, so two identical file plates map to two identical build plates.
+ */
+export function matchPlateBySet(
+	filePlate: FileSetPlate,
+	buildPlates: readonly OwnSetPlate[],
+	taken: ReadonlySet<number> = new Set()
+): number | null {
+	let best: number | null = null;
+	for (const p of buildPlates) {
+		if (taken.has(p.number) || !sameSet(p, filePlate)) continue;
+		if (best === null) best = p.number;
+		else {
+			const d = Math.abs(p.number - filePlate.number);
+			const bd = Math.abs(best - filePlate.number);
+			if (d < bd || (d === bd && p.number < best)) best = p.number;
+		}
+	}
+	return best;
+}
+
+/** Match every file plate: same-number matches first, then the rest in file order; each build plate is used once. file number -> build number. */
+export function matchFilePlates(
+	files: readonly FileSetPlate[],
+	buildPlates: readonly OwnSetPlate[]
+): Map<number, number> {
+	const out = new Map<number, number>();
+	const taken = new Set<number>();
+	for (const f of files) {
+		const p = buildPlates.find((x) => x.number === f.number);
+		if (p && !taken.has(p.number) && sameSet(p, f)) {
+			out.set(f.number, p.number);
+			taken.add(p.number);
+		}
+	}
+	for (const f of files) {
+		if (out.has(f.number)) continue;
+		const n = matchPlateBySet(f, buildPlates, taken);
+		if (n === null) continue;
+		out.set(f.number, n);
+		taken.add(n);
+	}
+	return out;
+}
+
+/**
+ * The pieces of each multi-piece part a file plate holds, read from its object names (`matchPieceIndex`). A
+ * part whose objects do not all name a piece, or whose pieces are all there, is left out (the whole part).
+ */
+export function filePlatePieces(
+	parts: readonly PiecePart[],
+	objects: readonly { slug: string; name: string }[]
+): Record<string, number[]> {
+	const out: Record<string, number[]> = {};
+	for (const slug of new Set(objects.map((o) => o.slug))) {
+		const part = parts.find((p) => p.slug === slug);
+		if (!part || part.custom || part.components.length < 2) continue;
+		const idx = objects
+			.filter((o) => o.slug === slug)
+			.map((o) => matchPieceIndex(o.name, part.components));
+		if (idx.some((i) => i === null)) continue;
+		const set = [...new Set(idx as number[])].sort((a, b) => a - b);
+		if (set.length < part.components.length) out[slug] = set;
+	}
+	return out;
+}

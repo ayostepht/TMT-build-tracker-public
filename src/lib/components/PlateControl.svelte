@@ -20,6 +20,7 @@
 	import PartPiecesAction, { piecesOffered } from './PartPiecesAction.svelte';
 	import PlatePiecesSheet from './PlatePiecesSheet.svelte';
 	import PlateRunsSheet from './PlateRunsSheet.svelte';
+	import PlanSheet from './PlanSheet.svelte';
 
 	/**
 	 * THE status / start / finish / log control for a plate, used on the Print tab (plate headings and
@@ -49,7 +50,8 @@
 		alwaysLog = false,
 		pieces = true,
 		badge = true,
-		bare = false
+		bare = false,
+		plan = false
 	}: {
 		plate: Plate;
 		only?: string | null;
@@ -61,6 +63,8 @@
 		badge?: boolean;
 		/** Render nothing visible, only the sheets; the part row calls `pick` (see `isSoloPlate`). */
 		bare?: boolean;
+		/** Offer "Plan for printer…" and show the planned printer chip (plate headings on Print and Files only). */
+		plan?: boolean;
 	} = $props();
 	const ctx = getBuildCtx();
 	const store = printerStoreFor(ctx, ctx.view.build.organizationId, ctx.view.build.id);
@@ -218,6 +222,21 @@
 	const canSetRuns = $derived(
 		ctx.canEdit && badge && !bare && !only && !plateRunsBlocker(ctx.view, plate)
 	);
+	// Planned printer: a label for the team ("→ P1S"). Workspaces without printers have nothing to pick.
+	let planOpen = $state(false);
+	const canPlan = $derived(
+		plan &&
+			ctx.canEdit &&
+			!bare &&
+			!only &&
+			ctx.view.build.kind === 'build' &&
+			!!ctx.view.planPrinters?.length
+	);
+	const plannedName = $derived(
+		plate.plannedPrinterId
+			? (ctx.view.planPrinters?.find((p) => p.id === plate.plannedPrinterId)?.name ?? null)
+			: null
+	);
 	const extras = $derived.by(() => {
 		const out: { label: string; testid: string; ariaLabel: string; run: () => void }[] = [];
 		// "Not printing" (the plate, or on a one-part-per-run plate this part) comes first so the
@@ -254,6 +273,13 @@
 				run: () => (piecesPicking = true)
 			});
 		}
+		if (canPlan && badge)
+			out.push({
+				label: 'Plan for printer…',
+				testid: 'plate-plan',
+				ariaLabel: `Plan plate ${plate.number} for a printer`,
+				run: () => (planOpen = true)
+			});
 		if (canSetRuns)
 			out.push({
 				label: 'Number of prints…',
@@ -335,6 +361,19 @@
 			{extras}
 			testid="plate-status"
 		/>{/if}
+	{#if plan && !bare && !only && plannedName}
+		{#if canPlan}
+			<button
+				class="pill-link plc-plan"
+				type="button"
+				data-testid="plate-planned"
+				aria-label="Planned for {plannedName}. Change the planned printer of plate {plate.number}"
+				onclick={() => (planOpen = true)}>→ {plannedName}</button
+			>
+		{:else}
+			<span class="pill-link plc-plan" data-testid="plate-planned">→ {plannedName}</span>
+		{/if}
+	{/if}
 	{#if ctx.canEdit}
 		{#if !on.length && canLog && !bare}
 			<button
@@ -365,6 +404,7 @@
 	{/if}
 </span>
 {#if ctx.canEdit}
+	{#if canPlan}<PlanSheet bind:open={planOpen} {plate} />{/if}
 	{#if canSetRuns}<PlateRunsSheet bind:open={runsOpen} {plate} />{/if}
 	{#if assigning}<PlatePiecesSheet
 			slug={assigning}
@@ -435,6 +475,12 @@
 			box-sizing: border-box;
 			min-height: 44px;
 		}
+	}
+	/* The planned printer chip: a long printer name shortens instead of widening the heading. */
+	.plate-control :global(.plc-plan) {
+		max-width: min(100%, 16rem);
+		overflow: hidden;
+		text-overflow: ellipsis;
 	}
 	/* Text-style actions carry no inline padding: their label sits on the row's left edge when the
 	   row wraps and the visible gap to the next action is the row gap, not padding + gap. */

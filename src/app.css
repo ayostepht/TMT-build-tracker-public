@@ -89,6 +89,20 @@
 	--chart-bad: #c0334a;
 	--chart-todo: #8f8676;
 	--chart-grid: #ddd3c1;
+	/* print planner: attended-window bands and lane bars (Plan view) */
+	--plan-band: #e4f1ea;
+	--plan-band-edge: #a9cdb9;
+	--plan-bar: #f4e2d0;
+	--plan-bar-edge: #d29a6c;
+	--plan-bar-pinned: #d3e3f0;
+	/* Plan timeline: idle printer, another build's block, the now line, block edge and ink */
+	--ptl-idle: #f8efd6;
+	--ptl-other: #ebe4d6;
+	--ptl-other-edge: #cfc4ad;
+	--ptl-now: #c0334a;
+	--ptl-edge: rgb(35 31 26 / 0.38);
+	--ptl-on-light: #231f1a;
+	--ptl-on-dark: #ffffff;
 	--f-display: 'Barlow Condensed', 'Arial Narrow', system-ui, sans-serif;
 	--f-body: 'IBM Plex Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
 	--f-mono: 'IBM Plex Mono', ui-monospace, Menlo, monospace;
@@ -124,6 +138,18 @@
 		--chart-bad: #ff7d8f;
 		--chart-todo: #7a7261;
 		--chart-grid: #3a342b;
+		--plan-band: #173327;
+		--plan-band-edge: #2f5e48;
+		--plan-bar: #3b2619;
+		--plan-bar-edge: #a8663a;
+		--plan-bar-pinned: #1b3550;
+		--ptl-idle: #2e2815;
+		--ptl-other: #2d2820;
+		--ptl-other-edge: #51493b;
+		--ptl-now: #ff7d8f;
+		--ptl-edge: rgb(255 255 255 / 0.32);
+		--ptl-on-light: #231f1a;
+		--ptl-on-dark: #ffffff;
 		color-scheme: dark;
 	}
 }
@@ -156,6 +182,18 @@
 	--chart-bad: #ff7d8f;
 	--chart-todo: #7a7261;
 	--chart-grid: #3a342b;
+	--plan-band: #173327;
+	--plan-band-edge: #2f5e48;
+	--plan-bar: #3b2619;
+	--plan-bar-edge: #a8663a;
+	--plan-bar-pinned: #1b3550;
+	--ptl-idle: #2e2815;
+	--ptl-other: #2d2820;
+	--ptl-other-edge: #51493b;
+	--ptl-now: #ff7d8f;
+	--ptl-edge: rgb(255 255 255 / 0.32);
+	--ptl-on-light: #231f1a;
+	--ptl-on-dark: #ffffff;
 	color-scheme: dark;
 }
 :root {

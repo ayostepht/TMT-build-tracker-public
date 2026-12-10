@@ -13,6 +13,7 @@
 		printers,
 		parts = [],
 		note = '',
+		preselect = null,
 		onconfirm,
 		onclose
 	}: {
@@ -25,6 +26,8 @@
 		parts?: { slug: string; name: string }[];
 		/** Which parts a partial start covers (shown under the title). */
 		note?: string;
+		/** Printer to preselect (the plate's planned printer) when it is listed. */
+		preselect?: string | null;
 		onconfirm: (printerId: string | null, slug: string | null) => void;
 		onclose: () => void;
 	} = $props();
@@ -36,7 +39,7 @@
 	]);
 	const hasManual = $derived(ordered.some((p) => p.connection === 'manual'));
 	// svelte-ignore state_referenced_locally
-	let where = $state<string>(ordered[0]?.id ?? '');
+	let where = $state<string>(ordered.find((p) => p.id === preselect)?.id ?? ordered[0]?.id ?? '');
 	// svelte-ignore state_referenced_locally
 	let part = $state<string>(parts[0]?.slug ?? '');
 </script>

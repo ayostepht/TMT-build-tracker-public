@@ -467,6 +467,21 @@ describe('Partial with per-part results and spool adds', () => {
 			'Steph undid a successful print of plate 3'
 		);
 	});
+	it('describes marking a color not on hand, with or without a date', () => {
+		expect(say('filament.on-hand', { role: f.key, notOnHand: true, backOn: '2026-12-11' })).toBe(
+			`Steph marked ${filamentLabel(f)} as not on hand (back Fri 11 Dec)`
+		);
+		expect(say('filament.on-hand', { role: f.key, notOnHand: true })).toBe(
+			`Steph marked ${filamentLabel(f)} as not on hand`
+		);
+		expect(say('filament.on-hand', { role: f.key, notOnHand: false })).toBe(
+			`Steph marked ${filamentLabel(f)} as on hand again`
+		);
+		// a payload that is not a date adds nothing
+		expect(say('filament.on-hand', { role: f.key, notOnHand: true, backOn: 'soon\u0001' })).toBe(
+			`Steph marked ${filamentLabel(f)} as not on hand`
+		);
+	});
 	it('describes spool adds and removals', () => {
 		expect(say('filament.stock.add', { role: f.key, kg: 1, note: 'restock' })).toBe(
 			`Steph added 1 kg of ${filamentLabel(f)} (restock)`
@@ -530,6 +545,56 @@ describe('design.recolor and design.apply modes', () => {
 		);
 		expect(say('design.apply', { designName: 'Sunset' })).toBe(
 			'Steph applied the color design "Sunset"'
+		);
+	});
+});
+
+describe('plan.figures', () => {
+	it('strips link markers from the printer names in `also`', () => {
+		const evil = '\u0001plate:1\u0002Fake\u0003 Shop';
+		const text = say('plan.figures', {
+			printer: 'P1S',
+			also: [evil, 42],
+			fileName: 'f.3mf',
+			plates: 2
+		});
+		expect(text).toBe('Steph added times for P1S and plate:1Fake Shop from f.3mf (2 plates)');
+		expect([...text].some((c) => c >= '\u0001' && c <= '\u0003')).toBe(false);
+	});
+});
+
+describe('plan.assign', () => {
+	it('names the plates and the printer, or says it cleared them', () => {
+		expect(say('plan.assign', { plates: [3], printer: 'Garage Centauri' })).toBe(
+			'Steph planned plate 3 for Garage Centauri'
+		);
+		expect(say('plan.assign', { plates: [3, 4, 7], printer: 'P1S' })).toBe(
+			'Steph planned plate 3, plate 4 and plate 7 for P1S'
+		);
+		expect(say('plan.assign', { plates: [2], printer: null, cleared: true })).toBe(
+			'Steph cleared the planned printer of plate 2'
+		);
+	});
+	it('strips control characters from the printer name', () => {
+		expect(say('plan.assign', { plates: [1], printer: 'A\u0001B' })).toBe(
+			'Steph planned plate 1 for AB'
+		);
+	});
+});
+
+describe('plan.apply', () => {
+	it('counts the plates and names the printers', () => {
+		expect(say('plan.apply', { count: 5, printers: ['Garage Centauri', 'P1S'] })).toBe(
+			'Steph accepted the plan for 5 plates (Garage Centauri and P1S)'
+		);
+		expect(say('plan.apply', { count: 1, printers: ['P1S'] })).toBe(
+			'Steph accepted the plan for 1 plate (P1S)'
+		);
+		expect(say('plan.apply', { count: 2 })).toBe('Steph accepted the plan for 2 plates');
+	});
+	it('strips control characters from the printer names', () => {
+		expect(say('plan.apply', { count: 1, printers: ['A\u0001B'] })).toBe(
+			'Steph accepted the plan for 1 plate (AB)'
 		);
 	});
 });

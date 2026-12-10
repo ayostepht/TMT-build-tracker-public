@@ -6,6 +6,7 @@
 	import PlateTime from '../PlateTime.svelte';
 	import PlateGrams from '../PlateGrams.svelte';
 	import RoleChip from '../RoleChip.svelte';
+	import { nextUpByPrinter } from './next-up.ts';
 
 	/** One build's next plate to print, with the shared start control (Start printing is one tap). */
 	let { plate }: { plate: Plate } = $props();
@@ -19,6 +20,7 @@
 			)
 		].slice(0, 4)
 	);
+	const perPrinter = $derived(nextUpByPrinter(ctx.view));
 	const todo = $derived(
 		plate.parts.filter((s) => ['To print', 'Reprint'].includes(ctx.view.state[s]?.status ?? ''))
 			.length
@@ -41,6 +43,16 @@
 		<PlateGrams {plate} />
 		<PlateTime {plate} />
 	</div>
+	{#if perPrinter.length}
+		<ul class="nu-printers" data-testid="next-up-printers">
+			{#each perPrinter as e (e.printer)}
+				<li data-testid="next-up-printer" data-plate={e.plate.number}>
+					<span class="muted">Next on {e.name}:</span>
+					<strong>Plate {e.plate.number}{e.plate.name ? ` · ${e.plate.name}` : ''}</strong>
+				</li>
+			{/each}
+		</ul>
+	{/if}
 	<div class="nu-actions"><PlateControl {plate} size="md" /></div>
 </article>
 
@@ -77,6 +89,18 @@
 	.nu-plate {
 		font: 600 22px/1.15 var(--f-head);
 		overflow-wrap: anywhere;
+	}
+	.nu-printers {
+		display: grid;
+		gap: 4px;
+		margin: 0;
+		padding: 0;
+		list-style: none;
+		font-size: var(--fs-sm);
+		overflow-wrap: anywhere;
+	}
+	.nu-printers strong {
+		font-weight: 600;
 	}
 	.nu-meta {
 		display: flex;

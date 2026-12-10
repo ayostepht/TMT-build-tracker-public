@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import { summarizeSchedule } from '#lib/domain/schedule-summary.ts';
 	import {
 		fmtRemaining,
 		PRINTER_KIND_INFO,
@@ -16,17 +17,23 @@
 		status = undefined,
 		compact = false,
 		manageHref = undefined,
-		actions
+		actions,
+		onSchedule = undefined
 	}: {
 		printer: Pick<PrinterPublic, 'name' | 'kind' | 'enabled' | 'lastSeenAt' | 'status'> & {
 			blocked?: string | null;
+			planner?: PrinterPublic['planner'];
 		};
 		status?: PrinterStatus | null;
 		compact?: boolean;
 		/** Editors: where this printer is set up (the Integrations page); shown as a small "Manage" link. */
 		manageHref?: string;
 		actions?: Snippet;
+		/** Printers page: shows the schedule line; for editors the button opens the schedule sheet. */
+		onSchedule?: () => void;
 	} = $props();
+
+	const scheduleText = $derived(summarizeSchedule(printer.planner?.schedule));
 
 	const s = $derived(status === undefined ? printer.status : status);
 	/** A printer that is not connected: never contacted, so never "offline". */
@@ -141,6 +148,19 @@
 	{#if !s && printer.lastSeenAt && !compact}<p class="msg">
 			Last seen {new Date(printer.lastSeenAt).toLocaleString()}
 		</p>{/if}
+	{#if printer.planner}
+		<div class="pc-sched" data-testid="printer-schedule">
+			<span class="msg" data-testid="schedule-summary"
+				>{scheduleText || 'No schedule set: counts as always attended.'}</span
+			>
+			{#if onSchedule}<button
+					class="btn sm"
+					type="button"
+					data-testid="schedule-open"
+					onclick={onSchedule}>When can someone be here?</button
+				>{/if}
+		</div>
+	{/if}
 	{#if actions || manageHref}<footer>
 			{#if actions}{@render actions()}{/if}
 			<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
@@ -256,6 +276,13 @@
 		.pc-manage {
 			min-height: 44px;
 		}
+	}
+	.pc-sched {
+		display: grid;
+		gap: var(--sp-3);
+		justify-items: start;
+		border-top: 1px solid var(--line);
+		padding-top: var(--sp-5);
 	}
 	footer {
 		display: flex;

@@ -14,6 +14,8 @@
 	import { getBuildCtx, filLabel } from './build-context.svelte.ts';
 	import { resolve } from '$app/paths';
 	import Swatch from './Swatch.svelte';
+	import FilamentOnHand from './FilamentOnHand.svelte';
+	import { calendarDayLabel } from './plan-view.ts';
 
 	const ctx = getBuildCtx();
 	const stats = $derived(filamentStats(ctx.view));
@@ -37,6 +39,8 @@
 	const settingsUrl = $derived(resolve('/(app)/builds/[id]/settings', { id: ctx.id }));
 	const nameOf = (slug: string) => partBySlug(ctx.view, slug)?.name ?? slug;
 	let openRole = $state<string | null>(null);
+	/** Desktop: roles whose "Not on hand" control is open (a phone shows it in the expanded row). */
+	let ohOpen = $state<Record<string, boolean>>({});
 	/** Roles whose spool history is open, the role whose add form is open, the add awaiting remove confirmation. */
 	let histOpen = $state<Record<string, boolean>>({});
 	let formRole = $state<string | null>(null);
@@ -99,6 +103,32 @@
 				{#snippet nameCell()}
 					{#if f}<Swatch hex={f.hex} tpu={f.tpu} />{:else}<span></span>{/if}
 					<span class="ft-name">{filLabel(f, s.role)}</span>
+				{/snippet}
+				{#snippet ohChip()}
+					{#if f?.notOnHand}
+						{@const tag = `Not on hand${f.backOn ? ` · back ${calendarDayLabel(f.backOn)}` : ''}`}
+						{#if ctx.canEdit && ctx.view.build.kind !== 'draft'}
+							<button
+								type="button"
+								class="ds-badge ft-noh ft-noh-btn"
+								data-testid="filament-not-on-hand"
+								aria-expanded={!!ohOpen[s.role]}
+								aria-controls="ft-oh-{s.role}"
+								onclick={() => (ohOpen[s.role] = !ohOpen[s.role])}>{tag}</button
+							>
+						{:else}
+							<span class="ds-badge ft-noh" data-testid="filament-not-on-hand">{tag}</span>
+						{/if}
+					{:else if ctx.canEdit && ctx.view.build.kind !== 'draft'}
+						<button
+							type="button"
+							class="ft-noh-open"
+							data-testid="on-hand-open"
+							aria-expanded={!!ohOpen[s.role]}
+							aria-controls="ft-oh-{s.role}"
+							onclick={() => (ohOpen[s.role] = !ohOpen[s.role])}>Not on hand…</button
+						>
+					{/if}
 				{/snippet}
 				{#snippet usedCell()}
 					<span class="ft-used" data-testid="filament-used"
@@ -276,9 +306,14 @@
 						</ul>
 					{/if}
 				{/snippet}
+				{#snippet onHandLine()}
+					<div class="ft-oh" data-testid="filament-on-hand">
+						<FilamentOnHand role={s.role} />
+					</div>
+				{/snippet}
 				{#if wide}
 					<div class="ft-wide">
-						<div class="ft-who">{@render nameCell()}</div>
+						<div class="ft-who">{@render nameCell()}{@render ohChip()}</div>
 						<span class="ft-num"><span class="sr-only">Used </span>{@render usedCell()}</span>
 						<span class="ft-num"
 							><span class="sr-only">To print </span>{s.unknownParts.length ? '≥ ' : ''}{fmt(
@@ -294,6 +329,9 @@
 						{#if spare < 0}<span class="ft-more">Get {more} more spool{more > 1 ? 's' : ''}.</span
 							>{/if}
 					</div>
+					{#if ohOpen[s.role]}<div class="ft-oh" id="ft-oh-{s.role}" data-testid="filament-on-hand">
+							<FilamentOnHand role={s.role} />
+						</div>{/if}
 					{#if formRole === s.role || hist}<div class="ft-panel">{@render panel()}</div>{/if}
 				{:else}
 					<button
@@ -329,7 +367,9 @@
 								>{fmt(s.used)} g used{s.lostG >= 0.5 ? ` (${fmt(s.lostG)} g lost)` : ''} · {s
 									.unknownParts.length
 									? '≥ '
-									: ''}{fmt(s.need)} g to print · {fmtSpools(stockKg(f ?? { spools: 0 }))} kg of spools</span
+									: ''}{fmt(s.need)} g to print · {fmtSpools(stockKg(f ?? { spools: 0 }))} kg of spools{f?.notOnHand
+									? ' · not on hand'
+									: ''}</span
 							>
 						</span>
 						<span class="sr-only">Tap to show spools.</span>
@@ -340,6 +380,7 @@
 							{@render stock()}
 							{#if spare < 0}<span class="ft-more">Get {more} more spool{more > 1 ? 's' : ''}.</span
 								>{/if}
+							{@render onHandLine()}
 							<div class="ft-panel ft-panel-m">{@render panel()}</div>
 						</div>
 					{/if}
@@ -600,6 +641,37 @@
 		min-height: 44px;
 		font-size: var(--fs-lg, 1.25rem);
 		line-height: 1;
+	}
+	.ft-noh {
+		color: var(--warn);
+		background: var(--warn-soft);
+		white-space: nowrap;
+	}
+	.ft-noh-btn {
+		border: 0;
+		cursor: pointer;
+		font: inherit;
+		font-size: var(--fs-xs);
+		font-weight: 600;
+	}
+	.ft-noh-open {
+		background: none;
+		border: 0;
+		padding: 2px 0;
+		font: inherit;
+		font-size: var(--fs-xs);
+		color: var(--muted);
+		text-decoration: underline;
+		cursor: pointer;
+		white-space: nowrap;
+	}
+	.ft-oh {
+		padding: 0 var(--sp-5) 6px;
+		min-width: 0;
+	}
+	.ft-edit .ft-oh {
+		flex-basis: 100%;
+		padding: 0;
 	}
 	.ft-panel {
 		padding: 0 var(--sp-6) 12px;

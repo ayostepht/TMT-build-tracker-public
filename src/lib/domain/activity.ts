@@ -108,6 +108,17 @@ export function describeActivitySegments(a: ActivityItem, view: Names): Segment[
 	return toSegments(describeMarked(a, view));
 }
 
+const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+/** 'YYYY-MM-DD' as "Fri 12 Dec" (a calendar day: no zone). Null when it is not that shape. */
+function backOnLabel(d: string): string | null {
+	const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(d);
+	if (!m) return null;
+	const t = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+	if (Number.isNaN(t.getTime())) return null;
+	return `${WEEKDAYS[t.getUTCDay()]} ${t.getUTCDate()} ${MONTHS[t.getUTCMonth()]}`;
+}
+
 function describeMarked(a: ActivityItem, view: Names): string {
 	const s = describeKind(a, view);
 	// A finished build with something to print again moves back to printing in the same row.
@@ -125,7 +136,7 @@ function describeKind(a: ActivityItem, view: Names): string {
 		Array.isArray(slugs) && slugs.length ? list(slugs.map((s) => part(s))) : 'some parts';
 	const fil = (role: unknown) => {
 		const f = view.filaments.find((x) => x.key === role);
-		return f ? clean(filamentLabel(f)) : (str(role) ?? 'a filament');
+		return f ? clean(filamentLabel(f)) : clean(str(role) ?? 'a filament');
 	};
 
 	switch (a.kind) {
@@ -337,6 +348,41 @@ function describeKind(a: ActivityItem, view: Names): string {
 				? `${who} set the printer to ${n} (${num(p.bedX) ?? '?'}×${num(p.bedY) ?? '?'} mm bed)`
 				: `${who} cleared the printer`;
 		}
+		case 'plan.assign': {
+			const nums = Array.isArray(p.plates)
+				? p.plates.filter((x): x is number => typeof x === 'number' && Number.isInteger(x))
+				: [];
+			const what = nums.length ? list(nums.map(plateRef)) : 'some plates';
+			const printer = str(p.printer);
+			if (p.cleared === true || !printer) return `${who} cleared the planned printer of ${what}`;
+			return `${who} planned ${what} for ${printer}`;
+		}
+		case 'plan.apply': {
+			const n = num(p.count) ?? 0;
+			const where = strList(p.printers);
+			return `${who} accepted the plan for ${n} plate${n === 1 ? '' : 's'}${where.length ? ` (${list(where)})` : ''}`;
+		}
+		case 'plan.time': {
+			const n = num(p.plate);
+			const label = n !== null ? plateRef(n) : 'a plate';
+			const printer = str(p.printer) ?? 'a printer';
+			const s = num(p.seconds);
+			const g = num(p.grams);
+			if ('seconds' in p && s === null && !('grams' in p && g !== null))
+				return `${who} cleared the time of ${label} on ${printer}`;
+			const bits = [
+				s !== null ? `time on ${printer} to ${fmtHM(s)}` : '',
+				g !== null ? `weight on ${printer} to ${fmt(g)} g` : ''
+			].filter(Boolean);
+			return `${who} set ${label}'s ${bits.join(' and its ') || `time on ${printer}`}`;
+		}
+		case 'plan.figures': {
+			const printer = str(p.printer) ?? 'a printer';
+			const file = str(p.fileName);
+			const n = num(p.plates) ?? 0;
+			const also = strList(p.also);
+			return `${who} added times for ${printer}${also.length ? ` and ${also.join(', ')}` : ''}${file ? ` from ${file}` : ''} (${n} plate${n === 1 ? '' : 's'})`;
+		}
 		case 'plates.arrange': {
 			const n = num(p.convertedRuns) ?? 0;
 			return `${who} arranged the plates for ${str(p.printer) ?? 'the printer'} (${num(p.plates) ?? 0} plates)${n ? ` and converted ${n} print log${n === 1 ? '' : 's'} to part logs` : ''}`;
@@ -388,6 +434,12 @@ function describeKind(a: ActivityItem, view: Names): string {
 			return s === null
 				? `${who} updated spools for ${fil(p.role)}`
 				: `${who} set ${fil(p.role)} starting spools to ${fmtSpools(s)} kg`;
+		}
+		case 'filament.on-hand': {
+			const back = typeof p.backOn === 'string' ? backOnLabel(p.backOn) : null;
+			return p.notOnHand === true
+				? `${who} marked ${fil(p.role)} as not on hand${back ? ` (back ${back})` : ''}`
+				: `${who} marked ${fil(p.role)} as on hand again`;
 		}
 		case 'filament.stock.add': {
 			const kg = num(p.kg);

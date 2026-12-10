@@ -127,6 +127,13 @@
 		and does not use Spoolman. You can also add printers that are not connected, which only store a
 		name.
 	</p>
+	<p>
+		The print planner stores a few more things for your team: for each printer, when someone can be
+		at it (weekdays and hours, a time zone, days away, filament slots, and minutes between prints);
+		which printer each plate is planned for, with its time and grams on that printer; and whether a
+		filament is not on hand, with an optional date it is back. Everyone in the team can see them,
+		and editors and owners change them. They are deleted with the team.
+	</p>
 
 	<h2>What leaves the server</h2>
 	<ul>

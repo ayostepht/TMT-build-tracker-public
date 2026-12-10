@@ -33,9 +33,11 @@ import { planPlateParts, twinGroups } from '#lib/domain/twins.ts';
 import { customMapProblems } from '#lib/domain/custom-map.ts';
 import {
 	checkUploadPieces,
+	filePlatePieces,
 	keepPlatePieces,
 	matchedPlates,
-	matchesOwnPlate
+	matchesOwnPlate,
+	matchFilePlates
 } from '#lib/domain/upload-pieces.ts';
 import {
 	currentPieceAssignment,
@@ -83,6 +85,7 @@ import {
 	type PlateManuals,
 	writePlan
 } from './arrange-plan';
+import { type FigureInput, ownPrinterName, writePrinterFigures } from './plan-figures';
 import { gramsSourceOf, loadBuildView } from './view';
 import {
 	clearKitThumbs,
@@ -663,7 +666,7 @@ export interface ApplyResult {
 	plates: number;
 	skipped: number;
 	convertedRuns: number;
-	mode: 'plates' | 'template';
+	mode: 'plates' | 'template' | 'printer';
 	/** Parts the file taught the build about (print template). */
 	learned: number;
 	/** Plates were re-arranged right away (template mode with `arrange: true`). */
@@ -678,6 +681,16 @@ export interface ApplyResult {
 	ownFigurePlates?: number;
 	/** "template" mode: parts whose pieces per plate the maker confirmed and this apply recorded (changed ones only). */
 	pieceParts?: number;
+	/** "printer" mode: which file plates became figures of which of the build's plates, and what was left out. */
+	printerFigures?: {
+		printer: string;
+		printerId: string;
+		/** Other printers of the same model that got the same figures. */
+		also: string[];
+		matched: { file: number; plate: number; estSeconds: number | null; grams: number | null }[];
+		/** File plate numbers that are none of the build's plates (or carry no time or grams): ignored. */
+		unmatched: number[];
+	};
 }
 
 export async function applyUpload(
@@ -690,7 +703,7 @@ export async function applyUpload(
 	if (!isObj(body)) bad('Invalid body');
 	const b = body as Obj;
 	const flags = { convertRuns: b.convertRuns === true, confirm: b.confirm === true };
-	const mode = b.mode === 'template' ? 'template' : 'plates';
+	const mode = b.mode === 'template' ? 'template' : b.mode === 'printer' ? 'printer' : 'plates';
 	let result: ApplyResult = {
 		plates: 0,
 		skipped: 0,
@@ -710,7 +723,7 @@ export async function applyUpload(
 	// set as the callback's last statement: the transaction's own work is done (it may still fail to commit)
 	let callbackDone = false;
 	try {
-		await mutateBuild(db, buildId, userId, async (tx, view) => {
+		await mutateBuild(db, buildId, userId, async (tx, view, now) => {
 			const up = await getUpload(tx, buildId, uploadId);
 			if (up.status !== 'parsed')
 				throw new ApiError(409, 'This upload was already applied or discarded');
@@ -778,6 +791,111 @@ export async function applyUpload(
 				.filter((r) => r.slugs.length > 0);
 			if (!rows.length) bad('Map at least one object to a part first');
 
+			const finishUpload = async () => {
+				// conditional on the upload still being `parsed`: a discard that landed after this transaction
+				// read the row must not be overwritten (the transaction rolls back with the 409)
+				const done = await tx
+					.update(buildUploads)
+					.set({
+						status: 'applied',
+						summary: { ...(up.summary as Obj), mapping, filamentMap, variantChoices: choices }
+					})
+					.where(and(eq(buildUploads.id, uploadId), eq(buildUploads.status, 'parsed')))
+					.returning({ id: buildUploads.id });
+				if (done.length === 0)
+					throw new ApiError(409, 'This upload was already applied or discarded');
+				removeUploadDir = true;
+			};
+
+			// "Times for another printer": figures for one printer (and same-model printers); plates, part profiles and
+			// the arrangement are never touched, so no plate-replace guard applies (docs/dev/plans/print-planner.md 3).
+			if (mode === 'printer') {
+				await ownPrinterName(tx, view, b.printerId); // 400 without one, 404 for a printer of another workspace
+				if (!summary.sliced)
+					bad('This file has no print times or grams. Slice it for that printer first.');
+				const source = `upload:${uploadId}`;
+				const targets = [b.printerId as string];
+				const me = view.planPrinters?.find((p) => p.id === b.printerId);
+				if (b.alsoSameModel === true && me?.catalogId)
+					for (const p of view.planPrinters ?? [])
+						if (p.id !== me.id && p.catalogId === me.catalogId) targets.push(p.id);
+				const fileRows = rows.map((r) => ({
+					r,
+					number: r.pl.index,
+					parts: r.slugs,
+					runs: r.plan.runs,
+					perPartRuns: r.plan.perPartRuns,
+					partPieces: filePlatePieces(
+						view.parts,
+						r.pl.objects.flatMap((o) => {
+							const slug = mapping[objectKey(r.pl.index, o.id)];
+							return slug ? [{ slug, name: o.name }] : [];
+						})
+					)
+				}));
+				const pairs = matchFilePlates(fileRows, view.plates);
+				const figures: FigureInput[] = [];
+				const matched: NonNullable<ApplyResult['printerFigures']>['matched'] = [];
+				for (const f of fileRows) {
+					const plate = pairs.get(f.number);
+					if (plate === undefined) continue;
+					const { pl, plan, fg, total } = f.r;
+					if (!pl.estSeconds && !total) continue;
+					figures.push({
+						plate,
+						estSeconds: pl.estSeconds,
+						grams: total,
+						filamentGrams: plan.perPartRuns ? {} : fg
+					});
+					matched.push({ file: pl.index, plate, estSeconds: pl.estSeconds, grams: total });
+				}
+				if (!figures.length)
+					bad('None of the file’s plates is one of your plates (or they carry no time or grams)');
+				const done = [];
+				for (const id of targets)
+					done.push(
+						await writePrinterFigures(tx, view, id, figures, source, now, {
+							fileName: up.fileName
+						})
+					);
+				const head = done[0];
+				const unmatched = summary.plates
+					.map((p) => p.index)
+					.filter((n) => !matched.some((m) => m.file === n));
+				const also = done.slice(1).map((d) => d.printer);
+				await finishUpload();
+				result = {
+					plates: matched.length,
+					skipped: unmatched.length,
+					convertedRuns: 0,
+					mode,
+					learned: 0,
+					arranged: false,
+					twinPlates: [],
+					warnings: [],
+					customPlates: 0,
+					printerFigures: {
+						printer: head.printer,
+						printerId: head.printerId,
+						also,
+						matched,
+						unmatched
+					}
+				};
+				callbackDone = true;
+				return {
+					kind: 'plan.figures',
+					payload: {
+						fileName: up.fileName,
+						printer: head.printer,
+						printerId: head.printerId,
+						plates: head.plates,
+						unmatched: unmatched.length,
+						...(also.length ? { also } : {})
+					}
+				};
+			}
+
 			// Plates of custom parts: one plate per custom part, never mixed with kit parts (see `custom-map.ts`).
 			const customParts = new Map(view.parts.filter((p) => p.custom).map((p) => [p.slug, p]));
 			const isCustomRow = (r: (typeof rows)[number]) =>
@@ -831,21 +949,6 @@ export async function applyUpload(
 							printer: summary.printer
 						})
 					: 0;
-			const finishUpload = async () => {
-				// conditional on the upload still being `parsed`: a discard that landed after this transaction
-				// read the row must not be overwritten (the transaction rolls back with the 409)
-				const done = await tx
-					.update(buildUploads)
-					.set({
-						status: 'applied',
-						summary: { ...(up.summary as Obj), mapping, filamentMap, variantChoices: choices }
-					})
-					.where(and(eq(buildUploads.id, uploadId), eq(buildUploads.status, 'parsed')))
-					.returning({ id: buildUploads.id });
-				if (done.length === 0)
-					throw new ApiError(409, 'This upload was already applied or discarded');
-				removeUploadDir = true;
-			};
 
 			if (mode === 'template') {
 				// "Arrange now" replaces the plates, so there is nothing to record pieces on.

@@ -8,6 +8,8 @@ import {
 	type PrinterStatus
 } from '#lib/printers/status.ts';
 import { catalogPrinter } from '#lib/printers/catalog.ts';
+import { plannerDefaults } from '#lib/printers/planner-defaults.ts';
+import type { PrinterSchedule } from '#lib/domain/schedule-windows.ts';
 import {
 	parseShareLink,
 	shareLinkFor,
@@ -20,6 +22,7 @@ import { advisoryLock, first, type Db, type DbOrTx, type Tx } from '../db';
 import { linkPrintersPerWorkspace, linkPrintersTotal, manualPrintersPerWorkspace } from '../config';
 import { QuotaError } from '../quota';
 import { printers } from '../db/schema';
+import { getPrinterSchedules } from '../org-settings';
 import { decryptSecrets, encryptSecrets, type Secrets } from './secrets';
 import { LINK_ONLY_MESSAGE } from './outbound';
 import type { PrinterConfig } from './types';
@@ -35,7 +38,7 @@ const bad = (m: string): never => {
 const publicKeys = (kind: PrinterKind) =>
 	PRINTER_KIND_INFO[kind].secrets.filter((s) => !s.secret).map((s) => s.key);
 
-export function toPublic(r: Row): PrinterPublic {
+export function toPublic(r: Row, schedule: PrinterSchedule | null = null): PrinterPublic {
 	const kind = r.kind as PrinterKind;
 	const secrets = decryptSecrets(r.secretEnc);
 	const pub = publicKeys(kind);
@@ -61,8 +64,15 @@ export function toPublic(r: Row): PrinterPublic {
 				? r.host === SHARE_LINK_HOST_PLACEHOLDER
 					? 'The OctoEverywhere shared link is missing. Edit the printer and enter it again.'
 					: LINK_ONLY_MESSAGE
-				: null
+				: null,
+		planner: { schedule, defaults: plannerDefaults(r.catalogId) }
 	};
+}
+
+/** A workspace's printers as the browser sees them, with their planner schedules. */
+export async function listPublic(db: DbOrTx, orgId: string): Promise<PrinterPublic[]> {
+	const schedules = await getPrinterSchedules(db, orgId);
+	return (await listPrinters(db, orgId)).map((p) => toPublic(p, schedules[p.id] ?? null));
 }
 
 export function toConfig(r: Row): PrinterConfig {

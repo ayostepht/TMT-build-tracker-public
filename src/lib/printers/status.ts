@@ -1,4 +1,6 @@
 /** Printer integration types shared by server and browser. No Node imports. */
+import type { PrinterSchedule } from '#lib/domain/schedule-windows.ts';
+import type { PrinterPlannerDefaults } from './planner-defaults.ts';
 
 export const PRINTER_KINDS = ['elegoo-sdcp', 'moonraker', 'octoprint', 'manual'] as const;
 export type PrinterKind = (typeof PRINTER_KINDS)[number];
@@ -119,6 +121,8 @@ export interface PrinterPublic {
 	connection: 'link' | 'manual';
 	/** Why this printer cannot be reached (e.g. an old row with no link); null when it can. */
 	blocked: string | null;
+	/** Print planner inputs: the saved schedule (null = none set) and what the catalog model implies. */
+	planner: { schedule: PrinterSchedule | null; defaults: PrinterPlannerDefaults };
 }
 
 export interface PrinterJobView {

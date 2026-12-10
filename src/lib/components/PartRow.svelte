@@ -15,6 +15,7 @@
 	import LogRunSheet from './LogRunSheet.svelte';
 	import PlateControl from './PlateControl.svelte';
 	import PlateRunsSheet from './PlateRunsSheet.svelte';
+	import PlanSheet from './PlanSheet.svelte';
 	import { isSoloPlate } from './solo-plate.ts';
 	import PartPiecesAction, { piecesOffered } from './PartPiecesAction.svelte';
 	import StatusBadge from './StatusBadge.svelte';
@@ -95,6 +96,15 @@
 	// A solo plate has no heading menu: its part's menu offers the plate's "Number of prints…" (a plate
 	// that holds all the copies of a part, like the tires, may be split over more prints).
 	let runsOpen = $state(false);
+	// ... and "Plan for printer…" (the heading chip shows the result).
+	let planOpen = $state(false);
+	const canPlan = $derived(
+		ctx.canEdit &&
+			solo &&
+			!!plate &&
+			ctx.view.build.kind === 'build' &&
+			!!ctx.view.planPrinters?.length
+	);
 	const canSetRuns = $derived(ctx.canEdit && solo && !!plate && !plateRunsBlocker(ctx.view, plate));
 	// N identical copies (the tires): "Printing" asks how many are in this print (default: all that are
 	// left) instead of marking the whole part; the sheet's "all" comes back through `startWhole`.
@@ -340,6 +350,16 @@
 								}
 							]
 						: []),
+					...(canPlan
+						? [
+								{
+									label: 'Plan for printer…',
+									testid: 'plate-plan',
+									ariaLabel: `Plan plate ${plate?.number} for a printer`,
+									run: () => (planOpen = true)
+								}
+							]
+						: []),
 					...(canAssign
 						? [
 								{
@@ -406,6 +426,9 @@
 	{/if}
 	{#if solo && ctx.canEdit && plate}
 		<PlateControl bind:this={plateCtl} {plate} pieces={false} bare />
+	{/if}
+	{#if canPlan && plate}
+		<PlanSheet bind:open={planOpen} {plate} />
 	{/if}
 	{#if canSetRuns && plate}
 		<PlateRunsSheet bind:open={runsOpen} {plate} />
