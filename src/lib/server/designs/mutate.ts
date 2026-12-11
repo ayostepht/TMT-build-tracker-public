@@ -109,6 +109,8 @@ export async function updateBuildDesign(
 				tpu: false,
 				spools: 0,
 				recommendedSpools: 1,
+				notOnHand: false,
+				backOn: null,
 				kit: false
 			});
 		};

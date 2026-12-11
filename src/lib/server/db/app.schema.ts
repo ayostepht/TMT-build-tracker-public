@@ -395,7 +395,11 @@ export const buildFilaments = pgTable(
 		spoolAdds: jsonb('spool_adds')
 			.$type<SpoolAdd[]>()
 			.notNull()
-			.default(sql`'[]'::jsonb`)
+			.default(sql`'[]'::jsonb`),
+		/** "Not on hand": the maker has none of this filament right now; the planner won't plan prints that need it. */
+		notOnHand: boolean('not_on_hand').notNull().default(false),
+		/** Optional 'YYYY-MM-DD' (workspace's local date) when it is back; the planner reads it at local midnight. */
+		backOn: text('back_on')
 	},
 	(t) => [primaryKey({ columns: [t.buildId, t.roleKey] })]
 );
@@ -826,3 +830,63 @@ export const organizationSettings = pgTable('organization_settings', {
 		.default(sql`'{}'::jsonb`),
 	updatedAt: timestamp('updated_at', TS)
 });
+
+// ---- Print planner (additive). Rows are keyed by a plate signature (src/lib/domain/plate-sig.ts)
+// so a re-arrange that yields the same plate keeps its plan; unmatched rows are ignored and pruned.
+
+/** Phase 1: the printer a plate is planned for (a label, not a command). */
+export const buildPlatePlans = pgTable(
+	'build_plate_plans',
+	{
+		buildId: buildId(),
+		plateSig: text('plate_sig').notNull(),
+		/** Hint / tie-break for plates with identical signatures. */
+		plateNumber: integer('plate_number').notNull(),
+		printerId: text('printer_id')
+			.notNull()
+			.references(() => printers.id, { onDelete: 'cascade' }),
+		/** Phase 3: the planner may not move it. */
+		pinned: boolean('pinned').notNull().default(false),
+		updatedBy: text('updated_by').references(() => user.id, { onDelete: 'set null' }),
+		updatedAt: timestamp('updated_at', TS)
+	},
+	(t) => [
+		primaryKey({ columns: [t.buildId, t.plateSig, t.plateNumber] }),
+		// Deleting a printer cascades here; the primary key leads with build_id.
+		index('build_plate_plans_printer_idx').on(t.printerId)
+	]
+);
+
+/** Phase 2: per-printer time and grams of a plate, per run. */
+export const buildPlatePrinterFigures = pgTable(
+	'build_plate_printer_figures',
+	{
+		buildId: buildId(),
+		printerId: text('printer_id')
+			.notNull()
+			.references(() => printers.id, { onDelete: 'cascade' }),
+		plateSig: text('plate_sig').notNull(),
+		plateNumber: integer('plate_number').notNull(),
+		/** Seconds per run (1 s..30 days, the fileSeconds rule). */
+		estSeconds: integer('est_seconds'),
+		/** Grams per run (the fileGrams rule). */
+		grams: doublePrecision('grams'),
+		/** Grams per run by role key. */
+		filamentGrams: jsonb('filament_grams')
+			.$type<Record<string, number>>()
+			.notNull()
+			.default(sql`'{}'::jsonb`),
+		/** 'upload:<build_uploads.id>' | 'user' */
+		source: text('source').notNull(),
+		fileName: text('file_name'),
+		updatedAt: timestamp('updated_at', TS)
+	},
+	(t) => [
+		// Explicit short name: the generated one is over Postgres's 63-character identifier limit.
+		primaryKey({
+			name: 'build_plate_printer_figures_pk',
+			columns: [t.buildId, t.printerId, t.plateSig, t.plateNumber]
+		}),
+		index('build_plate_printer_figures_printer_idx').on(t.printerId)
+	]
+);

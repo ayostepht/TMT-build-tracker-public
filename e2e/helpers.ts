@@ -200,3 +200,21 @@ export async function toSetupStep(page: Page, step: number) {
 	}
 	await settled(page);
 }
+
+/** Plan view: open the Plan settings dialog on a tab (hours, printers, builds, filament, notplanned, how). */
+export async function openPlanSettings(
+	page: Page,
+	tab: 'hours' | 'printers' | 'builds' | 'filament' | 'notplanned' | 'how' = 'hours'
+) {
+	const dlg = page.getByTestId('plan-settings');
+	if (!(await dlg.isVisible())) await page.getByTestId('plan-settings-open').click();
+	await expect(dlg).toBeVisible();
+	await page.getByTestId(`ps-tab-${tab}`).click();
+	return dlg;
+}
+
+/** Close the Plan settings dialog with its Done button. */
+export async function closePlanSettings(page: Page) {
+	await page.getByTestId('plan-settings-done').click();
+	await expect(page.getByTestId('plan-settings')).toBeHidden();
+}

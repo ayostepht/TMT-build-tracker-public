@@ -15,9 +15,11 @@
 		role,
 		hide,
 		by,
+		printer = 'all',
 		onrole,
 		onhide,
-		onby
+		onby,
+		onprinter
 	}: {
 		/** Filament role key shown, or 'all'. */
 		role: string;
@@ -26,6 +28,9 @@
 		onrole: (k: string) => void;
 		onhide: (v: boolean) => void;
 		onby: (v: By) => void;
+		/** Planned-printer filter: 'all', 'none' (unplanned) or a workspace printer id. */
+		printer?: string;
+		onprinter?: (v: string) => void;
 	} = $props();
 	const ctx = getBuildCtx();
 	const uid = $props.id();
@@ -51,10 +56,20 @@
 		role === 'all' ? '' : filamentLabel(ctx.view.filaments.find((f) => f.key === role))
 	);
 	// Phone summary next to the button: what is narrowing the list right now.
-	const summary = $derived(
-		[hide ? 'Printed hidden' : '', roleName, `by ${BY_LABEL[by]}`].filter(Boolean).join(' · ')
+	const planPrinters = $derived(ctx.view.planPrinters ?? []);
+	const printerName = $derived(
+		printer === 'all'
+			? ''
+			: printer === 'none'
+				? 'Unplanned'
+				: (planPrinters.find((p) => p.id === printer)?.name ?? '')
 	);
-	const active = $derived((hide ? 1 : 0) + (role !== 'all' ? 1 : 0));
+	const summary = $derived(
+		[hide ? 'Printed hidden' : '', roleName, printerName, `by ${BY_LABEL[by]}`]
+			.filter(Boolean)
+			.join(' · ')
+	);
+	const active = $derived((hide ? 1 : 0) + (role !== 'all' ? 1 : 0) + (printerName ? 1 : 0));
 </script>
 
 {#snippet controls(prefix: string)}
@@ -85,6 +100,23 @@
 			onchange={(e) => onhide(e.currentTarget.checked)}
 		/> Hide printed</label
 	>
+	{#if onprinter && planPrinters.length}
+		<label class="ptb-tog" for="{prefix}-printer"
+			>Printer
+			<select
+				id="{prefix}-printer"
+				data-testid="print-printer-filter"
+				value={printerName ? printer : 'all'}
+				onchange={(e) => onprinter(e.currentTarget.value)}
+			>
+				<option value="all">All printers</option>
+				{#each planPrinters as p (p.id)}
+					<option value={p.id}>{p.name}</option>
+				{/each}
+				<option value="none">Unplanned</option>
+			</select>
+		</label>
+	{/if}
 	<label class="ptb-tog" for="{prefix}-by"
 		>Group by
 		<select id="{prefix}-by" value={by} onchange={(e) => onby(e.currentTarget.value as By)}>

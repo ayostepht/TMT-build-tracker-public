@@ -1,6 +1,12 @@
 import { and, eq } from 'drizzle-orm';
 import type { DbOrTx } from '../db';
-import { buildCustomPieces, buildPartProfiles, buildPlates, buildUploads } from '../db/schema';
+import {
+	buildCustomPieces,
+	buildPartProfiles,
+	buildPlatePrinterFigures,
+	buildPlates,
+	buildUploads
+} from '../db/schema';
 
 /** Moves grams keyed `from` onto `to`, adding to what `to` already has. Returns null when nothing changes. */
 function moveGrams(g: Record<string, number> | null | undefined, from: string, to: string) {
@@ -14,7 +20,7 @@ function moveGrams(g: Record<string, number> | null | undefined, from: string, t
 
 /**
  * Re-keys a build's role-keyed data from filament slot `from` to slot `to`, so removing a color keeps its
- * grams: `build_plates.filament_grams`, `build_part_profiles.grams_by_role` (summed into `to`'s grams) and the
+ * grams: `build_plates.filament_grams`, `build_plate_printer_figures.filament_grams`, `build_part_profiles.grams_by_role` (summed into `to`'s grams) and the
  * `filamentMap` values of `build_uploads.summary` (3MF filament index → role key). Runs on the caller's
  * transaction handle; touches only rows of this build and only rows that mention `from`.
  */
@@ -32,6 +38,24 @@ export async function remapRoleKey(
 				.update(buildPlates)
 				.set({ filamentGrams: next })
 				.where(and(eq(buildPlates.buildId, buildId), eq(buildPlates.number, r.number)));
+	}
+	for (const r of await tx
+		.select()
+		.from(buildPlatePrinterFigures)
+		.where(eq(buildPlatePrinterFigures.buildId, buildId))) {
+		const next = moveGrams(r.filamentGrams, from, to);
+		if (next)
+			await tx
+				.update(buildPlatePrinterFigures)
+				.set({ filamentGrams: next })
+				.where(
+					and(
+						eq(buildPlatePrinterFigures.buildId, buildId),
+						eq(buildPlatePrinterFigures.printerId, r.printerId),
+						eq(buildPlatePrinterFigures.plateSig, r.plateSig),
+						eq(buildPlatePrinterFigures.plateNumber, r.plateNumber)
+					)
+				);
 	}
 	for (const r of await tx
 		.select()

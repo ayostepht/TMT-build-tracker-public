@@ -8,6 +8,7 @@ import {
 	weakestGramsSource
 } from './accounting.ts';
 import { betweenRuns, printingPieces, runInfo } from './actions.ts';
+import { plateForPlanned } from './plate-time-on.ts';
 import type { BuildView, GramsSource, PartDef, Plate } from './types.ts';
 
 export interface NowCard {
@@ -99,7 +100,9 @@ function cardFor(view: BuildView, plate: Plate, here: PartDef[], jobOnly: boolea
 				.map((s) => view.state[s].startedAt)
 				.filter((s): s is string => !!s)
 				.sort()[0] ?? null);
-	const plateEst = plate.estSeconds ? Math.round(plate.estSeconds * share) : 0;
+	// The planned printer's own figure (a file sliced for it, or typed) replaces the plate's time.
+	const planned = plateForPlanned(plate);
+	const plateEst = planned.estSeconds ? Math.round(planned.estSeconds * share) : 0;
 	const estSeconds = runEst || plateEst || null;
 	return {
 		plate: n,
@@ -118,12 +121,12 @@ function cardFor(view: BuildView, plate: Plate, here: PartDef[], jobOnly: boolea
 		estSeconds,
 		estSource: runEst
 			? 'slicer'
-			: plate.estSeconds
-				? plate.estSource === 'manual'
+			: planned.estSeconds
+				? planned.estSource === 'manual'
 					? 'manual'
-					: plate.estSource === 'estimate'
+					: planned.estSource === 'estimate'
 						? 'estimate'
-						: plate.estSource === 'learned'
+						: planned.estSource === 'learned'
 							? 'learned'
 							: 'template'
 				: null,

@@ -31,6 +31,8 @@ import { materialFamily } from '#lib/filament-catalog.ts';
 import { buildTimeModel, type PlateTimeEstimate } from '#lib/domain/time-estimate.ts';
 import { hardwareModelUrl } from '../models/hardware';
 import { first, type DbOrTx } from '../db';
+import { attachPlan, workspacePrinters } from './plan';
+import { attachFigures } from './plan-figures';
 import { estimateArrangedPlates } from './time-model';
 import { geometryCopiesRows, kitRunsFromRows, kitTotalsFromRows } from './kit-runs';
 import { loadProfileRows, resolveProfiles } from './part-profiles';
@@ -303,6 +305,8 @@ export async function loadBuildView(
 				...(a.note ? { note: a.note } : {})
 			})),
 			recommendedSpools: t?.recommendedSpools ?? 1,
+			notOnHand: f.notOnHand,
+			backOn: f.backOn,
 			kit: !!t
 		};
 	});
@@ -776,6 +780,14 @@ export async function loadBuildView(
 		skipped,
 		customPieces
 	};
+	// Planner data: the workspace's printers, each plate's planned printer and per-printer figures
+	// (own-workspace printers only; the three reads do not depend on each other).
+	const [planPrinters] = await Promise.all([
+		workspacePrinters(db, b.organizationId),
+		attachPlan(db, buildId, b.organizationId, plates),
+		attachFigures(db, buildId, b.organizationId, plates)
+	]);
+	result.planPrinters = planPrinters;
 	result.started = buildStarted(result, liveJobs);
 	return result;
 }

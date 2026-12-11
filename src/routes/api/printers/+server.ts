@@ -2,7 +2,7 @@ import { ApiError, requireEditor, requireMember, requireNotDemo } from '#lib/ser
 import { readJson, requireUserId, respond } from '#lib/server/api.ts';
 import { getDb } from '#lib/server/db/index.ts';
 import { pendingExpected, teamJobs } from '#lib/server/printers/jobs.ts';
-import { createPrinter, listPrinters, toPublic } from '#lib/server/printers/store.ts';
+import { createPrinter, listPublic, toPublic } from '#lib/server/printers/store.ts';
 import { getSupervisor } from '#lib/server/printers/supervisor.ts';
 import { and, eq } from 'drizzle-orm';
 import { builds } from '#lib/server/db/schema.ts';
@@ -30,7 +30,7 @@ export const GET: RequestHandler = (event) =>
 						.orderBy(builds.name)
 				: [],
 			expected: editor ? await pendingExpected(db, org) : [],
-			printers: (await listPrinters(db, org)).map((p) => toPublic(p)),
+			printers: await listPublic(db, org),
 			jobs: await teamJobs(db, org),
 			autoLogPrints: (await getOrgSettings(db, org)).autoLogPrints
 		};

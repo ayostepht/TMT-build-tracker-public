@@ -48,6 +48,10 @@ export interface FilamentRole {
 	/** Spools added after the start, oldest first; total stock = `spools` + their kg (`stockKg`). */
 	spoolAdds?: SpoolAddView[];
 	recommendedSpools: number;
+	/** "Not on hand": none of this filament available right now (planner skips prints that need it). */
+	notOnHand: boolean;
+	/** 'YYYY-MM-DD' (workspace local date) when it is back, or null. Planner reads it at local midnight. */
+	backOn: string | null;
 	/** True for the template's own slots (primary, accent, soft, tire, …): they can be recoloured but never removed. */
 	kit: boolean;
 }
@@ -146,6 +150,23 @@ export interface Plate {
 	partPieces?: Record<string, number[]>;
 	/** Only on a plate of copies of one part that is stored as several runs: that stored count. The view reads the plate as one run (`runs` 1) and old whole-plate logs as piece runs of copies / this many (`readLegacyRuns`). */
 	legacyRuns?: number;
+	/** The printer this plate is planned for (a label, not a command); null/absent = unplanned. A workspace printer id. */
+	plannedPrinterId?: string | null;
+	/** Phase 3: the planner may not move this assignment. */
+	plannedPinned?: boolean;
+	/** Phase 2: this plate's time and grams as sliced for a given printer, by workspace printer id (own-workspace printers only). */
+	printerFigures?: Record<string, PlatePrinterFigure>;
+}
+
+/** What one printer needs for one run of a plate (a slice for that printer, or typed). Null = unknown. */
+export interface PlatePrinterFigure {
+	estSeconds: number | null;
+	grams: number | null;
+	/** Grams per run by role key. */
+	filamentGrams: Record<string, number>;
+	/** 'file' = read from an upload for that printer, 'user' = typed. */
+	source: 'file' | 'user';
+	fileName: string | null;
 }
 
 /** Where a grams figure comes from. 'slice' = learned from the build's own slice (print template). */
@@ -356,6 +377,16 @@ export interface BuildView {
 	skipped: SkippedPart[];
 	/** Custom parts and plates uploaded to this build; their parts are in `parts` (section 'Custom'), never in `allParts`. */
 	customPieces: CustomPiece[];
+	/** The build workspace's printers (manual ones too), for the planned-printer chip, filter and sheet; absent in fixtures. */
+	planPrinters?: PlanPrinter[];
+}
+
+/** A workspace printer as the plan sees it (no host, no secrets). */
+export interface PlanPrinter {
+	id: string;
+	name: string;
+	catalogId: string | null;
+	manual: boolean;
 }
 
 /** A part marked "Not printing": kept out of progress, filament and time until it is brought back. */

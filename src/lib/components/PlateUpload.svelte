@@ -13,8 +13,10 @@
 	import { objectKey } from '#lib/domain/plates-match.ts';
 	import {
 		checkUploadPieces,
+		filePlatePieces,
 		keepPlatePieces,
 		matchedPlates,
+		matchFilePlates,
 		platesText,
 		prefillPieces,
 		splitCandidates,
@@ -24,6 +26,8 @@
 	import { planPlateParts, type PlatePartsPlan } from '#lib/domain/twins.ts';
 	import { inactiveSlugs, resolveChoices } from '#lib/domain/variants.ts';
 	import { fmt, fmtH } from '#lib/domain/index.ts';
+	import { defaultFigurePrinter, fmtHMin } from '#lib/domain/printer-figures.ts';
+	import { catalogPrinter } from '#lib/printers/catalog.ts';
 	import { startedSummary } from '#lib/domain/started.ts';
 	import { coverageText, uploadCoverage, type PlateUse } from '#lib/domain/upload-coverage.ts';
 	import type { BuildView, PartDef } from '#lib/domain/types.ts';
@@ -66,8 +70,11 @@
 	let accept = $state<Record<string, boolean>>({});
 	let drag = $state(false);
 	/** What to do with the file: take its plates as sliced, or learn per-part data and keep my plates. */
-	let outcome = $state<'plates' | 'template'>('plates');
+	let outcome = $state<'plates' | 'template' | 'printer'>('plates');
 	let arrangeNow = $state(false);
+	/** "Times for another printer": the printer the maker picked (empty = the suggestion), and the same-model box. */
+	let pickedPrinter = $state('');
+	let alsoSame = $state(false);
 	// Only a change that renumbers the plates is blocked; learning a print template alone is not.
 	const locked = $derived(blocked && (outcome === 'plates' || arrangeNow) ? blocked : null);
 	/** Object keys the user keeps to the one mapped part instead of all its twins. */
@@ -97,7 +104,7 @@
 	const optionName = (g: string, o: string) =>
 		view.variantGroups.find((x) => x.key === g)?.options.find((x) => x.key === o)?.name ?? o;
 	const variantChanges = $derived(
-		outcome === 'template'
+		outcome !== 'plates'
 			? []
 			: Object.entries(up?.suggestions.variantChoices ?? {}).filter(
 					([g, o]) => view.variantChoices[g] !== o
@@ -341,6 +348,66 @@
 		pieceCands
 			.find((x) => x.slug === slug)
 			?.plates.filter((n) => n !== plate && piecesOn(slug, n).includes(piece)) ?? [];
+	// ---- "Times for another printer": which file plate stands for which of the build's plates (see `matchFilePlates`)
+	const workspacePrinters = $derived(view.planPrinters ?? []);
+	const figureRows = $derived(
+		up && outcome === 'printer'
+			? up.summary.plates
+					.map((pl) => ({ pl, plan: planFor(pl, single) }))
+					.filter(({ plan }) => plan.parts.length > 0)
+					.map(({ pl, plan }) => ({
+						number: pl.index,
+						parts: plan.parts,
+						runs: plan.runs,
+						perPartRuns: plan.perPartRuns,
+						partPieces: filePlatePieces(
+							view.parts,
+							pl.objects.flatMap((o) => {
+								const slug = mapping[objectKey(pl.index, o.id)];
+								return slug ? [{ slug, name: o.name }] : [];
+							})
+						)
+					}))
+			: []
+	);
+	const figureMatch = $derived(matchFilePlates(figureRows, view.plates));
+	/** One line per file plate: where it goes, or that it is ignored. */
+	const figureList = $derived(
+		(up?.summary.plates ?? []).map((pl) => {
+			const to = figureMatch.get(pl.index);
+			const has = !!(pl.estSeconds || pl.grams);
+			return {
+				file: pl.index,
+				to: to !== undefined && has ? to : null,
+				seconds: pl.estSeconds,
+				has
+			};
+		})
+	);
+	const figureCount = $derived(figureList.filter((f) => f.to !== null).length);
+	const printerChoice = $derived(
+		pickedPrinter && workspacePrinters.some((p) => p.id === pickedPrinter)
+			? pickedPrinter
+			: (defaultFigurePrinter(
+					workspacePrinters,
+					view.plates.filter((p) => [...figureMatch.values()].includes(p.number)),
+					up?.summary.printer ?? null,
+					(id) => catalogPrinter(id)?.model ?? null
+				) ??
+					workspacePrinters[0]?.id ??
+					'')
+	);
+	const chosenPrinter = $derived(workspacePrinters.find((p) => p.id === printerChoice));
+	const sameModel = $derived(
+		chosenPrinter?.catalogId
+			? workspacePrinters.filter(
+					(p) => p.id !== chosenPrinter.id && p.catalogId === chosenPrinter.catalogId
+				)
+			: []
+	);
+	const sameModelName = $derived(
+		catalogPrinter(chosenPrinter?.catalogId)?.model ?? chosenPrinter?.name ?? ''
+	);
 	const coverage = $derived(
 		up && outcome === 'plates' && up.summary.sliced
 			? uploadCoverage(
@@ -380,6 +447,8 @@
 			filamentMap = { ...up.suggestions.filamentMap };
 			outcome = DEFAULT_OUTCOME;
 			arrangeNow = false;
+			pickedPrinter = '';
+			alsoSame = false;
 			single = {};
 			pieceEdits = {};
 			pieceConfirm = {};
@@ -414,6 +483,23 @@
 		phase = 'applying';
 		error = null;
 		try {
+			if (outcome === 'printer') {
+				// figures only: plates never change, so there is nothing to confirm
+				const r = await applyPlateUpload(view.build.id, u.uploadId, {
+					mapping,
+					filamentMap,
+					mode: 'printer',
+					printerId: printerChoice,
+					alsoSameModel: alsoSame && sameModel.length > 0,
+					single
+				});
+				const f = r.printerFigures;
+				const left = f?.unmatched.length ?? 0;
+				ondone(
+					`Times for ${f?.printer ?? 'the printer'}${f?.also.length ? ` and ${f.also.join(', ')}` : ''} added from ${fileName}: ${r.plates} plate${r.plates === 1 ? '' : 's'}${left ? `, ${left} not one of your plates (ignored)` : ''}. Your plates are unchanged.`
+				);
+				return;
+			}
 			// A started build asks once (renumbering, plate logs converted, parts printing by hand); a live
 			// printer job refuses the change.
 			const res = await withStartedConfirm(
@@ -612,7 +698,71 @@
 					>
 				</span>
 			</label>
+			{#if workspacePrinters.length}
+				<label
+					class="ds-card ds-card--compact opt"
+					class:on={outcome === 'printer'}
+					class:off={!s.sliced}
+				>
+					<input
+						type="radio"
+						name="outcome"
+						value="printer"
+						bind:group={outcome}
+						disabled={!s.sliced}
+						data-testid="outcome-printer"
+					/>
+					<span>
+						<span class="opt-title"><b>Times for another printer</b></span>
+						<span class="meta"
+							>This file was sliced for a different printer. Its plates that are the same as yours
+							give their print time and grams for that printer. Your plates stay as they are.{#if !s.sliced}
+								Needs a sliced file.{/if}</span
+						>
+					</span>
+				</label>
+			{/if}
 		</div>
+		{#if outcome === 'printer'}
+			<div class="fig" data-testid="printer-outcome">
+				<label class="fig-pick"
+					>Sliced for
+					<select
+						value={printerChoice}
+						onchange={(e) => (pickedPrinter = e.currentTarget.value)}
+						data-testid="printer-pick"
+						aria-label="Printer this file was sliced for"
+					>
+						{#each workspacePrinters as p (p.id)}<option value={p.id}>{p.name}</option>{/each}
+					</select>
+				</label>
+				<ul class="fig-list" data-testid="figure-list">
+					{#each figureList as f (f.file)}
+						<li class:fig-no={f.to === null} data-testid="figure-line">
+							{#if f.to !== null}
+								File plate {f.file} → your Plate {f.to}{f.seconds ? ` (${fmtHMin(f.seconds)})` : ''}
+							{:else if f.has}
+								File plate {f.file}: not one of your plates (ignored)
+							{:else}
+								File plate {f.file}: no time or grams (ignored)
+							{/if}
+						</li>
+					{/each}
+				</ul>
+				{#if sameModel.length}
+					<label class="chk">
+						<input type="checkbox" bind:checked={alsoSame} data-testid="also-same-model" />
+						Also use for other {sameModelName} printers ({sameModel.map((p) => p.name).join(', ')})
+					</label>
+				{/if}
+				{#if !figureCount}
+					<p class="blocked" role="alert" data-testid="printer-none">
+						None of the file's plates is one of your plates. Check the part matches below, or slice
+						the same plates for that printer.
+					</p>
+				{/if}
+			</div>
+		{/if}
 		{#if outcome === 'template'}
 			<p class="meta" data-testid="template-note">
 				{measured
@@ -797,7 +947,9 @@
 							</p>
 						{/each}
 					{/if}
-					{#if customProblems.get(pl.index)}
+					{#if outcome === 'printer'}
+						<!-- figures only: nothing is created, so no custom-part rules apply -->
+					{:else if customProblems.get(pl.index)}
 						<p class="note" role="alert" data-testid="custom-problem">
 							{customProblems.get(pl.index)}
 						</p>
@@ -867,7 +1019,7 @@
 				They are converted to part logs when you apply; part statuses stay as they are.
 			</p>
 		{/if}
-		{#if customProblems.size}
+		{#if customProblems.size && outcome !== 'printer'}
 			<p class="blocked" role="alert" data-testid="custom-blocked">
 				Fix the custom parts marked above before applying.
 			</p>
@@ -898,15 +1050,17 @@
 				disabled={phase === 'applying' ||
 					mappedTotal === 0 ||
 					!!locked ||
-					customProblems.size > 0 ||
-					onlyCustom ||
-					!pieceCheck.ok}
+					(outcome === 'printer'
+						? !figureCount || !printerChoice
+						: customProblems.size > 0 || onlyCustom || !pieceCheck.ok)}
 				data-testid="apply-upload"
 				>{phase === 'applying'
 					? 'Applying…'
-					: outcome === 'template'
-						? 'Keep my plates, learn times and grams'
-						: 'Use these plates'}</button
+					: outcome === 'printer'
+						? `Add times for ${chosenPrinter?.name ?? 'the printer'}`
+						: outcome === 'template'
+							? 'Keep my plates, learn times and grams'
+							: 'Use these plates'}</button
 			>
 		</div>
 	{/if}
@@ -987,6 +1141,29 @@
 	}
 	.sum {
 		overflow-wrap: anywhere;
+	}
+	.fig {
+		display: grid;
+		gap: var(--sp-5);
+	}
+	.fig-pick {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--sp-3) var(--sp-4);
+		font-weight: 600;
+	}
+	.fig-list {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: grid;
+		gap: var(--sp-2);
+		font-size: var(--fs-sm);
+		overflow-wrap: anywhere;
+	}
+	.fig-no {
+		color: var(--muted);
 	}
 	.outcome {
 		display: grid;

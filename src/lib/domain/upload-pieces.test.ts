@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
 	checkUploadPieces,
+	filePlatePieces,
+	matchFilePlates,
+	matchPlateBySet,
 	keepPlatePieces,
 	matchedPlates,
 	matchesOwnPlate,
@@ -311,5 +314,75 @@ describe('keepPlatePieces', () => {
 			pl(2, ['harness'])
 		]);
 		expect(keepPlatePieces(half, new Set([1, 2]), none).offered[0].current).toBeNull();
+	});
+});
+
+describe('matchPlateBySet / matchFilePlates (times for another printer)', () => {
+	const own = (number: number, parts: string[], extra = {}) => ({
+		number,
+		parts,
+		runs: 1,
+		perPartRuns: false,
+		...extra
+	});
+	const file = (number: number, parts: string[], extra = {}) => ({
+		number,
+		parts,
+		runs: 1,
+		perPartRuns: false,
+		...extra
+	});
+
+	it('matches by content, not by number, whatever the plate source', () => {
+		const plates = [own(1, ['a']), own(6, ['b', 'c'], { source: 'arranged' })];
+		expect(matchPlateBySet(file(4, ['c', 'b']), plates)).toBe(6);
+		expect(matchPlateBySet(file(1, ['b']), plates)).toBeNull();
+	});
+
+	it('needs the same runs and per-part runs', () => {
+		const plates = [own(1, ['a'], { runs: 2 }), own(2, ['a'], { perPartRuns: true })];
+		expect(matchPlateBySet(file(1, ['a']), plates)).toBeNull();
+		expect(matchPlateBySet(file(1, ['a'], { runs: 2 }), plates)).toBe(1);
+		expect(matchPlateBySet(file(2, ['a'], { perPartRuns: true }), plates)).toBe(2);
+	});
+
+	it('needs the same pieces when recorded', () => {
+		const plates = [
+			own(1, ['h'], { partPieces: { h: [0, 1] } }),
+			own(2, ['h'], { partPieces: { h: [2] } })
+		];
+		expect(matchPlateBySet(file(9, ['h'], { partPieces: { h: [2] } }), plates)).toBe(2);
+		expect(matchPlateBySet(file(9, ['h']), plates)).toBeNull();
+		expect(matchPlateBySet(file(9, ['h'], { partPieces: { h: [0, 1, 2] } }), plates)).toBeNull();
+		// a build plate that records no pieces does not hold the file's pieces against it
+		expect(matchPlateBySet(file(9, ['h'], { partPieces: { h: [2] } }), [own(4, ['h'])])).toBe(4);
+	});
+
+	it('uses the number only to break ties between identical plates', () => {
+		const plates = [own(3, ['t']), own(7, ['t']), own(8, ['t'])];
+		expect(matchPlateBySet(file(7, ['t']), plates)).toBe(7);
+		expect(matchPlateBySet(file(5, ['t']), plates)).toBe(3);
+		expect(matchPlateBySet(file(6, ['t']), plates)).toBe(7);
+		expect(matchPlateBySet(file(7, ['t']), plates, new Set([7]))).toBe(8);
+	});
+
+	it('maps identical file plates to identical build plates once each', () => {
+		const plates = [own(3, ['t']), own(7, ['t']), own(9, ['x'])];
+		const m = matchFilePlates([file(1, ['t']), file(7, ['t']), file(2, ['y'])], plates);
+		expect([...m]).toEqual([
+			[7, 7],
+			[1, 3]
+		]);
+	});
+});
+
+describe('filePlatePieces', () => {
+	it('reads the pieces from the object names, leaving whole or unnamed parts out', () => {
+		const objs = (...n: string[]) => n.map((name) => ({ slug: 'harness', name }));
+		expect(filePlatePieces([harness], objs('Harness Right', 'Lap Strap'))).toEqual({
+			harness: [0, 6]
+		});
+		expect(filePlatePieces([harness], objs('Harness Right', 'Mystery'))).toEqual({});
+		expect(filePlatePieces([harness], objs(...names))).toEqual({});
 	});
 });

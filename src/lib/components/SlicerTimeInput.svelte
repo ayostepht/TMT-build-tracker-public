@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { untrack } from 'svelte';
 	import { fmtHM, parseSlicerTime } from '#lib/domain/format.ts';
 	import { followProp } from './follow-prop.svelte.ts';
 
@@ -20,7 +19,9 @@
 	} = $props();
 
 	let bad = $state(false);
-	// The box follows `value` except while the maker is typing in it (see `followProp`).
+	// The box follows `value` except while the maker is typing in it (see `followProp`). It has no `value`
+	// attribute on purpose: Svelte re-applies a templated `value` whenever another attribute of the input
+	// (the placeholder, after a save) changes in the same refresh, which emptied a box being typed in.
 	let el = $state<HTMLInputElement>();
 	const follow = followProp(
 		() => el,
@@ -29,7 +30,11 @@
 
 	function commit(e: Event & { currentTarget: HTMLInputElement }) {
 		follow.committed();
-		const raw = e.currentTarget.value.trim();
+		save(e.currentTarget);
+	}
+
+	function save(input: HTMLInputElement) {
+		const raw = input.value.trim();
 		if (raw === '') {
 			bad = false;
 			onsave(null);
@@ -38,7 +43,7 @@
 		const s = parseSlicerTime(raw);
 		bad = s === null;
 		if (s === null) return;
-		e.currentTarget.value = fmtHM(s);
+		input.value = fmtHM(s);
 		onsave(s);
 	}
 </script>
@@ -51,11 +56,15 @@
 		class="time-in"
 		{placeholder}
 		bind:this={el}
-		value={untrack(() => (value ? fmtHM(value) : ''))}
 		{disabled}
 		aria-invalid={bad}
 		oninput={follow.input}
-		onblur={follow.blur}
+		onblur={(e) => {
+			// focus lost with typed text that no change event saved: save it rather than drop it
+			if (follow.blur() && e.currentTarget.value.trim() !== (value ? fmtHM(value) : '')) {
+				save(e.currentTarget);
+			}
+		}}
 		onchange={commit}
 		onkeydown={(e) => {
 			if (e.key === 'Enter') e.currentTarget.blur();
