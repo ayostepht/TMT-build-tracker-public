@@ -14,6 +14,15 @@ repository was split off on 2026-11-19) is in the sibling repository,
 
 ## 2026-12
 
+- **Twenty-first deploy, 2026-12-11 17:13 UTC.** Image `sha-c808d08` (= `latest`, `main`
+  c808d08; digest `sha256:4bc06949…c779a24c`, CI run 48826573858): #100 (tests), #101 (the
+  print planner), #102 (dev dependencies), #103 (Stats cache, shutdown request drain, small UI
+  fixes). Migration `0005_print_planner` (journal 5 → 6), after a `pg_dump` and a tar of
+  `/data` (17:10 UTC) and a rehearsal on a restored copy (39 → 41 tables, existing row counts
+  equal, health ok). Live: 6 migrations, 41 tables, existing row counts equal, `/api/health`,
+  `/login` and `/demo` 200 inside the container and through the tunnel, a clean log. Rollback:
+  `sha-12a5e00` (the migration is additive). The maintainer said go ("Go"); signed-in checks
+  pending.
 - **Twentieth deploy, 2026-12-09 04:54 UTC.** Image `sha-12a5e00` (= `latest`, `main`
   12a5e00; digest `sha256:21b911d7…61b2f5`, CI run 48132233231): #94 (coordinator hooks),
   #95 (one live job per printer), #96 (ports of the sibling's #223, #227, #229), #97 (graceful
