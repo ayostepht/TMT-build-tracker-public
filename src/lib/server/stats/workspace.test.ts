@@ -17,7 +17,14 @@ import { loadBuildView } from '../builds/view';
 import { createBuild } from '../builds/create';
 import { templateSeeds } from '../seed';
 import { seedTemplates } from '../seed/run';
-import { loadWorkspaceStats } from './workspace';
+import { addRun, setPartStatus } from '../builds/actions';
+import { emitBuildEvent } from '../events';
+import {
+	clearWorkspaceStatsCache,
+	loadWorkspaceStats,
+	STATS_CACHE_MAX,
+	STATS_TTL_MS
+} from './workspace';
 
 let db: Db;
 let templateId: string;
@@ -75,6 +82,7 @@ afterEach(() => {
 }, 120_000);
 
 beforeEach(async () => {
+	clearWorkspaceStatsCache();
 	db = await createTestDb();
 	await seedTemplates(db, templateSeeds);
 	templateId = (await first(db.select({ id: templates.id }).from(templates)))!.id;
@@ -188,15 +196,20 @@ describe('loadWorkspaceStats', () => {
 			workspaceStats(summaries, { now: NOW })
 		);
 
-		// The whole call, including loadBuildView for every build (about 4 ms each before any runs).
-		const { best: fullMs, result: full } = await minMs(2, () =>
+		// The whole call, including loadBuildView for every build (about 4 ms each before any runs):
+		// cold each time, so the cache is dropped before every repetition.
+		const { best: fullMs, result: full } = await minMs(2, () => {
+			clearWorkspaceStatsCache();
+			return loadWorkspaceStats(db, 'org1', 'viewer', { now: NOW });
+		});
+		const { best: warmMs } = await minMs(3, () =>
 			loadWorkspaceStats(db, 'org1', 'viewer', { now: NOW })
 		);
 
 		expect(w.builds).toHaveLength(50);
 		expect(full.kpis.hours.total).toBe(50 * 500 * 4);
 		console.log(
-			`workspace stats, 50 builds x 500 runs: reduce ${Math.round(reduceMs)} ms, full ${Math.round(fullMs)} ms`
+			`workspace stats, 50 builds x 500 runs: reduce ${Math.round(reduceMs)} ms, full ${Math.round(fullMs)} ms, repeated ${warmMs.toFixed(1)} ms`
 		);
 		expect(reduceMs).toBeLessThan(100);
 		// Measured about 600 ms idle on the dev machine, nearly all of it loadBuildView: the reduction target
@@ -204,4 +217,111 @@ describe('loadWorkspaceStats', () => {
 		expect(fullMs).toBeLessThan(4000);
 		// Seeding 25,000 runs takes tens of seconds on a loaded machine: well over the 30 s default.
 	}, 180_000);
+});
+
+describe('workspace stats cache', () => {
+	afterEach(() => vi.useRealTimers());
+	const hours = async (u = 'owner') =>
+		(await loadWorkspaceStats(db, 'org1', u, { now: NOW })).kpis.hours.total;
+
+	it('a repeated load reuses the summaries; a direct write with no event shows after the TTL', async () => {
+		const a = await mk('org1', 'Build A');
+		await addRuns(a, 1);
+		expect(await hours()).toBe(4);
+		await addRuns(a, 1); // a writer that emits nothing
+		expect(await hours()).toBe(4); // served from the cache
+		vi.useFakeTimers({ toFake: ['Date'] });
+		vi.setSystemTime(Date.now() + STATS_TTL_MS + 1);
+		expect(await hours()).toBe(8);
+	});
+
+	it('a change through addRun / setPartStatus shows on the next load', async () => {
+		const a = await mk('org1', 'Build A');
+		expect(await hours()).toBe(0);
+		const view = (await loadBuildView(db, a, 'owner'))!;
+		await addRun(db, a, 'owner', {
+			plateNumber: view.plates[0].number,
+			date: '2026-11-10',
+			result: 'Success',
+			hours: 3,
+			grams: 10
+		});
+		expect(await hours()).toBe(3);
+		const printed = async () =>
+			(await loadWorkspaceStats(db, 'org1', 'owner', { now: NOW })).builds[0].partsPrinted;
+		const before = await printed();
+		await setPartStatus(db, a, 'owner', view.parts[0].slug, {
+			status: 'Printed',
+			printedOn: '2026-11-11'
+		});
+		expect(await printed()).toBe(before + 1);
+	});
+
+	it('any build event drops the entries', async () => {
+		const a = await mk('org1', 'Build A');
+		await addRuns(a, 1);
+		expect(await hours()).toBe(4);
+		await addRuns(a, 1);
+		expect(await hours()).toBe(4);
+		emitBuildEvent(a, { type: 'changed', kind: 'test', by: null, at: '' });
+		expect(await hours()).toBe(8);
+	});
+
+	it('an event during a load leaves the entry stale: the next call reloads', async () => {
+		const a = await mk('org1', 'Build A');
+		await addRuns(a, 1);
+		const racing = hours(); // load starts: generation captured
+		await addRuns(a, 1);
+		emitBuildEvent(a, { type: 'changed', kind: 'test', by: null, at: '' });
+		await racing;
+		expect(await hours()).toBe(8);
+	});
+
+	it('a non-member is refused with a warm cache, and another workspace gets nothing', async () => {
+		await addRuns(await mk('org1', 'Build A'), 2);
+		expect(await hours('owner')).toBe(8);
+		expect(await hours('viewer')).toBe(8); // warm for owner, own entry for viewer
+		await expect(hours('outsider')).rejects.toThrowError(expect.objectContaining({ status: 404 }));
+		expect((await loadWorkspaceStats(db, 'org2', 'outsider', { now: NOW })).builds).toEqual([]);
+		// the owner of org1 is not a member of org2 even though org1 is warm
+		await expect(loadWorkspaceStats(db, 'org2', 'owner', { now: NOW })).rejects.toThrow(ApiError);
+	});
+
+	it('entries are per user and per database', async () => {
+		await addRuns(await mk('org1', 'Build A'), 1);
+		await hours('owner');
+		await hours('viewer');
+		await addRuns((await first(db.select({ id: builds.id }).from(builds)))!.id, 1);
+		clearWorkspaceStatsCache('org1');
+		expect(await hours('viewer')).toBe(8);
+		// a second database with the same ids never sees the first one's entries
+		const other = await createTestDb();
+		try {
+			await other
+				.insert(organization)
+				.values({ id: 'org1', name: 'X', slug: 'org1', createdAt: new Date() });
+			await other.insert(user).values({ id: 'owner', name: 'o', email: 'o2@example.test' });
+			await other.insert(member).values({
+				id: 'm',
+				organizationId: 'org1',
+				userId: 'owner',
+				role: 'owner',
+				createdAt: new Date()
+			});
+			expect((await loadWorkspaceStats(other, 'org1', 'owner', { now: NOW })).builds).toEqual([]);
+		} finally {
+			await dropTestDb(other);
+		}
+	}, 120_000);
+
+	it('stays bounded', async () => {
+		await addRuns(await mk('org1', 'Build A'), 1);
+		for (let i = 0; i < STATS_CACHE_MAX + 20; i++) {
+			const id = `u${i}`;
+			await db.insert(user).values({ id, name: id, email: `${id}@example.test` });
+			await addMember('org1', id, 'viewer');
+			await loadWorkspaceStats(db, 'org1', id, { now: NOW });
+		}
+		expect(await hours('owner')).toBe(4);
+	}, 120_000);
 });

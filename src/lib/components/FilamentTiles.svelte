@@ -106,7 +106,8 @@
 				{/snippet}
 				{#snippet ohChip()}
 					{#if f?.notOnHand}
-						{@const tag = `Not on hand${f.backOn ? ` · back ${calendarDayLabel(f.backOn)}` : ''}`}
+						{@const back = f.backOn ? calendarDayLabel(f.backOn) : null}
+						{@const full = `Not on hand${back ? `, back ${back}` : ''}`}
 						{#if ctx.canEdit && ctx.view.build.kind !== 'draft'}
 							<button
 								type="button"
@@ -114,10 +115,16 @@
 								data-testid="filament-not-on-hand"
 								aria-expanded={!!ohOpen[s.role]}
 								aria-controls="ft-oh-{s.role}"
-								onclick={() => (ohOpen[s.role] = !ohOpen[s.role])}>{tag}</button
+								title={full}
+								onclick={() => (ohOpen[s.role] = !ohOpen[s.role])}
+								>{#if back}<span class="sr-only">Not on hand,</span>&nbsp;Back {back}{:else}Not on
+									hand{/if}</button
 							>
 						{:else}
-							<span class="ds-badge ft-noh" data-testid="filament-not-on-hand">{tag}</span>
+							<span class="ds-badge ft-noh" data-testid="filament-not-on-hand" title={full}
+								>{#if back}<span class="sr-only">Not on hand,</span>&nbsp;Back {back}{:else}Not on
+									hand{/if}</span
+							>
 						{/if}
 					{:else if ctx.canEdit && ctx.view.build.kind !== 'draft'}
 						<button
@@ -776,6 +783,19 @@
 		}
 		.ft-wide {
 			min-height: 48px;
+		}
+		/* A long name plus the "Not on hand" badge: the badge drops under the name, the name stays whole. */
+		.ft-wide .ft-who {
+			flex-wrap: wrap;
+			row-gap: 2px;
+		}
+		.ft-wide .ft-who .ft-name {
+			flex: 0 1 auto;
+			max-width: 100%;
+		}
+		.ft-wide .ft-who .ft-noh,
+		.ft-wide .ft-who .ft-noh-open {
+			flex: none;
 		}
 		.ft-num {
 			font: 500 var(--fs-sm) / 1.2 var(--f-mono);

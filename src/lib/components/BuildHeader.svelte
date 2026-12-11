@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { overallProgress } from '#lib/domain/index.ts';
+	import { overallProgress, filamentStats } from '#lib/domain/index.ts';
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
 	import { buildKpis } from '#lib/domain/kpis.ts';
@@ -14,6 +14,8 @@
 	const prog = $derived(overallProgress(ctx.view));
 	/** The four Stats headline numbers, from the same function as the Stats tab so the text matches. */
 	const k = $derived(buildKpis(ctx.view, new Date(ctx.now)));
+	/** Parts still to print that have no weight at all: the filament estimate leaves them out. */
+	const unweighed = $derived(new Set(filamentStats(ctx.view).flatMap((s) => s.unknownParts)).size);
 	/** Phones: shorter labels and no detail line, so four cards fit across. */
 	let narrow = $state(false);
 	$effect(() => {
@@ -59,9 +61,16 @@
 			label: narrow ? 'Filament' : 'Filament used',
 			value: k.filament.value,
 			unit: k.filament.unit,
-			detail: shortEst(k.filament.est),
+			detail:
+				unweighed && !narrow
+					? `${shortEst(k.filament.est)} · ${unweighed} unweighed`
+					: shortEst(k.filament.est),
 			est: true,
-			full: `${k.filament.detail}. ${k.filament.est}`,
+			full: `${k.filament.detail}. ${k.filament.est}${
+				unweighed
+					? `. ${unweighed} ${unweighed === 1 ? 'part has' : 'parts have'} no weight and ${unweighed === 1 ? 'is' : 'are'} not counted: add a weight on the Print tab`
+					: ''
+			}`,
 			name: `Filament used: ${k.filament.label}`,
 			split: [
 				{ value: k.filament.keptKg, tone: 'good' as const },
