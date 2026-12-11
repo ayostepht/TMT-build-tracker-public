@@ -319,23 +319,20 @@ _Updated 2026-12-08. Rewrite in place; see "Handoff doc" in `CLAUDE.md`. Durable
 
 ## Next step
 
-0. **The live site runs `main` 12a5e00** (twentieth deploy, 2026-12-09 04:54 UTC, image
-   `sha-12a5e00`, digest `sha256:21b911d7…61b2f5`; no migration, journal 5; rollback
-   `sha-4da689c`, no database restore; see `docs/dev/CHANGELOG.md`). Nothing waits to be
-   pulled. New since the nineteenth deploy:
-   - **#94** (afcd7a3): coordinator hooks (repository only).
-   - **#95** (82048c1): one live job per printer, under a per-printer lock.
-   - **#96** (2f44347): ports of the sibling's #223, #227 and #229 ("Not printing" names
-     every plate of a split part, print-log piece ticks capped at the part's piece count, team
-     tabs fit at 360 px).
-   - **#97** (ba8115c): graceful shutdown; measured on the live container: `docker stop` 0.2 s,
-     exit 0, "shutdown complete (server closed)".
-   - **#98** (12a5e00, port of the sibling's #234): Printed by any path ticks every piece; a
-     plate printed N times ticks each print's share.
-   - **Checked by the maintainer signed in (2026-12-09: "Confirming my checks passed"):**
-     existing builds open with plates unchanged; Tires or the harness set to Printed with the
-     badge reads 16/16 or 9/9 and back to To print clears them; a split part in "Not
-     printing" names every plate; team tabs fit on a 360 px phone.
+0. **The live site runs `main` c808d08** (twenty-first deploy, 2026-12-11 17:13 UTC, image
+   `sha-c808d08`, digest `sha256:4bc06949…c779a24c`; migration `0005_print_planner`, journal
+   5 → 6, rehearsed first on a restored copy; rollback `sha-12a5e00`, the migration is
+   additive; see `docs/dev/CHANGELOG.md`). Nothing waits to be pulled. New since the twentieth
+   deploy:
+   - **#100** (dd5fc30): tests only (e2e server runs from a private build copy; temp root).
+   - **#101** (2452025): the print planner (port of the sibling's #232): printer schedules,
+     the Parts | Plan switch, Next up, filament on hand.
+   - **#102** (a5d7aa8): Dependabot dev dependency group (8 updates).
+   - **#103** (c808d08, port of the sibling's #238, #239, #242): Stats cache, shutdown drains
+     in-flight requests, "Back <day>" badge, unweighed hint, wizard Skip setup.
+   - **For the maintainer to check signed in:** the Plan view on a build with plates; printer
+     hours save and the Plan uses them; a Not on hand colour on the Overview and the header's
+     unweighed hint; existing builds and Stats unchanged; Skip setup on a phone.
 1. Not confirmed by the maintainer from earlier deploys: that their build's total print
    time is about 322 h after #52, and sign-in after the framework updates.
 2. The sibling has the keep-alive default, the e2e read retry and the test temp root since
