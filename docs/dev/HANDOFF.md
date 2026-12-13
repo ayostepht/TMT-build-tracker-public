@@ -330,9 +330,14 @@ _Updated 2026-12-08. Rewrite in place; see "Handoff doc" in `CLAUDE.md`. Durable
    - **#102** (a5d7aa8): Dependabot dev dependency group (8 updates).
    - **#103** (c808d08, port of the sibling's #238, #239, #242): Stats cache, shutdown drains
      in-flight requests, "Back <day>" badge, unweighed hint, wizard Skip setup.
-   - **For the maintainer to check signed in:** the Plan view on a build with plates; printer
-     hours save and the Plan uses them; a Not on hand colour on the Overview and the header's
-     unweighed hint; existing builds and Stats unchanged; Skip setup on a phone.
+   - **Checked by the maintainer signed in (2026-12-11: "Confirmed all hosted tests pass"):**
+     the Plan view on a build with plates; printer hours save and the Plan uses them; a Not on
+     hand colour on the Overview and the header's unweighed hint; existing builds and Stats
+     unchanged; Skip setup on a phone.
+   - Not ported from the sibling yet (on the maintainer's word): its #248, #250, #251, #253
+     and #256 (planner manual moves, printer preferences, no Accept step; migration there).
+   - Design work goes through the Impeccable skill in the sibling first (maintainer,
+     2026-12-12); nothing of it is ported here until the maintainer says so.
 1. Not confirmed by the maintainer from earlier deploys: that their build's total print
    time is about 322 h after #52, and sign-in after the framework updates.
 2. The sibling has the keep-alive default, the e2e read retry and the test temp root since
