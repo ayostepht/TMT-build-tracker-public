@@ -334,13 +334,11 @@ _Updated 2026-12-14 (the "Next step" section; "State" is older). Rewrite in plac
      the Plan view on a build with plates; printer hours save and the Plan uses them; a Not on
      hand colour on the Overview and the header's unweighed hint; existing builds and Stats
      unchanged; Skip setup on a phone.
-     0a. **Ports from the sibling are merging; the live site is not updated yet** (maintainer,
-     2026-12-14: "identify and spin up appropriate threads to work on any needed porting to
-     hosted. They can merge but do not ping unraid to update so I can verify first"). The
-     coordinator merges the ports and writes **no READY block** until the maintainer asks for
-     the update. Each merge publishes `latest`: a pull of `latest` for any other reason would
-     bring all of it, migration included, so pin `sha-c808d08` if the live container has to be
-     restarted before then. On `main` and not live:
+     0a. **Ports from the sibling are on `main` (d31879a) and ready for the live site**
+     (maintainer, 2026-12-14: "Ready for hosted to go live when the UI refresh is ready").
+     The coordinator hands the Unraid session a READY block through the maintainer; the
+     live site still runs c808d08 until that session updates it. A pull of `latest` brings
+     all of it, migration included. On `main` and not live:
    - **#106** (61cf5b9, port of the sibling's #248 to #251 and #253; no migration): Stats
      update at once after a new build, a rename, an account deletion, leaving or deleting a
      team (`noteWorkspaceChange`); the plan covers the rest of a plate when only some
@@ -362,6 +360,16 @@ _Updated 2026-12-14 (the "Next step" section; "State" is older). Rewrite in plac
      views; lock order `build:<id>` (sorted) then `plan-pins:<org>`. The first build view
      after a change in a workspace is slower (locally about 62 ms and 173 statements against
      4 ms and 26; not measured against the live database): watch it after the update.
+   - **#110** (9d121b6, port of the sibling's #283; no migration): the path to return to
+     after sign-in is normalised before use; invite links encode the invitation id.
+   - **#111** (d31879a, port of the sibling's #261 to #272 and the rest of its #278 and
+     #280; no migration): the design refresh on this repository's own palette. Shared
+     primitives in `app.css`, `Icon` and `InfoTip`, a one-line build header, a flat Now
+     printing card, the Print tab with `PlateHead` and `PartDetailsSheet`, a ruled Plan list
+     with a row menu on phones, a printer icon line, one filament row per colour, a flat kit
+     placement editor. Printer-reported colours go through `printers/safe-color.ts`. The
+     public home, demo, privacy and terms pages are unchanged; gallery, workspace shell and
+     account only get line icons.
    - **For the session that upgrades the live site, when the maintainer asks:** `pg_dump`
      and the `/data` archive first; restore the dump into a scratch Postgres and start the
      new image against it with an empty scratch `/data`; wait for health; check that the
@@ -377,18 +385,25 @@ _Updated 2026-12-14 (the "Next step" section; "State" is older). Rewrite in plac
      a TPU plate moved to a printer set to No is refused with the reason; a printer
      preference shows its reason on a plate; no "Accept plan" button; pinned plates stay
      pinned; a viewer sees no move buttons; how long a build page takes right after a status
-     change.
-   - **Still running:** the design refresh (the sibling's #261 to #272 and the rest of its
-     #278 and #280; thread "Hosted port G4: design refresh", branch `port/design-refresh`;
-     hosted-only screens keep their look) and the redirect handling follow-up (the
-     sibling's #283; thread "Hosted port G5: redirect handling", branch
-     `port/redirect-handling`). Not ported yet, newer than the sibling's 0.12.0: its #285,
-     #287, #288.
+     change. For #110: an invite link opened signed out returns to the invitation after
+     sign-in. For #111: Overview on a phone (one-line header, flat Now printing card,
+     filament rows that open); the Print tab's Parts view, "Guide and files" sheet and
+     Filter sheet; the Plan list's row menu on a phone; the Design tab's bar while
+     scrolling and descriptions behind "i"; a connected printer card's icon status line
+     (not checked locally: the sample printer is manual); dark mode swatches; that no
+     needed helper text is hidden behind an "i"; public home, demo, gallery, privacy and
+     terms look as before.
+   - **Not ported yet**, newer than the sibling's 0.12.0: its #285, #287, #288, #291 (a
+     custom part that replaces kit parts keeps their shapes in the 3D chair) and #292.
    - Open from the ports: a minimum interval between live-plan recomputations; a slimmer
      view loader for the plan; `designs/mutate.ts` and `templates/fork.ts` do not call
      `noteWorkspaceChange()`; database teardown in unit tests times out on the Mac when
      several worktrees run at once (CI is clean); this repository has no `DESIGN.md` of its
-     own (write it after the design refresh lands, from the hosted stylesheet).
+     own (write it from the hosted stylesheet now that #111 is in); the hosted-only screens
+     (gallery, legal pages, account deletion, `site/**`, `demo/**`) still have captions over
+     headings and text glyphs where the app now uses `Icon`; `PartDetailsSheet`'s select at
+     desktop width and the swatch picker's detail line at 390 px were fixed here and are
+     candidates to port back to the sibling.
 1. Not confirmed by the maintainer from earlier deploys: that their build's total print
    time is about 322 h after #52, and sign-in after the framework updates.
 2. The sibling has the keep-alive default, the e2e read retry and the test temp root since
