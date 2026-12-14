@@ -6,6 +6,7 @@ import { and, eq } from 'drizzle-orm';
 import { createAuth } from './auth';
 import { enableTestSignIn, signInTestUser } from './auth-test-helpers';
 import { createBuild } from './builds/create';
+import { buildEventGeneration } from './events';
 import { first, type Db } from './db';
 import { createTestDb, dropTestDb } from './db/testing';
 import {
@@ -477,5 +478,34 @@ describe('account deletion and the team lock', () => {
 			changeMemberRole(db, b, 't1', memberId('t1', b), 'viewer')
 		]);
 		expect(await ownerless()).toEqual([]);
+	});
+});
+
+describe('workspace Stats cache invalidation', () => {
+	it('leaving, removing a member and deleting a team each move the build event generation', async () => {
+		const [own, ed, ed2] = [await signUp('Own'), await signUp('Ed'), await signUp('Ed2')];
+		await addTeam('t1', [
+			[own, 'owner'],
+			[ed, 'editor'],
+			[ed2, 'editor']
+		]);
+		await addBuild('t1', ed);
+		let g = buildEventGeneration();
+		await leaveTeam(db, ed, 't1');
+		expect(buildEventGeneration()).toBeGreaterThan(g);
+		g = buildEventGeneration();
+		await removeTeamMember(db, own, 't1', memberId('t1', ed2));
+		expect(buildEventGeneration()).toBeGreaterThan(g);
+		g = buildEventGeneration();
+		await deleteTeam(db, own, 't1', 'Team t1');
+		expect(buildEventGeneration()).toBeGreaterThan(g);
+	});
+
+	it('a refused leave does not move it', async () => {
+		const own = await signUp('Own');
+		await addTeam('t1', [[own, 'owner']]);
+		const g = buildEventGeneration();
+		await expect(leaveTeam(db, own, 't1')).rejects.toMatchObject({ status: 409 });
+		expect(buildEventGeneration()).toBe(g);
 	});
 });

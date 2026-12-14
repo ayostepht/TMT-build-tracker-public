@@ -208,16 +208,30 @@ export async function workspacePlanUnits(
  */
 export const PLAN_UNITS_TTL_MS = 5000;
 export const MAX_MEMO_ENTRIES = 200;
+/**
+ * Most entries one workspace holds: its builds each add a key (plus the no-exclude one), so a workspace
+ * with many builds could otherwise push every other workspace out. 30 covers a large workspace's builds
+ * while leaving room for several others under the global cap.
+ */
+export const MAX_MEMO_PER_WORKSPACE = 30;
+
+function groupOf(key: string): string {
+	const i = key.indexOf('\u0001');
+	return i < 0 ? key : key.slice(0, i);
+}
 
 /**
  * A small insertion-ordered TTL memo. When full it drops entries past their TTL, then the OLDEST
  * entries one by one: never everything, so one workspace's traffic cannot empty another's answers.
+ * Keys are `<group>\u0001<rest>` (the group is the workspace id); with a `perGroup` limit, a group over
+ * its limit first drops its own oldest entries. The in-flight map below is separate and not capped here.
  */
 export class TtlMemo<V> {
 	private map = new Map<string, { at: number; value: V }>();
 	constructor(
 		private ttl: number,
-		private max: number
+		private max: number,
+		private perGroup = Infinity
 	) {}
 	get size(): number {
 		return this.map.size;
@@ -231,6 +245,18 @@ export class TtlMemo<V> {
 	}
 	set(key: string, value: V, now: number): void {
 		this.map.delete(key); // a refreshed key moves to the newest end
+		const group = groupOf(key);
+		const mine: string[] = [];
+		for (const [k, v] of this.map) {
+			if (now - v.at >= this.ttl || now < v.at) this.map.delete(k);
+			else if (groupOf(k) === group) mine.push(k);
+		}
+		// Oldest first (insertion order): make room for the new entry inside the group's limit.
+		for (const k of mine) {
+			if (mine.length < this.perGroup) break;
+			this.map.delete(k);
+			mine.shift();
+		}
 		if (this.map.size >= this.max) {
 			for (const [k, v] of this.map) if (now - v.at >= this.ttl || now < v.at) this.map.delete(k);
 			// Map iterates oldest first.
@@ -246,11 +272,20 @@ export class TtlMemo<V> {
 	}
 }
 
-const memo = new TtlMemo<WorkspacePlanUnits>(PLAN_UNITS_TTL_MS, MAX_MEMO_ENTRIES);
+const memo = new TtlMemo<WorkspacePlanUnits>(
+	PLAN_UNITS_TTL_MS,
+	MAX_MEMO_ENTRIES,
+	MAX_MEMO_PER_WORKSPACE
+);
 /** Misses being computed right now, so concurrent requests for one key share one computation. */
 const inflight = new Map<string, Promise<WorkspacePlanUnits>>();
 /** Bumped by `clearPlanUnitsCache`: a computation that started before a clear is not stored. */
 let generation = 0;
+
+/** Test hook: how many entries the memo holds. */
+export function planUnitsCacheSize(): number {
+	return memo.size;
+}
 
 export function clearPlanUnitsCache(orgId?: string): void {
 	generation++;

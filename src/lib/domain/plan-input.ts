@@ -7,7 +7,9 @@
  * and each unit's seconds per printer. What it does not: any placing; that is `planner.ts`.
  *
  * v1 limits: a single-run plate that is on a printer with only SOME of its parts (a subset print) is
- * treated as busy whole; the parts left on it are not planned until that print ends. Keep-out rectangles
+ * treated as busy whole; the parts left on it are not planned until that print ends. Exception: when
+ * every Printing part of the plate is a piece print (`printingPieces`, e.g. 2 of 8 tires), the pieces
+ * still to print are planned as one more run after it (`remainderShare`). Keep-out rectangles
  * are not tested (no arrangement on a Plate): bed size only.
  */
 import {
@@ -257,6 +259,39 @@ function unitFilaments(
 	return out;
 }
 
+/**
+ * The share of a single-run plate still to print once the pieces now on the printer are counted as
+ * done, or null when the plate is not in that case (a part printing whole, a perPartRuns or multi-run
+ * plate) or nothing is left. Same per-piece share the Print page shows ("6 remaining": `leftShare`).
+ */
+function remainderShare(view: BuildView, pl: Plate): number | null {
+	if (pl.perPartRuns || Math.max(1, pl.runs || 1) !== 1) return null;
+	const state = { ...view.state };
+	let partial = false;
+	let left = false;
+	for (const slug of pl.parts) {
+		const st = view.state[slug];
+		if (!st || st.status === 'Printed') continue;
+		if (st.status === 'Printing' && !betweenRuns(view, slug)) {
+			const on = printingPieces(view, slug);
+			if (!on) return null; // printing whole: the plate stays busy whole
+			partial = true;
+			const mine = platePieces(view, pl, slug);
+			const n = view.parts.find((p) => p.slug === slug)?.components.length ?? 0;
+			const todo = (mine ?? Array.from({ length: n }, (_, i) => i)).filter(
+				(i) => !on.includes(i) && !st.comps?.[String(i)]
+			);
+			if (todo.length) left = true;
+			state[slug] = {
+				...st,
+				comps: { ...st.comps, ...Object.fromEntries(on.map((i) => [String(i), true])) }
+			};
+		} else left = true;
+	}
+	if (!partial || !left) return null;
+	return leftShare({ ...view, state }, pl.parts, pl.number);
+}
+
 interface Busy {
 	/** Parts on the printer (perPartRuns plates); 'all' otherwise. */
 	parts: Set<string> | 'all';
@@ -364,13 +399,17 @@ export function planInputs(
 		const pl = view.plates.find((p) => p.number === u.plate);
 		if (!pl || u.plate <= 0 || unitDone(view, u)) continue;
 		const b = busy.get(pl.number);
-		const isBusy = !!b && (!pl.perPartRuns || b.parts === 'all' || b.parts.has(u.key));
+		const busyHere = !!b && (!pl.perPartRuns || b.parts === 'all' || b.parts.has(u.key));
+		// only some pieces on the printer: the rest is one more run after it, not a busy plate
+		const rest = busyHere ? remainderShare(view, pl) : null;
+		const isBusy = busyHere && rest == null;
 		const runsLeft = unitRunsLeft(view, u) - (isBusy ? 1 : 0);
 		if (runsLeft <= 0) continue;
 		const wins = unitWins(view, u) + (isBusy ? 1 : 0);
 		const runs = Math.max(1, pl.runs || 1);
 		// a single-run plate with parts or pieces already done prints less
-		const share = runs === 1 && !pl.perPartRuns ? leftShare(view, pl.parts, pl.number) : 1;
+		const share =
+			rest ?? (runs === 1 && !pl.perPartRuns ? leftShare(view, pl.parts, pl.number) : 1);
 
 		const slugs = u.parts.map((p) => p.slug);
 		const roles = [...new Set(u.parts.map((p) => p.role))];
@@ -447,7 +486,7 @@ export function planInputs(
 				...(Object.keys(caveats).length ? { caveats } : {}),
 				mutex,
 				...(pinned ? { pinned } : {}),
-				...(isBusy && b ? { notBefore: b.until } : {}),
+				...(busyHere && b ? { notBefore: b.until } : {}),
 				filaments: fil,
 				order:
 					pl.number * 10000 +

@@ -12,6 +12,8 @@ const PKG_VERSION = (JSON.parse(readFileSync('package.json', 'utf8')) as { versi
 const SECTIONS = [
 	'Getting started',
 	'Printing day',
+	'Plan your prints',
+	'Pieces per plate',
 	'Connect a printer',
 	'Glossary',
 	'FAQ'
@@ -19,6 +21,8 @@ const SECTIONS = [
 const ANCHORS: Record<(typeof SECTIONS)[number], string> = {
 	'Getting started': 'getting-started',
 	'Printing day': 'printing-day',
+	'Plan your prints': 'plan-prints',
+	'Pieces per plate': 'pieces-per-plate',
 	'Connect a printer': 'connect-printer',
 	Glossary: 'glossary',
 	FAQ: 'faq'

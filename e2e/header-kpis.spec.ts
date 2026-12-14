@@ -191,6 +191,59 @@ test('build header: four Stats cards on every build tab, live, linking to Stats'
 	await shot(page, 'design-1440-light');
 });
 
+test('the Filament card drops the "unweighed" hint once every part has a weight', async ({
+	page
+}) => {
+	test.setTimeout(120_000);
+	// Weights typed on a part belong to this build only (no template-level data to restore).
+	const { buildId } = await ownerWithBuild(page, 'hdrweigh');
+	await page.setViewportSize({ width: 1440, height: 900 });
+	await page.goto(`/builds/${buildId}`);
+	await page.waitForLoadState('networkidle');
+	const card = page.getByTestId('header-kpi-filament');
+	const detail = card.locator('.st-detail');
+
+	/** Slugs of the parts the Overview says have no weight (each tile links to `#part-<slug>`). */
+	const unknownSlugs = async () => [
+		...new Set(
+			(
+				await page
+					.getByTestId('unknown-weights')
+					.evaluateAll((els) => els.flatMap((e) => [...e.querySelectorAll('a')].map((a) => a.hash)))
+			).map((h) => h.replace(/^#part-/, ''))
+		)
+	];
+	const weigh = async (slug: string) => {
+		const res = await page.request.patch(`/api/builds/${buildId}/parts/${slug}`, {
+			headers: origin(page),
+			data: { manualGrams: 40 }
+		});
+		expect(res.ok(), await res.text()).toBe(true);
+	};
+
+	// Positive case: some parts have no weight, so the hint names how many.
+	const slugs = await unknownSlugs();
+	expect(slugs.length, 'the fresh build has parts without weight').toBeGreaterThan(1);
+	await expect(detail).toHaveText(new RegExp(`^of ~.+ · ${slugs.length} unweighed$`));
+
+	// All but one weighed: the hint counts the last one, in the singular.
+	for (const slug of slugs.slice(1)) await weigh(slug);
+	await page.reload();
+	await page.waitForLoadState('networkidle');
+	await expect(detail).toHaveText(/^of ~.+ · 1 unweighed$/);
+	await expect(card).toHaveAccessibleName(/1 part has no weight.* Print tab/);
+
+	// Negative case: every part has a weight, so no hint anywhere.
+	await weigh(slugs[0]);
+	await page.reload();
+	await page.waitForLoadState('networkidle');
+	await expect(page.getByTestId('unknown-weights')).toHaveCount(0);
+	await expect(detail).toHaveText(/^of ~[\d,.]+ kg$/);
+	await expect(detail).not.toContainText('unweighed');
+	await expect(card).not.toHaveAccessibleName(/no weight/);
+	await expect(card).not.toHaveAccessibleName(/not counted/);
+});
+
 test('drafts keep the simple header with no cards', async ({ page }) => {
 	await signUp(page, 'Dora Draft', uniqueEmail('hdrdraft'));
 	await createChapter(page, `Draft chapter ${Date.now().toString(36)}`);

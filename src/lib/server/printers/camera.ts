@@ -460,7 +460,15 @@ export function streamResponse(session: CameraSession, requestSignal: AbortSigna
 	let pending: Frame | null = null;
 	let wake: (() => void) | null = null;
 	let ended = false;
-	let stop: () => void = () => {};
+	// The watch handle, released exactly once. `end` can run before `watch` has returned its handle
+	// (a state callback that ends the stream at once), so a late handle is released on arrival.
+	let stop: (() => void) | null = null;
+	let released = false;
+	const release = () => {
+		if (released || !stop) return;
+		released = true;
+		stop();
+	};
 	// Listeners on the request signal and on shutdown, both removed when the stream ends (the
 	// shutdown signal lives for the whole process: nothing may accumulate on it).
 	let unlisten: () => void = () => {};
@@ -468,7 +476,7 @@ export function streamResponse(session: CameraSession, requestSignal: AbortSigna
 		if (ended) return;
 		ended = true;
 		unlisten();
-		stop();
+		release();
 		wake?.();
 		try {
 			ctl?.close();
@@ -480,8 +488,9 @@ export function streamResponse(session: CameraSession, requestSignal: AbortSigna
 		{
 			start(ctl) {
 				pending = session.latest;
-				stop = session.watch(
+				const handle = session.watch(
 					(f) => {
+						if (ended) return;
 						pending = f;
 						wake?.();
 					},
@@ -489,6 +498,11 @@ export function streamResponse(session: CameraSession, requestSignal: AbortSigna
 						if (session.status === 'error' || session.status === 'idle') end(ctl);
 					}
 				);
+				stop = handle;
+				if (ended) {
+					release(); // ended before the handle existed
+					return;
+				}
 				// Also ends on server shutdown, so a stop is not held up by an open stream.
 				const onAbort = () => end(ctl);
 				requestSignal.addEventListener('abort', onAbort, { once: true });

@@ -33,7 +33,7 @@ export function liveStream<E>(o: LiveStreamOptions<E>): Response {
 	const stream = new ReadableStream<Uint8Array>({
 		start(controller) {
 			let done = false;
-			let unsub = () => {};
+			let unsub: (() => void) | null = null;
 			let unShutdown = () => {};
 			// Checks are async (database); events and ticks run one after another so order is kept.
 			let chain: Promise<void> = Promise.resolve();
@@ -53,7 +53,9 @@ export function liveStream<E>(o: LiveStreamOptions<E>): Response {
 				if (done) return;
 				done = true;
 				clearInterval(beat);
-				unsub();
+				const u = unsub;
+				unsub = null;
+				u?.();
 				o.signal.removeEventListener('abort', cleanup);
 				unShutdown();
 				o.release();
@@ -64,19 +66,27 @@ export function liveStream<E>(o: LiveStreamOptions<E>): Response {
 				}
 			};
 			function send(s: string) {
+				if (done) return;
 				try {
 					controller.enqueue(enc.encode(s));
 				} catch {
 					cleanup();
 				}
 			}
-			unsub = o.subscribe((e) =>
+			// `subscribe` may call back (and so end the stream) before it returns its handle. The
+			// handle is then released here, once; otherwise `cleanup` releases it. `send` is a no-op
+			// once done, so nothing is enqueued after close.
+			const handle = o.subscribe((e) =>
 				enqueue(async () => {
 					if (done) return;
 					if (!(await o.allowed())) return cleanup();
 					send(`data: ${JSON.stringify(e)}\n\n`);
 				})
 			);
+			if (done) handle();
+			else unsub = handle;
+			// Already ended during subscribe: register no listener that nothing would remove.
+			if (done) return;
 			// Ends when the client goes away or the server shuts down (which would otherwise wait).
 			// Listen on the request signal directly and use `onShutdown` for the long-lived shutdown
 			// signal, so nothing accumulates on it; both are removed in `cleanup`.

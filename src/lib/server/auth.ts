@@ -30,6 +30,7 @@ import {
 	type FilePlan
 } from './account';
 import { ApiError, DEMO_REFUSAL, requireNotDemoId } from './access';
+import { noteWorkspaceChange } from './events';
 import { repointBuildsOffTemplates } from './builds/repoint';
 import { QuotaError, quotaLimit } from './quota';
 import { demoPlugin } from './demo/plugin';
@@ -203,6 +204,9 @@ export function createAuth(db: Db) {
 				update: { before: async (a) => ({ data: unusedTokensCleared(a) }) }
 			},
 			user: {
+				// A renamed user shows in build views (member names) and workspace Stats; no build event
+				// is emitted for it, so tell the Stats cache. Silent counter bump, cannot throw.
+				update: { after: async () => noteWorkspaceChange() },
 				create: {
 					// Provider-verified email only (and the account caps), for a first SSO login. A
 					// demo user created by the server skips both (it is not an account).
