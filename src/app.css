@@ -238,6 +238,9 @@
 	--shadow-sheet: 0 -4px 24px rgb(40 28 10 / 0.26);
 	/* 1px inner outline that keeps a pale swatch visible on a pale card */
 	--ring-swatch: inset 0 0 0 1px rgb(40 28 10 / 0.14);
+	/* the public site's swatch chips keep this light ring in every theme (no dark value on purpose:
+	   their look predates the dark --ring-swatch above) */
+	--ring-swatch-site: inset 0 0 0 1px rgb(40 28 10 / 0.14);
 	--tpu-stripe: rgb(255 255 255 / 0.28);
 }
 * {

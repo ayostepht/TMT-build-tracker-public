@@ -531,6 +531,16 @@
 		gap: var(--sp-3) var(--sp-5);
 		min-width: 0;
 	}
+	/* the same field as the app's other selects (global `.detail select`, which styled this one in
+	   the old expanded row) */
+	.pds-kv select {
+		padding: var(--sp-3) var(--sp-4);
+		border: 1px solid var(--field-line);
+		border-radius: var(--r-md);
+		background: var(--paper);
+		max-width: 100%;
+		min-width: 0;
+	}
 	.pds-plate {
 		align-items: flex-start;
 	}

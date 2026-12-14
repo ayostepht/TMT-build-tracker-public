@@ -692,7 +692,7 @@
 		width: 20px;
 		height: 20px;
 		border-radius: var(--r-sm);
-		box-shadow: var(--ring-swatch);
+		box-shadow: var(--ring-swatch-site);
 	}
 	.swatches__fil {
 		font: 400 var(--fs-xs) var(--f-mono);
