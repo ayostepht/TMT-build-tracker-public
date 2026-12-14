@@ -14,6 +14,7 @@
 		part,
 		bothSides = $bindable(true),
 		noPreview = false,
+		borrowedFrom = [],
 		onmove,
 		onlock,
 		onskip,
@@ -24,6 +25,8 @@
 		part: PartDef;
 		bothSides?: boolean;
 		noPreview?: boolean;
+		/** Names of the parts whose shape the 3D preview shows for this part (it has no model of its own). */
+		borrowedFrom?: string[];
 		onmove: (role: string) => void;
 		/** "Lock part color" toggled: only this part keeps its filament when a palette is applied. */
 		onlock?: (locked: boolean) => void;
@@ -93,6 +96,11 @@
 			<span aria-hidden="true">×</span>
 		</button>
 	</div>
+	{#if borrowedFrom.length}
+		<p class="note muted" data-testid="part-borrowed">
+			Preview uses the shape of {borrowedFrom.join(', ')}
+		</p>
+	{/if}
 	{#if noPreview || inactive}
 		<p class="note muted">
 			{#if noPreview}No 3D preview for this part. Its color still counts.{/if}

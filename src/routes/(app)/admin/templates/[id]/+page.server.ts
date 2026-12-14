@@ -23,6 +23,7 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 			.from(templateParts)
 			.where(eq(templateParts.templateId, t.id))
 			.orderBy(asc(templateParts.sort)),
+		variantGroups: t.variantGroups,
 		model: await loadTemplateModelInfo(db, t.id)
 	};
 };
