@@ -44,18 +44,36 @@ describe('printer figures helpers', () => {
 		expect(figureLine(items)).toBe('9 h 24 min on Garage Centauri · 7 h 48 min on P1S');
 		expect(figureLine(items.slice(0, 1))).toBeNull();
 	});
-	it('defaults to the most planned printer, else the model the file names', () => {
-		const planned = [
-			{ plannedPrinterId: 'b' },
-			{ plannedPrinterId: 'b' },
-			{ plannedPrinterId: 'a' }
+	it('defaults to the model the file names, else the printer most plates are pinned on', () => {
+		const pinned = [
+			{ plannedPrinterId: 'b', plannedPinned: true },
+			{ plannedPrinterId: 'b', plannedPinned: true },
+			{ plannedPrinterId: 'a', plannedPinned: true }
 		];
-		expect(defaultFigurePrinter(printers, planned, null, modelOf)).toBe('b');
+		expect(defaultFigurePrinter(printers, pinned, null, modelOf)).toBe('b');
 		expect(defaultFigurePrinter(printers, [], 'Elegoo Centauri Carbon', modelOf)).toBe('a');
 		expect(defaultFigurePrinter(printers, [{}], 'Bambu Lab P1S 0.4 nozzle', modelOf)).toBe('b');
 		expect(defaultFigurePrinter(printers, [], 'Mystery', modelOf)).toBeNull();
 		expect(
-			defaultFigurePrinter(printers, [{ plannedPrinterId: 'gone' }], null, modelOf)
+			defaultFigurePrinter(
+				printers,
+				[{ plannedPrinterId: 'gone', plannedPinned: true }],
+				null,
+				modelOf
+			)
 		).toBeNull();
+	});
+	it('a file sliced for a P1S beats the live plan putting every plate on the Centauri', () => {
+		const live = [
+			{ plannedPrinterId: 'a' },
+			{ plannedPrinterId: 'a' },
+			{ plannedPrinterId: 'a', plannedPinned: false }
+		];
+		expect(defaultFigurePrinter(printers, live, 'Bambu Lab P1S 0.4 nozzle', modelOf)).toBe('b');
+		// the file's model wins even over pins on another printer
+		const pinnedA = [{ plannedPrinterId: 'a', plannedPinned: true }];
+		expect(defaultFigurePrinter(printers, pinnedA, 'Bambu Lab P1S', modelOf)).toBe('b');
+		// unplanned-only plates and no model: nothing to offer
+		expect(defaultFigurePrinter(printers, live, null, modelOf)).toBeNull();
 	});
 });

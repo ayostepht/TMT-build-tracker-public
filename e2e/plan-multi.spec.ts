@@ -67,8 +67,8 @@ test('two builds share the printer: the first goes first, reordering swaps them,
 		'Planned for Test chair until'
 	);
 	await expect(page.getByTestId('plan-state').first()).not.toContainText('Free now');
-	await expect(page.getByTestId('plan-row').first().locator('.plv-r2')).not.toContainText(
-		'Starts now'
+	await expect(page.getByTestId('plan-row').first().locator('.plv-when')).not.toContainText(
+		'· now to'
 	);
 
 	// The server's units never overlap with this build's: the first build's units are tagged and ordered.
@@ -85,7 +85,7 @@ test('two builds share the printer: the first goes first, reordering swaps them,
 	// Move this build up (in the dialog, the plan updates behind it): it now goes first and the other build is what it waits behind.
 	await page.getByTestId('plan-build-up').nth(1).click();
 	await expect(page.getByTestId('plan-build').first()).toContainText('(this build)');
-	await expect(page.getByTestId('plan-row').first().locator('.plv-r2')).toContainText('Starts now');
+	await expect(page.getByTestId('plan-row').first().locator('.plv-when')).toContainText('· now to');
 	await expect(page.getByTestId('plan-busy').first()).toContainText('Busy with Test chair');
 	await expect(page.getByTestId('plan-busy').first()).toContainText(' to ');
 
@@ -94,15 +94,15 @@ test('two builds share the printer: the first goes first, reordering swaps them,
 	await openPlanSettings(page, 'builds');
 	await expect(page.getByTestId('plan-build').nth(1)).toContainText('(this build)');
 	await expect(page.getByTestId('plan-state').first()).toContainText('Planned for Second chair');
-	await expect(page.getByTestId('plan-row').first().locator('.plv-r2')).not.toContainText(
-		'Starts now'
+	await expect(page.getByTestId('plan-row').first().locator('.plv-when')).not.toContainText(
+		'· now to'
 	);
 
 	// Moving it back restores the first order; the first Move up button of the top build is disabled.
 	await expect(page.getByTestId('plan-build-up').first()).toBeDisabled();
 	await page.getByTestId('plan-build-up').nth(1).click();
 	await expect(page.getByTestId('plan-build').first()).toContainText('(this build)');
-	await expect(page.getByTestId('plan-row').first().locator('.plv-r2')).toContainText('Starts now');
+	await expect(page.getByTestId('plan-row').first().locator('.plv-when')).toContainText('· now to');
 	await closePlanSettings(page);
 });
 

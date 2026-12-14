@@ -58,10 +58,8 @@ test('wide screen: a Gantt chart with zoom buttons; a block opens its details an
 	await expect(page.getByTestId('plan-tl-pop')).toBeVisible();
 	await page.getByTestId('plan-tl-pop-pin').click();
 	await expect(page.getByTestId('plan-tl-pop')).toBeHidden();
-	await expect(page.getByTestId('plan-row').first().getByTestId('plan-pin')).toHaveAttribute(
-		'aria-pressed',
-		'true'
-	);
+	// Pinned: the row offers Unpin now, and the block carries the pin marker.
+	await expect(page.getByTestId('plan-row').first().getByTestId('plan-unpin')).toBeVisible();
 });
 
 test('phone: an agenda by day, and the text list is collapsed under List view', async ({

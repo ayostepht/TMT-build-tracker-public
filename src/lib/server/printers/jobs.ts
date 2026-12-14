@@ -34,7 +34,7 @@ import {
 	syncPlateTime
 } from '../builds/actions';
 import { MAX_RUN_GRAMS, runGramsMessage } from '../builds/actions';
-import { loadBuildView } from '../builds/view';
+import { loadBuildView, loadBuildViewPinned } from '../builds/view';
 import { advisoryLock, first, type Db, type DbOrTx, type Tx } from '../db';
 import { builds, printerJobs, printers } from '../db/schema';
 import { emitBuildEvent } from '../events';
@@ -303,7 +303,7 @@ function lockedComps(
  * confirms, see `pendingExpected`).
  */
 export async function findPlateForFile(
-	db: DbOrTx,
+	db: Db,
 	printer: PrinterRow,
 	fileName: string
 ): Promise<Candidate | null> {
@@ -344,10 +344,13 @@ export async function findPlateForFile(
 		if (mine.length) hits = mine;
 	}
 	if (hits.length > 1) {
-		// Planner: a plate planned for this printer wins. Only narrows file-name matches.
-		const planned = hits.filter(
-			(c) => c.view.plates.find((p) => p.number === c.plate)?.plannedPrinterId === printer.id
-		);
+		// Planner: a plate planned for this printer wins (`plannedPrinterId` is a pin or the live plan's
+		// choice); a pinned plate beats a merely planned one. Only narrows file-name matches.
+		const plannedHere = (c: Candidate) =>
+			c.view.plates.find((p) => p.number === c.plate)?.plannedPrinterId === printer.id;
+		const pinnedHere = (c: Candidate) =>
+			plannedHere(c) && !!c.view.plates.find((p) => p.number === c.plate)?.plannedPinned;
+		const planned = hits.some(pinnedHere) ? hits.filter(pinnedHere) : hits.filter(plannedHere);
 		if (planned.length) hits = planned;
 	}
 	if (hits.length > 1) {
@@ -612,7 +615,7 @@ export async function expectOnPrinterJob(
 	const busy = await db.transaction(async (tx) => {
 		await advisoryLock(tx, `build:${e.buildId}`);
 		const actor = await getMemberActor(tx, printer.organizationId);
-		const ev = actor ? await loadBuildView(tx, e.buildId, actor) : null;
+		const ev = actor ? await loadBuildViewPinned(tx, e.buildId, actor) : null;
 		const plate = ev?.plates.find((p) => p.number === e.plate);
 		return ev && plate
 			? splitPlateBusy(tx, ev, e.plate, e.partSlugs?.length ? e.partSlugs : plate.parts, j?.id)
@@ -727,7 +730,8 @@ async function afterFinish(
 	if (!job.buildId || job.plateNumber == null) return;
 	const actor = await getMemberActor(db, printer.organizationId);
 	if (!actor) return;
-	const view = await loadBuildView(db, job.buildId, actor);
+	// Only the job's own plate and parts matter here, not the planned printer: no live plan.
+	const view = await loadBuildView(db, job.buildId, actor, { livePlan: false });
 	if (!view) return;
 	// Cancelled or failed before anything printed: nothing to log, whatever the auto-log setting.
 	if (result !== 'done') {
@@ -1085,7 +1089,7 @@ export async function linkJob(
 		db.select({ org: builds.organizationId }).from(builds).where(eq(builds.id, buildId))
 	);
 	if (!b || b.org !== orgId) throw new ApiError(404, 'Build not found');
-	const view = await loadBuildView(db, buildId, userId);
+	const view = await loadBuildView(db, buildId, userId, { livePlan: false });
 	if (!view) throw new ApiError(404, 'Build not found');
 	if (view.build.kind === 'draft')
 		throw new ApiError(400, 'Drafts cannot be linked to print jobs.');
@@ -1310,7 +1314,7 @@ export async function confirmJobRuns(
 			...(split ? { split } : {})
 		};
 	};
-	const early = await loadBuildView(db, buildId, userId);
+	const early = await loadBuildView(db, buildId, userId, { livePlan: false });
 	if (!early) throw new ApiError(404, 'Not found');
 	// Early validation (fast 400s) on the view as it is now; the decision is made again below, on the
 	// locked view.

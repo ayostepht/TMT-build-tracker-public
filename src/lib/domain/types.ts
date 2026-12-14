@@ -154,6 +154,10 @@ export interface Plate {
 	plannedPrinterId?: string | null;
 	/** Phase 3: the planner may not move this assignment. */
 	plannedPinned?: boolean;
+	/** Manual move: order among the plates pinned by hand on `plannedPrinterId` (smaller prints first); absent on a plain pin. */
+	plannedPinPos?: number | null;
+	/** Manual move: the plan unit this plate prints after (`PlanUnit.key` of a unit of `buildId`); absent = next. */
+	plannedPinAfter?: { buildId: string; unitKey: string } | null;
 	/** Phase 2: this plate's time and grams as sliced for a given printer, by workspace printer id (own-workspace printers only). */
 	printerFigures?: Record<string, PlatePrinterFigure>;
 }

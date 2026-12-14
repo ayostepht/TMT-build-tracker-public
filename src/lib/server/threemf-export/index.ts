@@ -14,7 +14,7 @@ import { ApiError } from '../access';
 import { arrangementWithPlan, buildLayouts } from '../builds/plates';
 import { loadFootprints, placeOnPlates, planForBuild } from '../builds/arrange-plan';
 import { kitOnly } from '#lib/domain/custom.ts';
-import { loadBuildView } from '../builds/view';
+import { loadBuildViewPinned } from '../builds/view';
 import type { DbOrTx } from '../db';
 import { printDir, readPieceMesh } from '../print-geometry/store';
 import {
@@ -176,7 +176,7 @@ export async function prepareExport(
 	userId: string,
 	opts: ExportOptions
 ): Promise<PreparedExport> {
-	const full = await loadBuildView(db, buildId, userId);
+	const full = await loadBuildViewPinned(db, buildId, userId);
 	if (!full) throw new ApiError(404, 'Not found');
 	// Custom pieces keep their plates as sliced: kit parts and kit plates only go into the file. Parts marked
 	// "Not printing" are not in `parts` (like an inactive variant option), so they are not exported either.

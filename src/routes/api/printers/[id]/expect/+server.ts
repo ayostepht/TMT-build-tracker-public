@@ -26,7 +26,7 @@ export const POST: RequestHandler = (event) =>
 		if (!access || access.organizationId !== p.organizationId)
 			throw new ApiError(404, 'Build not found');
 		if (access.kind === 'draft') throw new ApiError(400, 'Drafts cannot be linked to print jobs.');
-		const view = await loadBuildView(db, body.buildId, userId);
+		const view = await loadBuildView(db, body.buildId, userId, { livePlan: false });
 		if (!view || !view.plates.some((pl) => pl.number === body.plateNumber))
 			throw new ApiError(400, 'Unknown plate');
 		const partSlugs = checkPartSlugs(view, body.plateNumber, body.partSlugs);

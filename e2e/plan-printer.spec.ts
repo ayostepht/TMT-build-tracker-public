@@ -6,6 +6,8 @@ import type { Page } from '@playwright/test';
 // Print planner, Phase 1: plan which workspace printer a plate goes on (a label for the team, nothing
 // is sent to a printer). Plan sheet, chips, Print toolbar filter, Activity sentence, landing Next-up.
 // Every test makes its own user, workspace, printers and build; no template-level data changes.
+// A plate's chip follows the live plan (there is nothing to accept), so every plate carries one; "Plan for
+// printer…" pins a plate to a printer, which is what these tests look for.
 
 const settled = (page: Page) => page.waitForLoadState('networkidle');
 
@@ -51,6 +53,17 @@ async function openPrint(page: Page, buildId: string) {
 /** Every plate carries its own (closed) plan sheet: the open one is the one under test. */
 const openSheet = (page: Page) => page.locator('dialog[open][data-testid="plan-sheet"]');
 
+/** plate number -> printer id of the plates pinned to a printer (the live plan's own choices are not pins). */
+async function plannedPins(page: Page, buildId: string): Promise<Record<number, string>> {
+	const v = (await (await page.request.get(`/api/builds/${buildId}/view`)).json()) as {
+		plates: { number: number; plannedPrinterId?: string | null; plannedPinned?: boolean }[];
+	};
+	const out: Record<number, string> = {};
+	for (const p of v.plates)
+		if (p.plannedPinned && p.plannedPrinterId) out[p.number] = p.plannedPrinterId;
+	return out;
+}
+
 async function planPlate(page: Page, n: number, printerId: string) {
 	await chooseExtra(plateBadge(page, n), 'plate-plan');
 	const sheet = openSheet(page);
@@ -83,14 +96,14 @@ test('an editor plans plates for two printers; chips persist, a second member se
 	try {
 		// The owner watches the Print tab live in the other context.
 		await openPrint(editor.page, buildId);
-		await expect(editor.page.getByTestId('plate-planned')).toHaveCount(0);
+		expect(await plannedPins(editor.page, buildId)).toEqual({});
 
 		await openPrint(page, buildId);
 		await planPlate(page, 1, idA);
 		await planPlate(page, 2, idB);
 		await expect(chip(page, 1)).toContainText(a);
 		await expect(chip(page, 2)).toContainText(b);
-		await expect(page.getByTestId('plate-planned')).toHaveCount(2);
+		expect(await plannedPins(page, buildId)).toEqual({ 1: idA, 2: idB });
 
 		// Reload keeps them.
 		await page.reload();
@@ -126,31 +139,36 @@ test('the Print tab filters by planned printer, and the choice survives a reload
 		await openPrint(page, buildId);
 		await planPlate(page, 1, idA);
 		await planPlate(page, 2, idB);
-		await expect(page.locator('[id^="plate-"].group')).not.toHaveCount(1);
-		const all = await page.locator('[id^="plate-"].group').count();
+		const groups = page.locator('[id^="plate-"].group');
+		await expect(groups.first()).toBeVisible();
+		const all = await groups.count();
 		expect(all).toBeGreaterThan(2);
 
+		// The live plan fills the printers too, so a printer's list holds its pinned plate and whatever the plan
+		// put there; the other printer's pinned plate is not in it.
 		const filter = page.getByTestId('print-printer-filter');
 		await filter.selectOption(idA);
-		await expect(page.locator('[id^="plate-"].group')).toHaveCount(1);
 		await expect(page.locator('#plate-1')).toBeVisible();
+		await expect(page.locator('#plate-2')).toHaveCount(0);
 
 		// Survives a reload.
 		await page.reload();
 		await settled(page);
 		await expect(filter).toHaveValue(idA);
-		await expect(page.locator('[id^="plate-"].group')).toHaveCount(1);
 		await expect(page.locator('#plate-1')).toBeVisible();
+		await expect(page.locator('#plate-2')).toHaveCount(0);
 
-		// Unplanned: everything but the two planned plates.
+		await filter.selectOption(idB);
+		await expect(page.locator('#plate-2')).toBeVisible();
+		await expect(page.locator('#plate-1')).toHaveCount(0);
+
+		// "None": plates nobody planned. Both are planned, so neither is there.
 		await filter.selectOption('none');
-		await expect(page.locator('[id^="plate-"].group')).toHaveCount(all - 2);
 		await expect(page.locator('#plate-1')).toHaveCount(0);
 		await expect(page.locator('#plate-2')).toHaveCount(0);
-		await expect(page.locator('#plate-3')).toBeVisible();
 
 		await filter.selectOption('all');
-		await expect(page.locator('[id^="plate-"].group')).toHaveCount(all);
+		await expect(groups).toHaveCount(all);
 	} finally {
 		await editor.context.close();
 	}
@@ -163,17 +181,19 @@ test('No planned printer clears the chip', async ({ page, browser }) => {
 		await openPrint(page, buildId);
 		await planPlate(page, 1, idA);
 		await expect(chip(page, 1)).toBeVisible();
+		expect(await plannedPins(page, buildId)).toEqual({ 1: idA });
 
 		await chooseExtra(plateBadge(page, 1), 'plate-plan');
 		const sheet = openSheet(page);
 		await expect(sheet).toBeVisible();
 		await sheet.getByTestId('plan-none').click();
 		await expect(sheet).toBeHidden();
-		await expect(chip(page, 1)).toHaveCount(0);
+		// No pin any more: the plan decides (the chip stays, it is the live plan's printer).
+		await expect.poll(() => plannedPins(page, buildId)).toEqual({});
 
 		await page.reload();
 		await settled(page);
-		await expect(page.getByTestId('plate-planned')).toHaveCount(0);
+		expect(await plannedPins(page, buildId)).toEqual({});
 
 		await page.goto(`/builds/${buildId}/activity`);
 		await expect(page.locator('.activity')).toContainText(
@@ -233,7 +253,7 @@ test('a viewer sees the chip but cannot plan; the API refuses a viewer and a for
 		// Nothing changed.
 		await v.page.reload();
 		await settled(v.page);
-		await expect(v.page.getByTestId('plate-planned')).toHaveCount(1);
+		expect(await plannedPins(v.page, buildId)).toEqual({ 1: idA });
 	} finally {
 		await v.context.close();
 	}

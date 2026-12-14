@@ -24,7 +24,7 @@ import { setPartStatus, skipParts, updatePlate } from './builds/actions';
 import { addCustomPiece, renameCustomPiece } from './builds/custom-pieces';
 import { createBuild } from './builds/create';
 import { createUpload } from './builds/plates';
-import { loadBuildView } from './builds/view';
+import { loadBuildView, loadBuildViewPinned } from './builds/view';
 import {
 	MAX_LIBRARY_PIECES,
 	applyLibraryPiece,
@@ -494,7 +494,7 @@ describe('adding a saved part to a build', () => {
 		expect(
 			await status(() =>
 				db.transaction(async (tx) =>
-					applyLibraryPieceTx(tx, (await loadBuildView(tx, o2, 'other'))!, saved, 'other')
+					applyLibraryPieceTx(tx, (await loadBuildViewPinned(tx, o2, 'other'))!, saved, 'other')
 				)
 			)
 		).toBe(404);
@@ -508,12 +508,12 @@ describe('adding a saved part to a build', () => {
 			db.transaction(async (tx) => {
 				const r = await applyLibraryPieceTx(
 					tx,
-					(await loadBuildView(tx, id, 'owner'))!,
+					(await loadBuildViewPinned(tx, id, 'owner'))!,
 					saved,
 					'owner'
 				);
 				expect(r).not.toBeNull();
-				expect((await loadBuildView(tx, id, 'owner'))!.customPieces).toHaveLength(1);
+				expect((await loadBuildViewPinned(tx, id, 'owner'))!.customPieces).toHaveLength(1);
 				throw new Error('abort');
 			})
 		).rejects.toThrow('abort');

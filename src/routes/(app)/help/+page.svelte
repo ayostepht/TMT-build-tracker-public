@@ -302,8 +302,9 @@
 			</li>
 			<li>
 				The same sheet has the printer's <b>Time zone</b>, <b>Filament slots</b>,
-				<b>Changeover (minutes)</b> (the time needed between two prints) and <b>Prints TPU</b>. The
-				plan uses them to decide which plates a printer can take.
+				<b>Changeover (minutes)</b> (the time needed between two prints) and <b>Prints TPU</b>,
+				which has three choices: <b>Not set</b>, <b>Yes</b> and <b>No</b>. The plan uses them to
+				decide which plates a printer can take.
 			</li>
 			<li>
 				<b>Days out</b> (editors and owners): on the Print tab's Plan view, press
@@ -331,22 +332,41 @@
 				not know about failed prints or who is looking after which printer.
 			</li>
 		</ul>
-		<h3>3. Accept it, pin it, move it</h3>
+		<h3>3. Move it, swap it, pin it</h3>
 		<ul class="help-list">
 			<li>
-				<b>Accept plan</b> saves the proposal as planned printers: each plate then shows
-				<b>→ printer name</b> next to its status, and the Print tab's <b>Printer</b> filter can show
-				one printer's plates. If something changes later, the plan says so and offers
-				<b>Accept the new plan</b>.
+				The plan follows itself: each plate shows <b>→ printer name</b> next to its status, and the
+				Print tab's <b>Printer</b> filter can show one printer's plates. When something changes, the plan
+				updates; there is nothing to accept.
 			</li>
 			<li>
-				<b>Pin to this printer</b> keeps a plate on that printer whatever the plan would choose (<b
-					>Pinned here · Unpin</b
-				>
-				lets go). <b>Move to…</b>, or <b>Plan for printer…</b> in the plate's status menu, picks another
-				printer by hand.
+				To change it by hand, drag a block on the Plan's timeline (on a wide screen) to another
+				printer or to another place in its queue. Or open a plate (tap it on a phone, or use its
+				popover from the keyboard) and choose <b>Print this next</b>, <b>Move to…</b> (printer and
+				place) or <b>Swap with…</b>. Swap suggests plates with the same main filament color and a
+				similar print time, closest first, so you can print something else tonight without changing
+				filament.
 			</li>
-			<li>People who can only view see the plan without any buttons.</li>
+			<li>
+				A moved plate is marked <b>Moved by hand</b> and stays at that printer and place; everything
+				else is planned around it. <b>Unpin</b> hands it back to the plan.
+				<b>Pin to this printer</b> keeps a plate on a printer without fixing its place. Only plates pinned
+				or moved by hand keep a saved printer.
+			</li>
+			<li>
+				A move a printer cannot take (no TPU, too big) is refused with the reason. A softer problem
+				(the filament is not on hand, the plate is outside the printer's preferences, the bed size
+				is unknown) asks first.
+			</li>
+			<li>
+				Printer preferences (in <b>Plan settings</b>, under <b>Printers</b>) let a printer prefer
+				materials such as TPU, colors, color slots or parts. The plan favors that printer, but uses
+				another one when that finishes much sooner, and the plate says why.
+			</li>
+			<li>
+				Editors and owners can move plates. People who can only view see the plan without any
+				buttons and cannot move plates.
+			</li>
 		</ul>
 		<h3>Next up and Next on</h3>
 		<p>

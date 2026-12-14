@@ -38,7 +38,7 @@ import {
 	verification
 } from './db/schema';
 import { repointBuildsOffTemplates } from './builds/repoint';
-import { loadBuildView } from './builds/view';
+import { loadBuildViewPinned } from './builds/view';
 import { removeSnapshot } from './designs/files';
 import { noteWorkspaceChange } from './events';
 import { removeTemplateFiles } from './templates/files';
@@ -551,7 +551,7 @@ export async function exportAccountData(db: DbOrTx, userId: string): Promise<str
 
 	const exportedBuilds = [];
 	for (const b of buildRows) {
-		const v = await loadBuildView(db, b.id, userId);
+		const v = await loadBuildViewPinned(db, b.id, userId);
 		if (!v) continue;
 		exportedBuilds.push({
 			kind: b.kind,

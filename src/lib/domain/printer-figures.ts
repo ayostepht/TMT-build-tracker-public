@@ -41,29 +41,27 @@ export function figureLine(items: readonly FigureItem[]): string | null {
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '');
 
 /**
- * The printer the review offers for "Times for another printer": the planned printer of most of the plates
- * the file matched, else the printer whose catalog model is named by the file's `printer` setting (the longest
- * model name wins), else null.
+ * The printer the review offers for "Times for another printer": the printer whose catalog model is named
+ * by the file's `printer` setting (the longest model name wins), else the printer most of the matched plates
+ * are PINNED on (every plate has a live planned printer, so only a pin says where a maker wants it), else null.
  */
 export function defaultFigurePrinter(
 	printers: readonly Pick<PlanPrinter, 'id' | 'catalogId'>[],
-	matched: readonly Pick<Plate, 'plannedPrinterId'>[],
+	matched: readonly Pick<Plate, 'plannedPrinterId' | 'plannedPinned'>[],
 	fileModel: string | null,
 	modelOf: (catalogId: string) => string | null
 ): string | null {
-	const tally = new Map<string, number>();
-	for (const p of matched)
-		if (p.plannedPrinterId && printers.some((x) => x.id === p.plannedPrinterId))
-			tally.set(p.plannedPrinterId, (tally.get(p.plannedPrinterId) ?? 0) + 1);
-	const top = [...tally].sort((a, b) => b[1] - a[1])[0]?.[0];
-	if (top) return top;
 	const file = fileModel ? norm(fileModel) : '';
-	if (!file) return null;
 	let best: { id: string; len: number } | null = null;
 	for (const p of printers) {
 		const m = p.catalogId ? modelOf(p.catalogId) : null;
 		const n = m ? norm(m) : '';
 		if (n && file.includes(n) && (!best || n.length > best.len)) best = { id: p.id, len: n.length };
 	}
-	return best?.id ?? null;
+	if (best) return best.id;
+	const tally = new Map<string, number>();
+	for (const p of matched)
+		if (p.plannedPinned && p.plannedPrinterId && printers.some((x) => x.id === p.plannedPrinterId))
+			tally.set(p.plannedPrinterId, (tally.get(p.plannedPrinterId) ?? 0) + 1);
+	return [...tally].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
 }

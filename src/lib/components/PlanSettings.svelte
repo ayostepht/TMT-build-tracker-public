@@ -6,6 +6,7 @@
 	import PlanCalendar from './PlanCalendar.svelte';
 	import PlanNotPlanned from './PlanNotPlanned.svelte';
 	import PlanPrinters from './PlanPrinters.svelte';
+	import { prefOptions } from './plan-prefs.ts';
 	import PlanUsualHours from './PlanUsualHours.svelte';
 	import PlanWaiting from './PlanWaiting.svelte';
 	import { hoursSummary } from './plan-calendar.ts';
@@ -252,8 +253,25 @@
 							print that wastes the least time waiting for someone, and prefers the printer that
 							prints a plate fastest. When the workspace has other active builds they share the
 							printers: the first build goes first and the others fill the gaps. It does not know
-							about failed prints or spool swaps, or who is tending which printer. Pin a plate to a
-							printer to hold it there.
+							about failed prints or spool swaps, or who is tending which printer. There is nothing
+							to accept: the plan simply follows what is left to print and changes as prints finish
+							early or late.
+						</p>
+						<p>
+							You can change it by hand. Drag a plate on the timeline to another printer or another
+							place in a printer's queue (or open it and use "Print this next", "Move to…" or "Swap
+							with…", which also work on a phone). A plate you move is pinned there and the rest of
+							the plan flows around it; "Unpin" lets the plan decide again. A swap trades two plates
+							of the same filament color and about the same time, so the loaded filament stays. A
+							move that breaks a rule (a plate too big for the bed, TPU on a printer that does not
+							print it) is refused with the reason; one that only deserves a look asks you to
+							confirm.
+						</p>
+						<p>
+							Under Printers you can tell the plan what each printer prefers ("Prefer TPU on this
+							one"): materials, colors, color slots or parts. It is a preference, not a rule: the
+							plan favors that printer for a matching plate, but uses another one when it would
+							finish the plate more than four hours sooner, and the plate's details say why.
 						</p>
 						<p>
 							It does know about filament. As it places prints it keeps a running total of the grams
@@ -272,6 +290,7 @@
 						{canEdit}
 						viewerTz={tz}
 						{printersHref}
+						prefOptions={prefOptions(live.units, ctx.view)}
 						onsaved={reload}
 					/>
 				{/if}

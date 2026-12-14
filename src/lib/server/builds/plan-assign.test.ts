@@ -14,7 +14,7 @@ import {
 } from '../db/schema';
 import { templateSeeds } from '../seed';
 import { seedTemplates } from '../seed/run';
-import { applyPlanned, assignPlanned } from './actions';
+import { assignPlanned } from './actions';
 import { createBuild } from './create';
 import { loadBuildView } from './view';
 
@@ -76,7 +76,7 @@ describe('plan.assign', () => {
 		await assignPlanned(db, id, 'owner', { plates: [first], printerId: 'p2' });
 		expect(await planned(id, first)).toBe('p2');
 		await assignPlanned(db, id, 'owner', { plates: [first], printerId: null });
-		expect(await planned(id, first)).toBeUndefined();
+		// no saved pin any more (the plate still shows where the live plan puts it)
 		expect(await planRows()).toHaveLength(0);
 		const kinds = await db
 			.select({ k: activity.kind })
@@ -116,38 +116,18 @@ describe('plan.assign', () => {
 		expect(await planRows()).toHaveLength(0);
 	});
 
-	it('ignores a plan row of a printer from another workspace and a row matching no plate', async () => {
+	it('ignores a pin on a printer of another workspace and a row matching no plate, and replaces them on the next write', async () => {
 		const id = await mk();
 		const n = (await view(id)).plates[0].number;
 		await assignPlanned(db, id, 'owner', { plates: [n], printerId: 'p1' });
 		await db
 			.insert(buildPlatePlans)
-			.values({ buildId: id, plateSig: 'nope', plateNumber: 1, printerId: 'px' });
-		expect((await view(id)).plates.filter((p) => p.plannedPrinterId).map((p) => p.number)).toEqual([
-			n
-		]);
-		// the next write prunes both stale rows
+			.values({ buildId: id, plateSig: 'nope', plateNumber: 1, printerId: 'px', pinned: true });
+		const planned = (await view(id)).plates;
+		expect(planned.find((p) => p.number === n)?.plannedPrinterId).toBe('p1');
+		expect(planned.some((p) => p.plannedPrinterId === 'px')).toBe(false);
+		// the next write replaces the build's pins (the stale one is pinned, so it may go)
 		await assignPlanned(db, id, 'owner', { plates: [n], printerId: 'p2' });
 		expect(await planRows()).toHaveLength(1);
-	});
-});
-
-describe('plan.apply', () => {
-	it('sets the listed plates unpinned, leaves pinned ones, refuses a foreign printer', async () => {
-		const id = await mk();
-		const [a, b] = (await view(id)).plates.map((p) => p.number);
-		await assignPlanned(db, id, 'owner', { plates: [a], printerId: 'p1', pinned: true });
-		await applyPlanned(db, id, 'owner', {
-			assignments: [
-				{ plate: a, printerId: 'p2' },
-				{ plate: b, printerId: 'p2' }
-			]
-		});
-		expect(await planned(id, a)).toBe('p1'); // pinned stays
-		expect(await planned(id, b)).toBe('p2');
-		await expect(
-			applyPlanned(db, id, 'owner', { assignments: [{ plate: b, printerId: 'px' }] })
-		).rejects.toThrow(/Not found/);
-		expect(await planned(id, b)).toBe('p2');
 	});
 });

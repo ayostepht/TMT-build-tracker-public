@@ -50,7 +50,7 @@ describe('runMigrations', () => {
 		made.push(db);
 		await Promise.all([runMigrations(db), runMigrations(db), runMigrations(db)]);
 		const rows = await db.execute(sql`select count(*)::int as n from drizzle.__drizzle_migrations`);
-		expect(n(rows)).toBe(6);
+		expect(n(rows)).toBe(7);
 	});
 });
 

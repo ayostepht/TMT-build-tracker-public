@@ -1,19 +1,34 @@
 /**
- * Print planner, Phase 1: the printer a plate is planned for (docs/dev/plans/print-planner.md 4.1-4.3).
- * Rows in `build_plate_plans` are keyed by a plate signature (`plateSig`), so a re-arrange that yields
- * the same plate keeps its plan. A row that matches no current plate is ignored on read and pruned on
- * the next write. Only printers of the build's own workspace are ever read or written.
+ * Print planner: the PINS of a build's plates (docs/dev/plans/print-planner.md 4.1-4.3). A plate's printer
+ * is the live plan's choice (`plan-live.ts`) and is not saved; only a pin is (`build_plate_plans.pinned`,
+ * a plain pin or a manual move with `pin_pos` / `pin_after`), and a pin wins. Rows are keyed by a plate
+ * signature (`plateSig`), so a re-arrange that yields the same plate keeps its pin. A pinned row that
+ * matches no current plate is ignored on read and replaced on the next write. Only printers of the
+ * build's own workspace are ever read or written.
+ *
+ * Old UNPINNED rows (`pinned = false`, written by the retired "Accept plan") are never read here and
+ * never deleted: a write deletes only the build's PINNED rows, and a pin on the same key (build, plate
+ * signature, plate number) turns such a row into the pin (`ON CONFLICT DO UPDATE`). Leaving them keeps a
+ * rollback to the previous release clean.
  */
-import { and, eq } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import { plateSig } from '#lib/domain/plate-sig.ts';
 import type { BuildView, Plate, PlanPrinter } from '#lib/domain/types.ts';
 import { ApiError } from '../access';
-import { first, type DbOrTx } from '../db';
+import { advisoryLock, first, type Db, type DbOrTx } from '../db';
 import { buildPlatePlans, printers } from '../db/schema';
+import { livePlannedPrinters } from './plan-live';
 
 export const MAX_PLAN_PLATES = 100;
-/** Most assignments one `plan.apply` may carry (a build has far fewer plates). */
-export const MAX_PLAN_APPLY = 500;
+
+/**
+ * Every writer of `pin_pos` (positions on a printer are workspace-wide) takes this lock AFTER the build
+ * lock(s) it holds, in that order, so two moves on different builds cannot compute the same position
+ * and the lock order is the same everywhere (no deadlock).
+ */
+export async function lockWorkspacePins(tx: DbOrTx, organizationId: string): Promise<void> {
+	await advisoryLock(tx, `plan-pins:${organizationId}`);
+}
 
 /** The workspace's printers, manual ones included, by name. */
 export async function workspacePrinters(
@@ -35,7 +50,20 @@ export async function workspacePrinters(
 		.sort((a, b) => a.name.localeCompare(b.name));
 }
 
-type PlanRow = { plateSig: string; plateNumber: number; printerId: string; pinned: boolean };
+export interface PinAfter {
+	buildId: string;
+	unitKey: string;
+}
+/** A saved PIN (unpinned rows are never read). */
+export type PlanRow = {
+	plateSig: string;
+	plateNumber: number;
+	printerId: string;
+	/** Manual move (see planner.ts, "Manual moves"): order among the hand-pinned plates of the printer. */
+	pinPos: number | null;
+	/** Manual move: the unit this plate prints after; null = next. */
+	pinAfter: PinAfter | null;
+};
 type SigRow = { plateSig: string; plateNumber: number };
 
 /**
@@ -70,66 +98,138 @@ export function matchPlanRows<R extends SigRow = PlanRow>(
 	return out;
 }
 
-async function ownRows(db: DbOrTx, buildId: string, organizationId: string): Promise<PlanRow[]> {
-	return db
-		.select({
-			plateSig: buildPlatePlans.plateSig,
-			plateNumber: buildPlatePlans.plateNumber,
-			printerId: buildPlatePlans.printerId,
-			pinned: buildPlatePlans.pinned
-		})
-		.from(buildPlatePlans)
-		.innerJoin(printers, eq(printers.id, buildPlatePlans.printerId))
-		.where(and(eq(buildPlatePlans.buildId, buildId), eq(printers.organizationId, organizationId)));
+/** The stored `pin_after` JSON, or null when absent or not what we wrote. */
+export function parsePinAfter(raw: string | null | undefined): PinAfter | null {
+	if (!raw) return null;
+	try {
+		const o = JSON.parse(raw) as { b?: unknown; k?: unknown };
+		return typeof o.b === 'string' && typeof o.k === 'string' && o.b && o.k
+			? { buildId: o.b, unitKey: o.k }
+			: null;
+	} catch {
+		return null;
+	}
+}
+export const stringifyPinAfter = (a: PinAfter | null): string | null =>
+	a ? JSON.stringify({ b: a.buildId, k: a.unitKey }) : null;
+
+/**
+ * The build's saved pins (`pinned = true` only: old unpinned rows are not part of the plan) whose printer
+ * belongs to `organizationId`.
+ */
+export async function ownRows(
+	db: DbOrTx,
+	buildId: string,
+	organizationId: string
+): Promise<PlanRow[]> {
+	return (
+		await db
+			.select({
+				plateSig: buildPlatePlans.plateSig,
+				plateNumber: buildPlatePlans.plateNumber,
+				printerId: buildPlatePlans.printerId,
+				pinPos: buildPlatePlans.pinPos,
+				pinAfter: buildPlatePlans.pinAfter
+			})
+			.from(buildPlatePlans)
+			.innerJoin(printers, eq(printers.id, buildPlatePlans.printerId))
+			.where(
+				and(
+					eq(buildPlatePlans.buildId, buildId),
+					eq(buildPlatePlans.pinned, true),
+					eq(printers.organizationId, organizationId)
+				)
+			)
+	).map((r) => ({ ...r, pinAfter: parsePinAfter(r.pinAfter) }));
 }
 
-/** Replaces all of the build's plan rows with `next` (the caller holds the build's `mutateBuild` lock). */
-async function replaceRows(
+/**
+ * Replace the build's PINS with `rows` (the caller holds the build's lock, and the workspace pins lock
+ * when `pin_pos` can change). Deletes only this build's pinned rows; an old unpinned row is never deleted
+ * and, when a pin has its key, is updated into the pin (so no unique violation).
+ */
+export async function writePins(
 	tx: DbOrTx,
 	buildId: string,
-	next: PlanRow[],
+	rows: PlanRow[],
 	userId: string,
 	now: Date
 ): Promise<void> {
-	await tx.delete(buildPlatePlans).where(eq(buildPlatePlans.buildId, buildId));
-	if (next.length)
-		await tx.insert(buildPlatePlans).values(
-			next.map((r) => ({
+	await tx
+		.delete(buildPlatePlans)
+		.where(and(eq(buildPlatePlans.buildId, buildId), eq(buildPlatePlans.pinned, true)));
+	if (!rows.length) return;
+	await tx
+		.insert(buildPlatePlans)
+		.values(
+			rows.map((r) => ({
 				buildId,
 				plateSig: r.plateSig,
 				plateNumber: r.plateNumber,
 				printerId: r.printerId,
-				pinned: r.pinned,
+				pinned: true,
+				pinPos: r.pinPos,
+				pinAfter: r.pinPos != null ? stringifyPinAfter(r.pinAfter) : null,
 				updatedBy: userId,
 				updatedAt: now
 			}))
-		);
+		)
+		.onConflictDoUpdate({
+			target: [buildPlatePlans.buildId, buildPlatePlans.plateSig, buildPlatePlans.plateNumber],
+			set: {
+				printerId: sql`excluded.printer_id`,
+				pinned: sql`excluded.pinned`,
+				pinPos: sql`excluded.pin_pos`,
+				pinAfter: sql`excluded.pin_after`,
+				updatedBy: sql`excluded.updated_by`,
+				updatedAt: sql`excluded.updated_at`
+			}
+		});
 }
 
-/** Fills `plannedPrinterId` / `plannedPinned` on the view's plates (called by `loadBuildView`). */
+/**
+ * Fills `plannedPrinterId` / `plannedPinned` (and the manual place) on the view's plates (called by the
+ * view loaders). A saved PIN gives its printer; with `live` (the pool, from a read path only) every other
+ * plate gets the printer the live plan puts it on. Without `live` an unpinned plate has no planned printer.
+ * Saved UNPINNED rows (written by the retired "Accept plan") are ignored.
+ */
 export async function attachPlan(
 	db: DbOrTx,
 	buildId: string,
 	organizationId: string,
-	plates: Plate[]
+	plates: Plate[],
+	live: Db | null
 ): Promise<void> {
 	if (!plates.length) return;
-	const rows = await ownRows(db, buildId, organizationId);
-	if (!rows.length) return;
-	const matched = matchPlanRows(plates, rows);
+	const [rows, plan] = await Promise.all([
+		ownRows(db, buildId, organizationId),
+		live ? livePlannedPrinters(live, organizationId) : undefined
+	]);
+	const matched = rows.length ? matchPlanRows(plates, rows) : new Map<number, PlanRow>();
+	const mine = plan?.get(buildId);
 	for (const p of plates) {
 		const row = matched.get(p.number);
 		if (row) {
 			p.plannedPrinterId = row.printerId;
-			p.plannedPinned = row.pinned;
+			p.plannedPinned = true;
+			if (row.pinPos != null) {
+				p.plannedPinPos = row.pinPos;
+				p.plannedPinAfter = row.pinAfter;
+			}
+		} else {
+			const id = mine?.get(p.number);
+			if (id) p.plannedPrinterId = id;
 		}
 	}
 }
 
 /**
- * `plan.assign`: set (or with `printerId: null` clear) the planned printer of some plates. Runs inside
- * `mutateBuild`. Prunes rows that match no current plate. Returns the activity payload, or null when
- * nothing changes.
+ * `plan.assign`: pin plates to a workspace printer (`printerId` set, `pinned` absent or true) or take the pin off
+ * (`printerId: null`, or `pinned: false`). A plate's printer is otherwise the live plan's choice and is not
+ * saved, so only pins are written. A plain pin fixes the printer only and drops a manual place (see `plan-moves.ts`
+ * for moves). Runs inside `mutateBuild` (the build lock is held); replaces the build's pinned rows and never
+ * touches an old unpinned row, except that one with the same key becomes the pin. Returns the activity payload, or
+ * null when nothing changes.
  */
 export async function assignPlan(
 	tx: DbOrTx,
@@ -172,93 +272,49 @@ export async function assignPlan(
 		printerName = p.name;
 	}
 	const printerId = (b.printerId as string | null) ?? null;
-	const pinned = printerId ? b.pinned === true : false;
+	const pin = !!printerId && b.pinned !== false;
 
 	const rows = await ownRows(tx, view.build.id, view.build.organizationId);
 	const matched = matchPlanRows(view.plates, rows);
 	const touched = new Set(numbers);
-	// Keep the rows of untouched plates, drop everything else (touched plates, rows matching no plate).
-	const keep: PlanRow[] = [];
+	// Keep the pins of untouched plates; drop touched plates and pins that match no plate.
+	const next: PlanRow[] = [];
 	for (const p of view.plates) {
 		const row = matched.get(p.number);
-		if (row && !touched.has(p.number)) keep.push({ ...row, plateNumber: p.number });
+		if (row && !touched.has(p.number)) next.push({ ...row, plateNumber: p.number });
 	}
-	const next: PlanRow[] = [...keep];
-	if (printerId)
+	if (pin)
 		for (const n of numbers) {
 			const plate = view.plates.find((p) => p.number === n)!;
-			next.push({ plateSig: plateSig(plate), plateNumber: n, printerId, pinned });
+			const cur = matched.get(n);
+			// pinning what is already pinned there keeps a manual place
+			if (cur && cur.printerId === printerId) next.push({ ...cur, plateNumber: n });
+			else
+				next.push({
+					plateSig: plateSig(plate),
+					plateNumber: n,
+					printerId: printerId!,
+					pinPos: null,
+					pinAfter: null
+				});
 		}
-	// Nothing to change?
-	const before = view.plates.filter((p) => touched.has(p.number));
+	// Nothing to change? Only pins count (old unpinned rows are not read, so they are no change).
 	const same =
-		before.every(
-			(p) =>
-				(p.plannedPrinterId ?? null) === printerId &&
-				(printerId ? !!p.plannedPinned === pinned : true)
-		) && rows.length === matched.size;
+		rows.length === next.length &&
+		matched.size === rows.length &&
+		next.every((n) => {
+			const r = matched.get(n.plateNumber);
+			return r && r.printerId === n.printerId && r.pinPos === n.pinPos;
+		});
 	if (same) return null;
 
-	await replaceRows(tx, view.build.id, next, userId, now);
-	return { plates: numbers, printer: printerName, printerId, cleared: printerId === null, pinned };
-}
-
-/**
- * `plan.apply`: accept the planner's proposal. `{ assignments: {plate, printerId}[] }` (at most 500) sets the
- * planned printer of each listed plate, unpinned. Pinned plates are left untouched; plates not listed keep
- * their plan. Runs inside `mutateBuild`; prunes rows that match no current plate. Returns the activity payload
- * (`count` = plates whose plan changed, `printers` = their names), or null when nothing changes.
- */
-export async function applyPlan(
-	tx: DbOrTx,
-	view: BuildView,
-	userId: string,
-	now: Date,
-	body: unknown
-): Promise<{ count: number; printers: string[] } | null> {
-	const b = (typeof body === 'object' && body !== null ? body : {}) as Record<string, unknown>;
-	if (!Array.isArray(b.assignments) || b.assignments.length === 0)
-		throw new ApiError(400, 'assignments must be a non-empty array');
-	if (b.assignments.length > MAX_PLAN_APPLY)
-		throw new ApiError(400, `At most ${MAX_PLAN_APPLY} assignments at once`);
-	const have = new Set(view.plates.map((p) => p.number));
-	const wanted = new Map<number, string>();
-	for (const a of b.assignments as unknown[]) {
-		const o = (typeof a === 'object' && a !== null ? a : {}) as Record<string, unknown>;
-		if (typeof o.plate !== 'number' || !Number.isInteger(o.plate) || !have.has(o.plate))
-			throw new ApiError(400, 'Unknown plate');
-		if (typeof o.printerId !== 'string' || !o.printerId)
-			throw new ApiError(400, 'printerId must be text');
-		if (!wanted.has(o.plate)) wanted.set(o.plate, o.printerId);
-	}
-	const names = new Map(
-		(
-			await tx
-				.select({ id: printers.id, name: printers.name })
-				.from(printers)
-				.where(eq(printers.organizationId, view.build.organizationId))
-		).map((p) => [p.id, p.name])
-	);
-	for (const id of new Set(wanted.values()))
-		if (!names.has(id)) throw new ApiError(404, 'Not found');
-
-	const rows = await ownRows(tx, view.build.id, view.build.organizationId);
-	const matched = matchPlanRows(view.plates, rows);
-	const next: PlanRow[] = [];
-	const changed: string[] = [];
-	for (const p of view.plates) {
-		const row = matched.get(p.number);
-		const want = wanted.get(p.number);
-		if (want && !row?.pinned) {
-			if (row?.printerId !== want) changed.push(want);
-			next.push({ plateSig: plateSig(p), plateNumber: p.number, printerId: want, pinned: false });
-		} else if (row) next.push({ ...row, plateNumber: p.number });
-	}
-	if (!changed.length && rows.length === matched.size) return null;
-
-	await replaceRows(tx, view.build.id, next, userId, now);
-	const printerNames = [...new Set(changed)]
-		.map((id) => names.get(id)!)
-		.sort((a, c) => a.localeCompare(c));
-	return { count: changed.length, printers: printerNames };
+	await lockWorkspacePins(tx, view.build.organizationId);
+	await writePins(tx, view.build.id, next, userId, now);
+	return {
+		plates: numbers,
+		printer: printerName,
+		printerId,
+		cleared: !pin,
+		pinned: pin
+	};
 }

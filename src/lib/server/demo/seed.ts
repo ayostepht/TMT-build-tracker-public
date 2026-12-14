@@ -77,7 +77,7 @@ export async function seedDemoBuild(db: Db, userId: string): Promise<string> {
 	}
 	await updateBuild(db, buildId, userId, { phase: 'printing' });
 
-	const view = (await loadBuildView(db, buildId, userId))!;
+	const view = (await loadBuildView(db, buildId, userId, { livePlan: false }))!;
 	// Single-run plates with parts, in plate order.
 	const plates = view.plates.filter((p) => p.runs === 1 && !p.perPartRuns && p.parts.length > 0);
 	if (plates.length < 6) throw new Error('the demo kit needs at least six single-run plates');

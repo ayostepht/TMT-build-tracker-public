@@ -73,8 +73,9 @@ import { emitPrinterEvent } from '../printers/bus';
 import { parsePrinter } from '#lib/printers/printer.ts';
 import { isPersonalOrg } from '../teams';
 import { autoRearrangeBuild, REARRANGE_KINDS } from './arrange-plan';
-import { applyPatches, loadBuildView } from './view';
-import { applyPlan, assignPlan } from './plan';
+import { applyPatches, loadBuildViewPinned } from './view';
+import { assignPlan } from './plan';
+import { clearPlanUnitsCache } from './plan-units';
 import { figureSecondsFor, setPlateTime } from './plan-figures';
 import { REOPEN_PHASE, shouldReopen } from '#lib/domain/finished.ts';
 import { isObj, type Obj } from '#lib/domain/guards.ts';
@@ -82,7 +83,7 @@ import { dateIn, validDate } from '#lib/domain/schedule-windows.ts';
 import { carryLogTicks } from '#lib/domain/log-ticks.ts';
 import { MAX_PRINT_SECONDS, sanePrintSeconds } from '#lib/domain/format.ts';
 
-interface Outcome {
+export interface Outcome {
 	kind: string;
 	payload?: Record<string, unknown>;
 	patches?: PartPatch[];
@@ -188,6 +189,11 @@ export function draftAllows(kind: string): boolean {
  * Run one mutation: permission check (404 non-member, 403 viewer), load the view,
  * let `fn` validate and compute, persist patches + an activity row in one
  * transaction, then emit the SSE event.
+ *
+ * The view `fn` gets is loaded INSIDE the transaction, so it carries saved pins only (no live plan: a
+ * mutation holds one connection and must never wait on the pool for more, see `loadBuildViewPinned`).
+ * After the commit (never inside the transaction) the workspace's plan caches are cleared, because
+ * plates, runs, times and phases feed the plan.
  */
 export async function mutateBuild(
 	db: Db,
@@ -203,28 +209,47 @@ export async function mutateBuild(
 		// SQLite's single writer made every mutation (load the view, compute patches, write) serial.
 		// Postgres does not: a per-build lock keeps two requests from writing off the same stale view.
 		await advisoryLock(tx, `build:${buildId}`);
-		const view = await loadBuildView(tx, buildId, userId);
-		if (!view) throw new ApiError(404, 'Not found');
-		const o = await fn(tx, view, now);
-		if (o.skip) return o;
-		if (access.kind === 'draft' && !draftAllows(o.kind))
-			throw new ApiError(400, 'Drafts have no build tracking. Make it a build first.');
-		if (o.patches?.length) await applyPatches(tx, buildId, o.patches, now);
-		if (REARRANGE_KINDS.has(o.kind)) await autoRearrangeBuild(tx, buildId, userId);
-		const reopened = await reopenFinished(tx, buildId, userId, view);
-		await tx.insert(activity).values({
-			buildId,
-			userId,
-			kind: o.kind,
-			payload: reopened ? { ...(o.payload ?? {}), reopened: true } : (o.payload ?? {}),
-			at: now
-		});
-		await pruneActivity(tx, buildId);
-		return o;
+		return mutateLocked(tx, buildId, userId, access.kind === 'draft', now, fn);
 	});
 	if (out.skip) return;
-	// Emitted after the commit, never inside the transaction.
+	// After the commit, never inside the transaction.
+	clearPlanUnitsCache(access.organizationId);
 	await publish(db, buildId, userId, out.kind, now);
+}
+
+/**
+ * The body of `mutateBuild` for a transaction that ALREADY holds the build's lock (`mutateBuild` takes it
+ * itself; `swapPlates` takes two in a fixed order): load the view, run `fn`, then the draft check, patches,
+ * re-arrange, reopen, activity row and prune. The caller emits the events and clears the caches after the
+ * commit. `view` may be passed when the caller loaded it already under the same lock.
+ */
+export async function mutateLocked(
+	tx: Tx,
+	buildId: string,
+	userId: string,
+	isDraft: boolean,
+	now: Date,
+	fn: (tx: Tx, view: BuildView, now: Date) => Outcome | Promise<Outcome>,
+	preloaded?: BuildView
+): Promise<Outcome> {
+	const view = preloaded ?? (await loadBuildViewPinned(tx, buildId, userId));
+	if (!view) throw new ApiError(404, 'Not found');
+	const o = await fn(tx, view, now);
+	if (o.skip) return o;
+	if (isDraft && !draftAllows(o.kind))
+		throw new ApiError(400, 'Drafts have no build tracking. Make it a build first.');
+	if (o.patches?.length) await applyPatches(tx, buildId, o.patches, now);
+	if (REARRANGE_KINDS.has(o.kind)) await autoRearrangeBuild(tx, buildId, userId);
+	const reopened = await reopenFinished(tx, buildId, userId, view);
+	await tx.insert(activity).values({
+		buildId,
+		userId,
+		kind: o.kind,
+		payload: reopened ? { ...(o.payload ?? {}), reopened: true } : (o.payload ?? {}),
+		at: now
+	});
+	await pruneActivity(tx, buildId);
+	return o;
 }
 
 /**
@@ -241,13 +266,14 @@ async function reopenFinished(
 	before: BuildView
 ): Promise<boolean> {
 	if (before.build.phase !== 'done') return false;
-	const after = await loadBuildView(tx, buildId, viewAs);
+	const after = await loadBuildViewPinned(tx, buildId, viewAs);
 	if (!after || !shouldReopen(before, after)) return false;
 	await tx.update(builds).set({ phase: REOPEN_PHASE }).where(eq(builds.id, buildId));
 	return true;
 }
 
-async function publish(
+/** Tell the build's open pages (SSE) that it changed. Call it after the commit. */
+export async function publish(
 	db: DbOrTx,
 	buildId: string,
 	userId: string,
@@ -1510,8 +1536,11 @@ export async function moveBuild(
 				scope: targetId
 			});
 		await tx.update(builds).set({ organizationId: targetId }).where(eq(builds.id, buildId));
-		// Planned printers (and per-printer figures) point at the old workspace's printers.
-		await tx.delete(buildPlatePlans).where(eq(buildPlatePlans.buildId, buildId));
+		// Pins (and per-printer figures) point at the old workspace's printers. Old unpinned rows (the
+		// retired "Accept plan") are never read and never deleted.
+		await tx
+			.delete(buildPlatePlans)
+			.where(and(eq(buildPlatePlans.buildId, buildId), eq(buildPlatePlans.pinned, true)));
 		await tx.delete(buildPlatePrinterFigures).where(eq(buildPlatePrinterFigures.buildId, buildId));
 		// Saved parts belong to a workspace: a piece's link to one does not follow the build.
 		await tx
@@ -1682,8 +1711,9 @@ export async function setVariant(
 }
 
 /**
- * `PUT /plan/assign`: plan some plates for a workspace printer (`printerId: null` clears). A label only;
- * nothing is sent to a printer. Drafts are refused by `draftAllows` (the kind is not a draft kind).
+ * `PUT /plan/assign`: pin plates to a workspace printer (`printerId: null` or `pinned: false` takes the pin
+ * off). A label only; nothing is sent to a printer. Drafts are refused by `draftAllows` (the kind is not a
+ * draft kind).
  */
 export async function assignPlanned(
 	db: Db,
@@ -1695,23 +1725,6 @@ export async function assignPlanned(
 		const done = await assignPlan(tx, view, userId, now, body);
 		if (!done) return { kind: 'plan.assign', skip: true };
 		return { kind: 'plan.assign', payload: { ...done } };
-	});
-}
-
-/**
- * `POST /plan/apply`: accept the planner's proposal in one write, one activity row (`plan.apply`).
- * Pinned plates are left alone. Drafts are refused by `draftAllows` (the kind is not a draft kind).
- */
-export async function applyPlanned(
-	db: Db,
-	buildId: string,
-	userId: string,
-	body: unknown
-): Promise<void> {
-	await mutateBuild(db, buildId, userId, async (tx, view, now) => {
-		const done = await applyPlan(tx, view, userId, now, body);
-		if (!done) return { kind: 'plan.apply', skip: true };
-		return { kind: 'plan.apply', payload: { ...done } };
 	});
 }
 
@@ -1780,10 +1793,12 @@ export async function mutateBuildSystem(
 	fn: (tx: Tx, view: BuildView, now: Date) => Outcome | Promise<Outcome>
 ): Promise<Outcome> {
 	const now = new Date();
+	let org = '';
 	const out = await db.transaction(async (tx) => {
 		await advisoryLock(tx, `build:${buildId}`);
-		const view = await loadBuildView(tx, buildId, viewAs);
+		const view = await loadBuildViewPinned(tx, buildId, viewAs);
 		if (!view) throw new ApiError(404, 'Not found');
+		org = view.build.organizationId;
 		const o = await fn(tx, view, now);
 		if (o.skip) return o;
 		if (view.build.kind === 'draft' && !draftAllows(o.kind))
@@ -1801,8 +1816,10 @@ export async function mutateBuildSystem(
 		await pruneActivity(tx, buildId);
 		return o;
 	});
-	if (!out.skip)
+	if (!out.skip) {
+		clearPlanUnitsCache(org); // after the commit, never inside the transaction
 		emitBuildEvent(buildId, { type: 'changed', kind: out.kind, by, at: now.toISOString() });
+	}
 	return out;
 }
 

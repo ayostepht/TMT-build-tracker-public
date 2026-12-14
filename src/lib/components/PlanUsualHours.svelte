@@ -63,7 +63,7 @@
 			tz: tz.trim(),
 			windows,
 			slots: base ? base.slots : p.planner.defaults.slots,
-			tpu: base ? base.tpu : (p.planner.defaults.tpuDefault ?? false),
+			tpu: base?.tpu,
 			changeoverMin: base?.changeoverMin
 		});
 		return r.ok ? r.schedule : r.error;

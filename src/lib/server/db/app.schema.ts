@@ -847,6 +847,17 @@ export const buildPlatePlans = pgTable(
 			.references(() => printers.id, { onDelete: 'cascade' }),
 		/** Phase 3: the planner may not move it. */
 		pinned: boolean('pinned').notNull().default(false),
+		/**
+		 * Manual move: order among the plates pinned by hand on this printer (workspace-wide; smaller prints
+		 * first; negative is fine). Null = a plain pin (printer only) or no pin. See the header of
+		 * `src/lib/domain/planner.ts`, "Manual moves".
+		 */
+		pinPos: integer('pin_pos'),
+		/**
+		 * Manual move: the unit this plate prints after, as JSON `{"b": buildId, "k": unitKey}`; null = next.
+		 * Not a foreign key: the unit may be done or gone, which just means "next".
+		 */
+		pinAfter: text('pin_after'),
 		updatedBy: text('updated_by').references(() => user.id, { onDelete: 'set null' }),
 		updatedAt: timestamp('updated_at', TS)
 	},

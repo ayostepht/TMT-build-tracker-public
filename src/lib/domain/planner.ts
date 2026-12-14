@@ -18,15 +18,41 @@
  * unit that needs a held filament is planned from the hold's end (`until`, ms), or, with no date, goes to
  * `waiting` too. Placement order is time order, so the running total follows the plan, not build priority.
  *
+ * Manual moves (pin and re-flow): a plate moved by hand is pinned to a printer AND to a place in its queue.
+ * A unit with `pinPos` is a manual pin: it takes the printer before any other unit does (even a higher
+ * priority build's), and everything else flows around it. Several manual pins of one printer go in
+ * `pinPos` order (smaller first; the server gives a "print this next" a smaller one than every pin there).
+ * `pinAfter` ("print after plate 7") holds the unit back until that unit is placed; it is a queue order, not
+ * a clock time. A unit that is done, gone, waiting for filament or not plannable no longer holds anything
+ * back, so a stale anchor simply means "next". Anchors that can never resolve (a cycle, a unit past the
+ * horizon) are released once nothing else can be placed. A pin with no `pinPos` (the plain "pin to printer"
+ * of the plan list) behaves as before: it only fixes the printer.
+ *
+ * Printer preferences (`PlannerPrinter.prefer`, see printer-prefs.ts): soft. A plate that matches a printer's
+ * preferences scores `PREFER_SLACK_MS` better there, and a printer that does NOT match leaves the plate to a
+ * matching printer that can finish it no more than `PREFER_SLACK_MS` later than itself; when the matching
+ * printer would finish it more than that later (busy, away), the plate goes to the sooner printer and its reason
+ * says so ("Bench: Garage preferred but busy until Fri 18:30").
+ *
  * The printer type here is `PlannerPrinter` (not `PlanPrinter`): `types.ts` already exports a
  * `PlanPrinter` for the workspace printer list of the view.
  */
+import { unitPrefMatches, listLabels, type PrefMatch, type PrinterPrefs } from './printer-prefs.ts';
 import { clockIn, dayKeyIn, firstAttended, weekdayIn } from './schedule-windows.ts';
 
 export interface PlanSeconds {
 	seconds: number;
 	source: string;
 	approx: boolean;
+}
+
+/** Why a printer cannot print a unit, as a code (the text is in `PlanUnit.ineligible`). */
+export type IneligibleKind = 'no-time' | 'too-big' | 'no-tpu' | 'too-few-slots';
+
+/** One unit of one build: what a manual pin anchors to ("after plate 7"). `unitKey` is `PlanUnit.key`. */
+export interface UnitRef {
+	buildId: string;
+	unitKey: string;
 }
 
 export interface PlanUnit {
@@ -42,8 +68,19 @@ export interface PlanUnit {
 	caveats?: Record<string, string>;
 	/** Units sharing a group never overlap in time: 'plate:7', 'copies:tires', 'split:harness-straps'. */
 	mutex: string[];
+	/** Why each ineligible printer is (a code for `ineligible`, for UI and move validation). */
+	ineligibleKind?: Record<string, IneligibleKind>;
 	/** The planner may not move this: the printer it must go to. */
 	pinned?: string;
+	/**
+	 * Manual move: order among the manual pins of `pinned` (smaller prints first). Set = this unit takes its
+	 * printer before any unpinned unit does. Absent on a plain pin.
+	 */
+	pinPos?: number;
+	/** Manual move: print after this unit (absent = next). */
+	pinAfter?: UnitRef;
+	/** Part slugs on the unit (printer preferences by part). */
+	slugs?: string[];
 	/** Earliest start (ms): the same plate is on a printer until then. */
 	notBefore?: number;
 	/** Sort key: plate number, then run. */
@@ -64,6 +101,10 @@ export interface UnitFilament {
 	role: string;
 	/** "Galaxy Black". */
 	name: string;
+	/** "TPU 95A": printer preferences by material. */
+	material?: string;
+	/** '#rrggbb': printer preferences by colour, and "same colour" swaps. */
+	hex?: string;
 	/** Grams one run takes (0 = unknown). */
 	grams: number;
 	/** Grams on a printer that has its own figure for the plate, by printer id; falls back to `grams`. */
@@ -104,6 +145,11 @@ export interface PlanOpts {
 	stock?: Record<string, number | null>;
 	/** Filaments that are not on hand, by stock key. */
 	holds?: Record<string, FilamentHold>;
+	/**
+	 * The id of the build whose units have no `buildId` (the build the plan is for). Needed to resolve
+	 * `pinAfter` anchors that name that build; without it they do not match units that have no `buildId`.
+	 */
+	selfBuildId?: string;
 }
 
 /** A unit's identity across builds: unit keys only repeat between builds. */
@@ -120,6 +166,8 @@ export interface PlannerPrinter {
 	changeoverSec: number;
 	/** IANA zone for the clock times in reasons (the schedule's; default: the machine's). */
 	tz?: string;
+	/** Soft preferences (`PrinterSchedule.prefer`). */
+	prefer?: PrinterPrefs | null;
 }
 
 export interface PlanRow {
@@ -135,6 +183,17 @@ export interface PlanRow {
 	/** One line for the UI. */
 	reason: string;
 	approx: boolean;
+	/** The unit is pinned to this printer (a plain pin or a manual move). */
+	pinned?: boolean;
+	/** The unit was moved by hand (it has a place in this printer's queue: `pinPos`). */
+	manual?: boolean;
+	pinPos?: number;
+	/** Manual move: the unit it prints after, while that unit is still in the plan; absent = next. */
+	after?: { buildId?: string; unitKey: string; label: string };
+	/** What of this printer's preferences the plate matches ("TPU", "Galaxy Black"); absent = no match. */
+	preferred?: string[];
+	/** A printer that prefers this plate but was not used: it would have started it at `at` (ms). */
+	preferredElsewhere?: { printerId: string; name: string; at: number; labels: string[] };
 	/** Set on rows of another build. */
 	buildId?: string;
 	buildName?: string;
@@ -182,6 +241,14 @@ export const DEFAULT_HORIZON_MS = 365 * 86400_000;
  * less idle time (the "gap-fill" of a shared plan).
  */
 export const GAP_FILL_MS = 60 * 60_000;
+
+/**
+ * A printer's preferences are soft: a plate goes to the printer that prefers it unless another printer would
+ * finish it MORE than this much sooner (4 hours: a preferred printer that is merely busy for the next
+ * print keeps its plates, one that is away or booked until tomorrow does not). The same amount is the score
+ * bonus a matching plate gets on a printer that prefers it.
+ */
+export const PREFER_SLACK_MS = 4 * 3600_000;
 
 interface Placed {
 	start: number;
@@ -287,6 +354,27 @@ export function planPrints(
 	const retired = new Set<string>();
 	const groups = new Map<string, Placed[]>();
 	const left = new Set(todo.map(uidOf));
+	// ---- manual moves: a unit with `pinAfter` waits until the unit it follows is placed
+	const selfId = opts.selfBuildId ?? '';
+	const refUid = (r: UnitRef) => `${r.buildId}\u0001${r.unitKey}`;
+	const canonOf = (u: PlanUnit) => `${u.buildId ?? selfId}\u0001${u.key}`;
+	const byCanon = new Map(todo.map((u) => [canonOf(u), uidOf(u)]));
+	let ungate = false;
+	const gated = (u: PlanUnit): boolean => {
+		if (ungate || !u.pinAfter) return false;
+		const a = byCanon.get(refUid(u.pinAfter));
+		return a !== undefined && a !== uidOf(u) && left.has(a);
+	};
+	const manualOn = (u: PlanUnit, id: string) => u.pinPos != null && u.pinned === id;
+	// ---- printer preferences
+	const matchCache = new Map<string, PrefMatch[]>();
+	const matchOn = (u: PlanUnit, q: PlannerPrinter): PrefMatch[] => {
+		if (!q.prefer) return [];
+		const k = `${uidOf(u)}\u0002${q.id}`;
+		let m = matchCache.get(k);
+		if (!m) matchCache.set(k, (m = unitPrefMatches(u, q.prefer)));
+		return m;
+	};
 	/** Mutex groups are per build. */
 	const groupKey = (u: PlanUnit, g: string) => (u.buildId ? `${u.buildId}\u0001${g}` : g);
 	// ---- filament: the running total of grams left per stock key (unknown keys are left out)
@@ -338,13 +426,32 @@ export function planPrints(
 	const sitOut = new Set<string>();
 	let allowDefer = true;
 
-	/** Another printer (not retired, within the horizon) could finish `u` at least 5 minutes before `finish`. */
+	/**
+	 * Another printer that prefers `u` (and `p` does not) could finish it no more than PREFER_SLACK_MS after
+	 * `finish`: leave the plate to that printer.
+	 */
+	const prefersElsewhere = (u: PlanUnit, p: PlannerPrinter, finish: number): boolean => {
+		if (matchOn(u, p).length) return false;
+		return printers.some((q) => {
+			if (q.id === p.id || retired.has(q.id) || !eligibleOn(u, q.id) || !matchOn(u, q).length)
+				return false;
+			const secQ = u.secondsOn[q.id].seconds;
+			const sQ = mutexFreeStart(u, q, freeAt.get(q.id)!, secQ);
+			return sQ < horizonEnd && sQ + secQ * 1000 <= finish + PREFER_SLACK_MS;
+		});
+	};
+
+	/**
+	 * Another printer (not retired, within the horizon) could finish `u` at least 5 minutes before `finish`;
+	 * when `p` prefers `u` and that printer does not, it must be PREFER_SLACK_MS sooner.
+	 */
 	const finishesSoonerElsewhere = (u: PlanUnit, p: PlannerPrinter, finish: number): boolean =>
 		printers.some((q) => {
 			if (q.id === p.id || retired.has(q.id) || !eligibleOn(u, q.id)) return false;
 			const secQ = u.secondsOn[q.id].seconds;
 			const sQ = mutexFreeStart(u, q, freeAt.get(q.id)!, secQ);
-			return sQ < horizonEnd && sQ + secQ * 1000 + 300_000 <= finish;
+			const margin = matchOn(u, p).length && !matchOn(u, q).length ? PREFER_SLACK_MS : 300_000;
+			return sQ < horizonEnd && sQ + secQ * 1000 + margin <= finish;
 		});
 
 	for (let guard = 0; guard < 20000 && left.size; guard++) {
@@ -371,7 +478,7 @@ export function planPrints(
 		let best: { p: PlannerPrinter; start: number } | null = null;
 		for (const p of printers) {
 			if (retired.has(p.id) || sitOut.has(p.id)) continue;
-			if (!todo.some((u) => left.has(uidOf(u)) && eligibleOn(u, p.id))) continue;
+			if (!todo.some((u) => left.has(uidOf(u)) && !gated(u) && eligibleOn(u, p.id))) continue;
 			const start = firstAttended(p.attend, freeAt.get(p.id)!);
 			if (!Number.isFinite(start) || start >= horizonEnd) {
 				retired.add(p.id);
@@ -385,6 +492,12 @@ export function planPrints(
 				best = { p, start };
 		}
 		if (!best) {
+			// Nothing can start: release anchors that never resolve (a cycle, a unit past the horizon).
+			if (!ungate && todo.some((u) => left.has(uidOf(u)) && gated(u))) {
+				ungate = true;
+				sitOut.clear();
+				continue;
+			}
 			if (!sitOut.size) break;
 			sitOut.clear();
 			allowDefer = false;
@@ -392,7 +505,7 @@ export function planPrints(
 		}
 		const { p, start } = best;
 
-		const cands = todo.filter((u) => left.has(uidOf(u)) && eligibleOn(u, p.id));
+		const cands = todo.filter((u) => left.has(uidOf(u)) && !gated(u) && eligibleOn(u, p.id));
 		const open: { u: PlanUnit; sec: number; score: number }[] = [];
 		let nextFree = Infinity;
 		let deferred = false;
@@ -402,7 +515,12 @@ export function planPrints(
 			const sec = u.secondsOn[p.id].seconds;
 			const s = mutexFreeStart(u, p, start, sec);
 			if (s === start) {
-				if (allowDefer && finishesSoonerElsewhere(u, p, start + sec * 1000)) {
+				const fin = start + sec * 1000;
+				if (
+					allowDefer &&
+					!manualOn(u, p.id) &&
+					(finishesSoonerElsewhere(u, p, fin) || prefersElsewhere(u, p, fin))
+				) {
 					deferred = true;
 					continue;
 				}
@@ -414,7 +532,8 @@ export function planPrints(
 						.filter(([id]) => byId.has(id) && eligibleOn(u, id))
 						.map(([, v]) => v.seconds)
 				);
-				open.push({ u, sec, score: idle + (sec - fastest) * 1000 });
+				const bonus = matchOn(u, p).length ? PREFER_SLACK_MS : 0;
+				open.push({ u, sec, score: idle + (sec - fastest) * 1000 - bonus });
 			} else {
 				nextFree = Math.min(nextFree, s);
 				waiting.push({ prio: prio(u), at: s });
@@ -425,6 +544,7 @@ export function planPrints(
 		if (waiting.length && open.length) {
 			const kept = open.filter(
 				(o) =>
+					manualOn(o.u, p.id) ||
 					!waiting.some(
 						(w) =>
 							w.prio < prio(o.u) &&
@@ -457,7 +577,18 @@ export function planPrints(
 		// Highest-priority build first; a later build's best unit takes the slot only when it wastes
 		// more than GAP_FILL_MS less idle time than what is chosen so far.
 		let chosen = open[0];
-		if (open.some((o) => prio(o.u) !== prio(open[0].u))) {
+		// A manual move wins over everything else: the smallest queue position first.
+		const manual = open
+			.filter((o) => manualOn(o.u, p.id))
+			.sort(
+				(a, b) =>
+					a.u.pinPos! - b.u.pinPos! ||
+					prio(a.u) - prio(b.u) ||
+					a.u.order - b.u.order ||
+					(uidOf(a.u) < uidOf(b.u) ? -1 : 1)
+			);
+		if (manual.length) chosen = manual[0];
+		else if (open.some((o) => prio(o.u) !== prio(open[0].u))) {
 			const tiers = [...new Set(open.map((o) => prio(o.u)))].sort((a, b) => a - b);
 			chosen = open.find((o) => prio(o.u) === tiers[0])!;
 			for (const t of tiers.slice(1)) {
@@ -468,6 +599,20 @@ export function planPrints(
 		const { u, sec } = chosen;
 		const end = start + sec * 1000;
 		const free = end + p.changeoverSec * 1000;
+		const here = matchOn(u, p);
+		// A printer that prefers this plate but is not the one used (not for a pinned plate: it cannot move).
+		let elsewhere: PlanRow['preferredElsewhere'];
+		if (!here.length && !u.pinned)
+			for (const q of printers) {
+				if (q.id === p.id || retired.has(q.id) || !eligibleOn(u, q.id)) continue;
+				const labels = matchOn(u, q).map((m) => m.label);
+				if (!labels.length) continue;
+				const at = mutexFreeStart(u, q, freeAt.get(q.id)!, u.secondsOn[q.id].seconds);
+				if (Number.isFinite(at) && (!elsewhere || at < elsewhere.at))
+					elsewhere = { printerId: q.id, name: q.name, at, labels };
+			}
+		const anchor = u.pinPos != null && u.pinAfter ? byCanon.get(refUid(u.pinAfter)) : undefined;
+		const anchorUnit = anchor ? todo.find((x) => uidOf(x) === anchor) : undefined;
 		lane.get(p.id)!.rows.push({
 			unitKey: u.key,
 			plate: u.plate,
@@ -476,8 +621,26 @@ export function planPrints(
 			start,
 			end,
 			freeAt: free,
-			reason: reasonFor(u, p, printers, end, free, now),
+			reason: reasonFor(u, p, printers, end, free, now, {
+				here: here.map((m) => m.label),
+				elsewhere,
+				after: anchorUnit?.label,
+				manual: u.pinPos != null
+			}),
 			approx: u.secondsOn[p.id].approx,
+			...(u.pinned === p.id ? { pinned: true } : {}),
+			...(u.pinPos != null && u.pinned === p.id ? { manual: true, pinPos: u.pinPos } : {}),
+			...(anchorUnit
+				? {
+						after: {
+							...(anchorUnit.buildId ? { buildId: anchorUnit.buildId } : {}),
+							unitKey: anchorUnit.key,
+							label: anchorUnit.label
+						}
+					}
+				: {}),
+			...(here.length ? { preferred: here.map((m) => m.label) } : {}),
+			...(elsewhere ? { preferredElsewhere: elsewhere } : {}),
 			...(u.buildId ? { buildId: u.buildId, buildName: u.buildName } : {})
 		});
 		for (const f of u.filaments ?? []) {
@@ -543,7 +706,13 @@ function reasonFor(
 	printers: readonly PlannerPrinter[],
 	end: number,
 	free: number,
-	now: number
+	now: number,
+	extra: {
+		here: string[];
+		elsewhere?: PlanRow['preferredElsewhere'];
+		after?: string;
+		manual: boolean;
+	}
 ): string {
 	const tz = p.tz ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
 	const done = clockIn(end, tz);
@@ -568,7 +737,20 @@ function reasonFor(
 		} else fit = `ends ${done}, no attended time left in the plan`;
 	}
 	const bits: string[] = [];
-	if (u.pinned === p.id) bits.push(`pinned to ${p.name}`);
+	if (u.pinned === p.id)
+		bits.push(
+			extra.manual
+				? `moved by hand to ${p.name}: ${extra.after ? `after ${extra.after}` : 'next'}`
+				: `pinned to ${p.name}`
+		);
+	else if (extra.here.length) bits.push(`on ${p.name}: preferred for ${listLabels(extra.here)}`);
+	else if (extra.elsewhere) {
+		const e = extra.elsewhere;
+		const same = dayKeyIn(e.at, tz) === dayKeyIn(now, tz);
+		bits.push(
+			`on ${p.name}: ${e.name} preferred but busy until ${same ? '' : `${weekdayIn(e.at, tz)} `}${clockIn(e.at, tz)}`
+		);
+	}
 	bits.push(fit);
 	const mine = u.secondsOn[p.id].seconds;
 	const others = Object.entries(u.secondsOn)

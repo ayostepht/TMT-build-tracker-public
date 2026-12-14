@@ -1,7 +1,7 @@
 /**
  * The Plan view's pure helpers (print planner Phase 3c): printers and jobs of the client store into
  * planner inputs, the "keep the order already shown" hysteresis (docs/dev/plans/print-planner.md 4.5),
- * the accept-plan assignments and the wording of times. No Svelte, DOM or network.
+ * and the wording of times. No Svelte, DOM or network.
  */
 import { fmt, fmtHM } from '#lib/domain/format.ts';
 import { filamentLabel } from '#lib/domain/labels.ts';
@@ -119,7 +119,7 @@ export function planStable(
 /**
  * The part of a (shared) plan that belongs to the build being looked at: only its rows, misses and
  * finish. `ownBusyEnd` is when this build's own live jobs end (a plan of one build already is its own).
- * Rows of other builds are `buildId`-tagged and never reach this build's Plan view, chips or accept.
+ * Rows of other builds are `buildId`-tagged and never reach this build's Plan view or chips.
  */
 export function ownPlan(plan: PlanResult, ownBusyEnd: number | null): PlanResult {
 	const mine = <T extends { buildId?: string }>(x: T) => !x.buildId;
@@ -199,66 +199,6 @@ export function heldLine(
 			rest: later
 		};
 	return { text: state.text, rest: [...busy] };
-}
-
-/** The plate a row belongs to, when it exists. */
-const plateOf = (view: BuildView, n: number): Plate | undefined =>
-	view.plates.find((p) => p.number === n);
-
-/**
- * What "Accept plan" would write: one printer per plate (the printer of its earliest row), leaving out plates
- * that are pinned and plates already planned there.
- */
-export function acceptAssignments(
-	plan: PlanResult,
-	view: BuildView
-): { plate: number; printerId: string }[] {
-	const first = new Map<number, PlanRow & { printerId: string }>();
-	for (const l of plan.lanes)
-		for (const r of l.rows) {
-			const cur = first.get(r.plate);
-			if (!cur || r.start < cur.start) first.set(r.plate, { ...r, printerId: l.printerId });
-		}
-	const out: { plate: number; printerId: string }[] = [];
-	for (const [plate, r] of [...first].sort((a, b) => a[0] - b[0])) {
-		const pl = plateOf(view, plate);
-		if (!pl || pl.plannedPinned) continue;
-		if (pl.plannedPrinterId === r.printerId) continue;
-		out.push({ plate, printerId: r.printerId });
-	}
-	return out;
-}
-
-export interface PlanChange {
-	plate: number;
-	/** Printer the plate was accepted for. */
-	fromId: string;
-	toId: string;
-	toName: string;
-}
-
-/**
- * Plates whose accepted printer (unpinned) differs from the printer the live plan now puts them on.
- * Only the printer counts, never timing; pinned, printed and printing plates and plates nobody accepted a
- * printer for are left out. Pass a plan from `planStable` so small score changes do not flip it.
- */
-export function planChanges(plan: PlanResult, view: BuildView): PlanChange[] {
-	const name = new Map(plan.lanes.map((l) => [l.printerId, l.name]));
-	const status = (s: string) => view.state[s]?.status;
-	const out: PlanChange[] = [];
-	for (const a of acceptAssignments(plan, view)) {
-		const pl = plateOf(view, a.plate);
-		if (!pl?.plannedPrinterId || pl.plannedPinned) continue;
-		if (pl.parts.some((s) => status(s) === 'Printing')) continue;
-		if (pl.parts.length && pl.parts.every((s) => status(s) === 'Printed')) continue;
-		out.push({
-			plate: a.plate,
-			fromId: pl.plannedPrinterId,
-			toId: a.printerId,
-			toName: name.get(a.printerId) ?? 'another printer'
-		});
-	}
-	return out;
 }
 
 /** The parts a "Start…" on a plan row would start (what the plate's own Printing control would). */
