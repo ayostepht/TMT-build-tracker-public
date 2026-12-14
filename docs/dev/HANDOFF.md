@@ -1,6 +1,6 @@
 # Orchestrator handoff
 
-_Updated 2026-12-08. Rewrite in place; see "Handoff doc" in `CLAUDE.md`. Durable facts go to
+_Updated 2026-12-14 (the "Next step" section; "State" is older). Rewrite in place; see "Handoff doc" in `CLAUDE.md`. Durable facts go to
 `docs/dev/STATUS.md`._
 
 ## Rules in force right now
@@ -322,8 +322,8 @@ _Updated 2026-12-08. Rewrite in place; see "Handoff doc" in `CLAUDE.md`. Durable
 0. **The live site runs `main` c808d08** (twenty-first deploy, 2026-12-11 17:13 UTC, image
    `sha-c808d08`, digest `sha256:4bc06949…c779a24c`; migration `0005_print_planner`, journal
    5 → 6, rehearsed first on a restored copy; rollback `sha-12a5e00`, the migration is
-   additive; see `docs/dev/CHANGELOG.md`). Nothing waits to be pulled. New since the twentieth
-   deploy:
+   additive; see `docs/dev/CHANGELOG.md`). **`main` is ahead of the live site, on purpose**
+   (see item 0a). New since the twentieth deploy:
    - **#100** (dd5fc30): tests only (e2e server runs from a private build copy; temp root).
    - **#101** (2452025): the print planner (port of the sibling's #232): printer schedules,
      the Parts | Plan switch, Next up, filament on hand.
@@ -334,10 +334,61 @@ _Updated 2026-12-08. Rewrite in place; see "Handoff doc" in `CLAUDE.md`. Durable
      the Plan view on a build with plates; printer hours save and the Plan uses them; a Not on
      hand colour on the Overview and the header's unweighed hint; existing builds and Stats
      unchanged; Skip setup on a phone.
-   - Not ported from the sibling yet (on the maintainer's word): its #248, #250, #251, #253
-     and #256 (planner manual moves, printer preferences, no Accept step; migration there).
-   - Design work goes through the Impeccable skill in the sibling first (maintainer,
-     2026-12-12); nothing of it is ported here until the maintainer says so.
+     0a. **Ports from the sibling are merging; the live site is not updated yet** (maintainer,
+     2026-12-14: "identify and spin up appropriate threads to work on any needed porting to
+     hosted. They can merge but do not ping unraid to update so I can verify first"). The
+     coordinator merges the ports and writes **no READY block** until the maintainer asks for
+     the update. Each merge publishes `latest`: a pull of `latest` for any other reason would
+     bring all of it, migration included, so pin `sha-c808d08` if the live container has to be
+     restarted before then. On `main` and not live:
+   - **#106** (61cf5b9, port of the sibling's #248 to #251 and #253; no migration): Stats
+     update at once after a new build, a rename, an account deletion, leaving or deleting a
+     team (`noteWorkspaceChange`); the plan covers the rest of a plate when only some
+     pieces are printing; live streams and camera watches are released exactly once; a
+     per-workspace cap on the plan-units cache; Help sections "Plan your prints" and
+     "Pieces per plate"; unit tests for `safeRedirect`.
+   - **#107** (a26138b, port of the sibling's #274 and the stand-in part of its #278; no
+     migration): in the 3D chair a replacing option part without a model is drawn as the
+     parts it replaces, also when it is set to not printing; the kit admin placement editor
+     has "Use the position of …". Custom parts are not covered (they are outside the option
+     groups).
+   - **#108** (c8d219b, port of the sibling's #256; **migration `0006_plan_manual_pins`**,
+     two nullable columns `pin_pos` integer and `pin_after` text on `build_plate_plans`,
+     journal 6 → 7, additive): move plates on the plan by hand, "Print this next", "Swap
+     with…", "Unpin", printer preferences, three-state "Prints TPU", no "Accept plan" step
+     (`plan/apply` is gone). Rows saved earlier by "Accept plan" are ignored and kept (a
+     pin on such a plate turns its row into the pin). The live plan is computed on the pool
+     for reads only (5 s cache per workspace, in-flight sharing); transactions load pinned
+     views; lock order `build:<id>` (sorted) then `plan-pins:<org>`. The first build view
+     after a change in a workspace is slower (locally about 62 ms and 173 statements against
+     4 ms and 26; not measured against the live database): watch it after the update.
+   - **For the session that upgrades the live site, when the maintainer asks:** `pg_dump`
+     and the `/data` archive first; restore the dump into a scratch Postgres and start the
+     new image against it with an empty scratch `/data`; wait for health; check that the
+     migration journal went from 6 to 7 and that the row count and the pinned count of
+     `build_plate_plans` are unchanged with `pin_pos` and `pin_after` NULL; then update.
+     Rollback image: `sha-c808d08` (what the live site runs); it runs on the migrated
+     database without a restore and still finds its accepted plans.
+   - **Checks for the maintainer after the update:** Stats right after creating a build and
+     after a rename; a plate with some pieces printing shows the rest in the Plan; the two
+     Help sections; a build with the foaming bucket seat shows the cushion shapes in its
+     colour, also when set to not printing; on the Plan drag a block to another printer
+     ("Moved by hand", "Unpin"), on a phone "Print this next", "Move to…", "Swap with…";
+     a TPU plate moved to a printer set to No is refused with the reason; a printer
+     preference shows its reason on a plate; no "Accept plan" button; pinned plates stay
+     pinned; a viewer sees no move buttons; how long a build page takes right after a status
+     change.
+   - **Still running:** the design refresh (the sibling's #261 to #272 and the rest of its
+     #278 and #280; thread "Hosted port G4: design refresh", branch `port/design-refresh`;
+     hosted-only screens keep their look) and the redirect handling follow-up (the
+     sibling's #283; thread "Hosted port G5: redirect handling", branch
+     `port/redirect-handling`). Not ported yet, newer than the sibling's 0.12.0: its #285,
+     #287, #288.
+   - Open from the ports: a minimum interval between live-plan recomputations; a slimmer
+     view loader for the plan; `designs/mutate.ts` and `templates/fork.ts` do not call
+     `noteWorkspaceChange()`; database teardown in unit tests times out on the Mac when
+     several worktrees run at once (CI is clean); this repository has no `DESIGN.md` of its
+     own (write it after the design refresh lands, from the hosted stylesheet).
 1. Not confirmed by the maintainer from earlier deploys: that their build's total print
    time is about 322 h after #52, and sign-in after the framework updates.
 2. The sibling has the keep-alive default, the e2e read retry and the test temp root since
