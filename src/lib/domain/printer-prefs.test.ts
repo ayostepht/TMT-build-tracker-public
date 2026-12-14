@@ -74,7 +74,7 @@ describe('matching', () => {
 				roles: ['tire'],
 				parts: ['wing-left']
 			}).map((m) => `${m.kind}:${m.label}`)
-		).toEqual(['material:TPU', 'color:Sky', 'role:the tire colour', 'part:wing left']);
+		).toEqual(['material:TPU', 'color:Sky', 'role:the tire color', 'part:wing left']);
 	});
 	it('no preferences, no match; a far colour is no match', () => {
 		expect(unitPrefMatches(u, null)).toEqual([]);
@@ -85,6 +85,6 @@ describe('matching', () => {
 		expect(materialKey('PETG-CF')).toBe('PETG');
 		expect(materialKey('')).toBe('');
 		expect(hasPrefs({ materials: [] })).toBe(false);
-		expect(describePrefs({ materials: ['TPU'], roles: ['tire'] })).toBe('TPU and the tire colour');
+		expect(describePrefs({ materials: ['TPU'], roles: ['tire'] })).toBe('TPU and the tire color');
 	});
 });

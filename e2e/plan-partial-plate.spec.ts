@@ -79,11 +79,11 @@ test('2 of 16 tires Printing: the other 14 are still planned, after the running 
 	// one unit for the rest of plate 23, labelled by the plate name, not "run n of N"
 	await expect(tireRows(page)).toHaveCount(1);
 	const unit = tireRows(page).first();
-	await expect(unit.locator('.plv-r1 strong')).toHaveText('TPU 95A Tires'); // the plate's name
-	await expect(unit.locator('.plv-r1 strong')).not.toContainText(/run \d+ of \d+/i);
+	await expect(unit.locator('.plv-name')).toHaveText('TPU 95A Tires'); // the plate's name
+	await expect(unit.locator('.plv-name')).not.toContainText(/run \d+ of \d+/i);
 	// it starts after the running print ends, not now
-	await expect(unit.locator('.plv-r2')).not.toContainText('Starts now');
-	await expect(unit.locator('.plv-r2')).toContainText('Starts');
+	await expect(unit.locator('.plv-when')).not.toContainText('· now to');
+	await expect(unit.locator('.plv-when')).toContainText(/ · .+ to /);
 
 	// the Print tab still shows 2 printing and the other 14 not yet done
 	await page.getByTestId('print-view-parts').click();

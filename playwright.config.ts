@@ -1,4 +1,5 @@
-import { defineConfig, devices } from '@playwright/test';
+import { existsSync } from 'node:fs';
+import { defineConfig, devices, webkit } from '@playwright/test';
 import { E2E_DATABASE_URL } from './e2e/db';
 
 const PORT = Number(process.env.E2E_PORT ?? 4173);
@@ -10,6 +11,17 @@ const DB_DIR = 'data/e2e';
 const APP_DIR = `${DB_DIR}/app`;
 // E2E_BASE_URL points the suite at an already running instance (for example the Docker image).
 const EXTERNAL = process.env.E2E_BASE_URL;
+
+// WebKit runs only the real-mouse drag spec (plan-drag.spec.ts). The project exists only when the WebKit
+// browser is installed (`npx playwright install webkit`); without it the spec runs in Chromium alone, with
+// no failure. CI installs Chromium only, so it runs everything in Chromium.
+const HAS_WEBKIT = (() => {
+	try {
+		return existsSync(webkit.executablePath());
+	} catch {
+		return false;
+	}
+})();
 
 // The app is built for production, then started with NODE_ENV=test against a fresh Postgres database
 // per run (`tmt_e2e` on the local dev Postgres, or E2E_DATABASE_URL; reset by e2e/reset-db.mjs), files
@@ -31,7 +43,18 @@ export default defineConfig({
 		baseURL: EXTERNAL ?? `http://127.0.0.1:${PORT}`,
 		trace: 'retain-on-failure'
 	},
-	projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
+	projects: [
+		{ name: 'chromium', use: { ...devices['Desktop Chrome'] } },
+		...(HAS_WEBKIT
+			? [
+					{
+						name: 'webkit',
+						testMatch: /plan-drag\.spec\.ts/,
+						use: { ...devices['Desktop Safari'] }
+					}
+				]
+			: [])
+	],
 	webServer: EXTERNAL
 		? undefined
 		: {

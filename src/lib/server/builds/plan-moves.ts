@@ -395,6 +395,11 @@ export async function swapPlates(
 		const viewA = await loadBuildViewPinned(tx, buildId, userId);
 		const viewB = sameBuild ? viewA : await loadBuildViewPinned(tx, bBuild, userId);
 		if (!viewA || !viewB) throw new ApiError(404, 'Not found');
+		// The early access check ran before the locks: a build may have moved to another workspace, or the
+		// caller's role may have changed, since. Look again with the locks held, before anything else.
+		if (viewA.build.organizationId !== org || viewB.build.organizationId !== org)
+			throw new ApiError(404, 'Not found');
+		if (!viewA.canEdit || !viewB.canEdit) throw new ApiError(403, 'Your role cannot edit');
 		// Everything is checked before anything is written (a refusal leaves no half swap).
 		const specA = await parseSpec(tx, viewA, body.a);
 		const specB = await parseSpec(tx, viewB, body.b);

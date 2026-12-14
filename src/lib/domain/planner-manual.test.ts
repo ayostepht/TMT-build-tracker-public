@@ -236,7 +236,7 @@ describe('printer preferences', () => {
 			[printer('g', { prefer: { roles: ['primary'], parts: ['harness-straps'] } })],
 			OPTS
 		);
-		expect(lane(r2, 'g')[0].preferred).toEqual(['the primary colour', 'harness straps']);
+		expect(lane(r2, 'g')[0].preferred).toEqual(['the primary color', 'harness straps']);
 	});
 
 	it('a plate nobody prefers is unaffected, and preferences never make a plate unplaceable', () => {

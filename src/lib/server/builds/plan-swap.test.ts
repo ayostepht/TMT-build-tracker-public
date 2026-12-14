@@ -9,7 +9,8 @@
 import { and, eq } from 'drizzle-orm';
 import { afterEach, describe, expect, it } from 'vitest';
 import { dropTestDb } from '../db/testing';
-import { activity, buildPlatePlans } from '../db/schema';
+import { advisoryLock } from '../db';
+import { activity, buildPlatePlans, builds, member } from '../db/schema';
 import { subscribeBuildEvents } from '../events';
 import { ApiError } from '../access';
 import { assignPlanned, mutateBuild, setPartStatus } from './actions';
@@ -469,5 +470,87 @@ describe('drafts', () => {
 		expect(
 			await status(assignPlanned(w.db, draft, 'owner', { plates: [n], printerId: 'p1' }))
 		).toBe(400);
+	});
+});
+
+describe('swap rechecks access once the locks are held', () => {
+	/**
+	 * The smallest honest way to land a change between the early access check and the swap's locks: a second
+	 * transaction holds `build:<B>` first, so the swap passes its early check and then waits on that lock; the
+	 * change is made and committed inside that transaction, which releases the lock to the waiting swap.
+	 */
+	const changeWhileSwapWaits = async (
+		change: (tx: Parameters<Parameters<typeof w.db.transaction>[0]>[0]) => Promise<void>,
+		B: string,
+		swap: () => Promise<unknown>
+	) => {
+		let locked!: () => void;
+		const ready = new Promise<void>((r) => (locked = r));
+		const holder = w.db.transaction(async (tx) => {
+			await advisoryLock(tx, `build:${B}`);
+			locked();
+			const pending = errorOf(swap()); // passes the early check, then waits for the lock
+			await new Promise((r) => setTimeout(r, 300));
+			await change(tx);
+			return { pending }; // wrapped, so the transaction commits before the swap's result is awaited
+		});
+		await ready;
+		return (await holder).pending;
+	};
+
+	it('a build moved to another workspace in the gap: 404, nothing written or published', async () => {
+		w = await makeWorld({ builds: 2 });
+		const [A, B] = w.builds;
+		const a = w.plates.get(A)![0];
+		const b = w.plates.get(B)![0];
+		// the caller is a member of both workspaces, so only the workspace check can refuse
+		await w.db.insert(member).values({
+			id: 'm-owner-2',
+			organizationId: 'org2',
+			userId: 'owner',
+			role: 'owner',
+			createdAt: new Date()
+		});
+		const seen: string[] = [];
+		const off = subscribeBuildEvents(A, (e) => seen.push(e.type));
+		const err = await changeWhileSwapWaits(
+			async (tx) => {
+				await tx.update(builds).set({ organizationId: 'org2' }).where(eq(builds.id, B));
+			},
+			B,
+			() =>
+				swapPlates(w.db, A, 'owner', {
+					a: side(a, 'p2'),
+					b: side(b, 'p1', { buildId: B }),
+					confirm: true
+				})
+		);
+		off();
+		expect(err).toMatchObject({ status: 404, message: 'Not found' });
+		expect(await allPlanRows(w.db)).toEqual([]);
+		expect(await acts(A, 'plan.swap')).toHaveLength(0);
+		expect(seen).toEqual([]);
+	});
+
+	it('a caller demoted to viewer in the gap: 403, nothing written', async () => {
+		w = await makeWorld({ builds: 2 });
+		const [A, B] = w.builds;
+		const a = w.plates.get(A)![0];
+		const b = w.plates.get(B)![0];
+		const err = await changeWhileSwapWaits(
+			async (tx) => {
+				await tx.update(member).set({ role: 'viewer' }).where(eq(member.id, 'm-editor'));
+			},
+			B,
+			() =>
+				swapPlates(w.db, A, 'editor', {
+					a: side(a, 'p2'),
+					b: side(b, 'p1', { buildId: B }),
+					confirm: true
+				})
+		);
+		expect(err).toMatchObject({ status: 403, message: 'Your role cannot edit' });
+		expect(await allPlanRows(w.db)).toEqual([]);
+		expect(await acts(B, 'plan.swap')).toHaveLength(0);
 	});
 });

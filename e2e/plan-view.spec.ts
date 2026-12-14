@@ -4,7 +4,8 @@ import type { Page } from '@playwright/test';
 
 // Print planner Phase 3c: the Plan view on the Print tab. The plan is computed in the browser from the
 // printers (here: Not connected ones, nothing is ever contacted) and typed times per printer. Editors
-// accept it (one activity row), pin and move plates; viewers see it read-only and the API refuses them.
+// pin and move plates (a plate's planned printer follows the live plan, there is nothing to accept); viewers
+// see it read-only and the API refuses them. Manual moves and printer preferences: plan-move / plan-prefs specs.
 
 const settled = (page: Page) => page.waitForLoadState('networkidle');
 
@@ -64,39 +65,31 @@ async function openPlan(page: Page, buildId: string) {
 	await expect(page.getByTestId('plan-printer').first()).toBeVisible();
 }
 
-test('the Plan view proposes rows per printer, remembers the segment, and accepting writes one activity row', async ({
+test('the Plan view proposes rows per printer and remembers the segment; the plates follow the live plan with nothing to accept', async ({
 	page
 }) => {
 	test.setTimeout(150_000);
-	const { buildId, a, b } = await setup(page, 'planview');
+	const { buildId, a } = await setup(page, 'planview');
 
 	await openPlan(page, buildId);
 	await expect(page.getByTestId('plan-printer')).toHaveCount(2);
 	await expect(page.getByTestId('plan-printer').filter({ hasText: a })).toContainText('Free now');
 	await expect(page.getByTestId('plan-row').first()).toBeVisible();
 	await expect(page.getByTestId('plan-projected')).toContainText('Projected: all plates done');
+	// There is no accept step any more.
+	await expect(page.getByTestId('plan-accept')).toHaveCount(0);
 
 	// The segment is remembered per build.
 	await page.reload();
 	await settled(page);
 	await expect(page.getByTestId('plan-view')).toBeVisible();
 
-	// Accept: the plates get their planned printer, one activity row names the lot.
-	const accept = page.getByTestId('plan-accept');
-	await expect(accept).toBeEnabled();
-	await accept.click();
-	await expect(accept).toHaveText('Plan accepted');
+	// Without accepting anything the plates already carry their planned printer, and no activity row says "accepted".
 	await page.getByTestId('print-view-parts').click();
 	await expect(page.getByTestId('plate-planned').first()).toBeVisible();
 	await page.goto(`/builds/${buildId}/activity`);
-	await expect(page.locator('.activity')).toContainText(/accepted the plan for \d+ plates?/i);
-	expect(
-		await page
-			.locator('.activity')
-			.getByText(/accepted the plan/i)
-			.count()
-	).toBe(1);
-	void b;
+	await settled(page);
+	await expect(page.locator('.activity')).not.toContainText(/accepted the plan/i);
 });
 
 test('pin to a printer keeps a plate there, Move to pins to another printer, Start opens the printer question', async ({
@@ -109,25 +102,32 @@ test('pin to a printer keeps a plate there, Move to pins to another printer, Sta
 	const row = page.getByTestId('plan-row').first();
 	const plate = await row.getAttribute('data-plate');
 	await row.getByTestId('plan-pin').click();
+	// Pinned: the row offers Unpin instead.
 	await expect(
-		page.locator(`[data-testid="plan-row"][data-plate="${plate}"]`).first().getByTestId('plan-pin')
-	).toContainText('Pinned here');
+		page
+			.locator(`[data-testid="plan-row"][data-plate="${plate}"]`)
+			.first()
+			.getByTestId('plan-unpin')
+	).toBeVisible();
 
-	// Move it: the sheet pins it to the printer picked.
+	// Move it: "Move to…" opens the move sheet, the printer and place picked pin it there (a manual printer
+	// has no bed size, so the move asks for a yes first).
 	const moving = page.locator(`[data-testid="plan-row"][data-plate="${plate}"]`).first();
 	await moving.getByTestId('plan-move').click();
-	const sheet = page.locator('dialog[open][data-testid="plan-sheet"]');
-	await expect(sheet).toBeVisible();
-	await sheet.locator(`[data-testid="plan-option"][data-printer="${idB}"]`).click();
-	await expect(sheet).toBeHidden();
+	const pop = page.getByTestId('plan-tl-pop');
+	await expect(pop).toBeVisible();
+	await pop.locator(`[data-testid="plan-move-printer"][data-printer="${idB}"]`).click();
+	await pop.locator(`[data-testid="plan-move-position"][data-printer="${idB}"]`).first().click();
+	await page.getByTestId('plan-move-confirm-go').click();
+	await expect(pop).toBeHidden();
 	await expect(
 		page
 			.getByTestId('plan-printer')
 			.filter({ hasText: b })
 			.locator(`[data-testid="plan-row"][data-plate="${plate}"]`)
 			.first()
-			.getByTestId('plan-pin')
-	).toContainText('Pinned here');
+			.getByTestId('plan-hand')
+	).toBeVisible();
 	await expect(
 		page.getByTestId('plan-printer').filter({ hasText: a }).locator(`[data-plate="${plate}"]`)
 	).toHaveCount(0);
@@ -157,10 +157,10 @@ test('a viewer sees the plan read-only and the API refuses their write', async (
 		await v.page.getByTestId('print-view-plan').click();
 		await expect(v.page.getByTestId('plan-row').first()).toBeVisible();
 		await expect(v.page.getByTestId('plan-projected')).toBeVisible();
-		for (const id of ['plan-accept', 'plan-pin', 'plan-move', 'plan-start'])
+		for (const id of ['plan-pin', 'plan-unpin', 'plan-move', 'plan-start'])
 			await expect(v.page.getByTestId(id)).toHaveCount(0);
-		const r = await v.page.request.post(`/api/builds/${buildId}/plan/apply`, {
-			data: { assignments: [{ plate: 1, printerId: idA }] },
+		const r = await v.page.request.post(`/api/builds/${buildId}/plan/move`, {
+			data: { plate: 1, printerId: idA, confirm: true },
 			headers: { origin: originOf(v.page) }
 		});
 		expect(r.status()).toBe(403);
@@ -203,32 +203,23 @@ test('the Parts view shows "Next up" from the plan: a Start button, a link to th
 	void b;
 });
 
-test('"The plan has changed" shows when an accepted plate would now go elsewhere, Accept the new plan clears it, pinned plates never count', async ({
+test('the chip, Next up and the Print filter follow the live plan: nothing to accept, and the plan moves them when it changes', async ({
 	page
 }) => {
 	test.setTimeout(150_000);
-	const { buildId, idA, idB } = await setup(page, 'planchanged');
-	const apply = async (assignments: { plate: number; printerId: string }[]) => {
-		const r = await page.request.post(`/api/builds/${buildId}/plan/apply`, {
-			data: { assignments },
-			headers: { origin: originOf(page) }
-		});
-		expect(r.ok()).toBe(true);
-	};
-	// Everything accepted on the slower printer: the live plan would move some of it to the faster one.
-	await apply([1, 2, 3].map((plate) => ({ plate, printerId: idB })));
+	const { buildId, idA, idB, a, b } = await setup(page, 'planlive');
+	const chip = (n: number) => page.locator(`#plate-${n} .group-head`).getByTestId('plate-planned');
 	await page.goto(`/builds/${buildId}/print`);
 	await settled(page);
-	await expect(page.getByTestId('next-up-changed')).toBeVisible();
-	await page.getByTestId('print-view-plan').click();
-	const note = page.getByTestId('plan-changed');
-	await expect(note).toContainText('The plan has changed since it was accepted');
-	await page.getByTestId('plan-changed-show').click();
-	await expect(page.getByTestId('plan-changed-list')).toContainText(/Plate \d+: .* to /);
-	await page.getByTestId('plan-changed-accept').click();
-	await expect(note).toHaveCount(0);
+	const by = page.getByLabel('Group by');
+	if (await by.isVisible()) await by.selectOption('plate');
 
-	// Pinned plates never count as a change.
+	// The slower printer is never first choice: plate 1 is planned on the faster one without any accepting.
+	await expect(page.getByTestId('next-up')).toBeVisible();
+	await expect(page.getByTestId('next-up-changed')).toHaveCount(0);
+	await expect(chip(1)).toContainText(a);
+
+	// Pin plates 1 to 3 on the other printer: the chips, "Next on" and the printer filter follow at once.
 	const pin = await page.request.put(`/api/builds/${buildId}/plan/assign`, {
 		data: { plates: [1, 2, 3], printerId: idB, pinned: true },
 		headers: { origin: originOf(page) }
@@ -236,9 +227,23 @@ test('"The plan has changed" shows when an accepted plate would now go elsewhere
 	expect(pin.ok()).toBe(true);
 	await page.reload();
 	await settled(page);
+	if (await by.isVisible()) await by.selectOption('plate');
+	for (const n of [1, 2, 3]) await expect(chip(n)).toContainText(b);
+	await expect(page.getByTestId('plate-next-chip').first()).toContainText(`Next on ${b}`);
+	await page.getByTestId('print-printer-filter').selectOption(idB);
+	await expect(page.locator('#plate-1')).toBeVisible();
+	await page.getByTestId('print-printer-filter').selectOption(idA);
+	await expect(page.locator('#plate-1')).toHaveCount(0);
+
+	// The Plan view has no "plan has changed" note, and the apply route is gone.
+	await page.getByTestId('print-view-plan').click();
 	await expect(page.getByTestId('plan-view')).toBeVisible();
 	await expect(page.getByTestId('plan-changed')).toHaveCount(0);
-	void idA;
+	const gone = await page.request.post(`/api/builds/${buildId}/plan/apply`, {
+		data: { assignments: [{ plate: 1, printerId: idA }] },
+		headers: { origin: originOf(page) }
+	});
+	expect(gone.status()).toBe(404);
 });
 
 test('the projected finish keeps a space before the "plates that can be planned" note', async ({

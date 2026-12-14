@@ -261,25 +261,25 @@
 		font-size: var(--fs-sm);
 		font-weight: 600;
 	}
-	.ppe-parts > summary::before {
+	/* Disclosure marker as generated text, swapped on [open] (as the other disclosures do): no rotated
+	   border box and no transition, so no half-turned corner while it animates. */
+	.ppe-parts > summary::-webkit-details-marker {
+		display: none;
+	}
+	.ppe-parts > summary::marker {
 		content: '';
+	}
+	.ppe-parts > summary::before {
+		content: '\25B8';
 		flex: none;
-		width: 7px;
-		height: 7px;
-		margin: 0 var(--sp-5) 2px var(--sp-2);
-		border-right: 2px solid currentColor;
-		border-bottom: 2px solid currentColor;
-		transform: rotate(-45deg);
-		transition: transform 0.15s;
+		width: 1em;
+		margin-right: var(--sp-3);
+		font-size: 12px;
+		line-height: 1;
+		color: var(--muted);
 	}
 	.ppe-parts[open] > summary::before {
-		transform: rotate(45deg);
-		margin-bottom: 4px;
-	}
-	@media (prefers-reduced-motion: reduce) {
-		.ppe-parts > summary::before {
-			transition: none;
-		}
+		content: '\25BE';
 	}
 	.ppe-warn {
 		margin: 0;

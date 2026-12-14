@@ -193,7 +193,7 @@
 		<span><i class="ptl-k ptl-k-band"></i>someone can be there</span>
 		<span><i class="ptl-k ptl-k-idle"></i>printer free, waiting for you</span>
 		<span><i class="ptl-k ptl-k-out"></i>day out</span>
-		<span>Colour is the plate's main filament</span>
+		<span>Color is the plate's main filament</span>
 		{#if canMove}<span>Drag one of this build's blocks to move it, or open it for more</span>{/if}
 		{#if multi}<span><i class="ptl-k ptl-k-other"></i>another build</span>{/if}
 	</p>

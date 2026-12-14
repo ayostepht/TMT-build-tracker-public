@@ -99,8 +99,8 @@ export function validatePrefs(input: unknown): PrefsCheck {
 			(s) => (KEY.test(s.trim()) && materialKey(s) ? materialKey(s) : null),
 			'materials'
 		) ??
-		field('colors', normHex, 'colours (#rrggbb)') ??
-		field('roles', (s) => (KEY.test(s.trim()) ? s.trim() : null), 'colour slots') ??
+		field('colors', normHex, 'colors (#rrggbb)') ??
+		field('roles', (s) => (KEY.test(s.trim()) ? s.trim() : null), 'color slots') ??
 		field('parts', (s) => (SLUG.test(s.trim()) ? s.trim() : null), 'part ids');
 	if (bad) return { ok: false, error: bad };
 	return { ok: true, prefs: hasPrefs(out) ? out : null };
@@ -127,7 +127,7 @@ export function unitPrefMatches(u: PrefUnit, prefs: PrinterPrefs | null | undefi
 		if (hit) add({ kind: 'color', label: hit.name || c });
 	}
 	for (const r of prefs.roles ?? [])
-		if (fil.some((f) => f.role === r)) add({ kind: 'role', label: `the ${r} colour` });
+		if (fil.some((f) => f.role === r)) add({ kind: 'role', label: `the ${r} color` });
 	for (const s of prefs.parts ?? [])
 		if (u.slugs?.includes(s)) add({ kind: 'part', label: s.replace(/[-_]+/g, ' ') });
 	return out;
@@ -145,7 +145,7 @@ export function describePrefs(p: PrinterPrefs | null | undefined): string {
 	return listLabels([
 		...(p.materials ?? []),
 		...(p.colors ?? []),
-		...(p.roles ?? []).map((r) => `the ${r} colour`),
+		...(p.roles ?? []).map((r) => `the ${r} color`),
 		...(p.parts ?? []).map((s) => s.replace(/[-_]+/g, ' '))
 	]);
 }

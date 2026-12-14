@@ -48,7 +48,7 @@ test('an editor sets a printer schedule, it survives a reload, a viewer only rea
 	await sheet.getByTestId('schedule-add').click();
 	await sheet.getByTestId('schedule-window').nth(1).getByTestId('schedule-start').fill('18:00');
 	await sheet.getByTestId('schedule-window').nth(1).getByTestId('schedule-end').fill('22:00');
-	await sheet.getByTestId('schedule-tpu').check();
+	await sheet.getByTestId('plan-tpu').locator('[data-value="yes"]').click();
 	await sheet.getByTestId('schedule-save').click();
 	await expect(sheet).toBeHidden();
 	await expect(card.getByTestId('schedule-summary')).toHaveText(
