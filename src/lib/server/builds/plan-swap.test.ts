@@ -13,6 +13,7 @@ import { activity, buildPlatePlans } from '../db/schema';
 import { subscribeBuildEvents } from '../events';
 import { ApiError } from '../access';
 import { assignPlanned, mutateBuild, setPartStatus } from './actions';
+import { createBuild } from './create';
 import { livePlannedPrinters } from './plan-live';
 import { movePlate, swapPlates, unpinPlates } from './plan-moves';
 import { planUnitsCacheSize, workspacePlanUnitsCached } from './plan-units';
@@ -422,5 +423,51 @@ describe('plan/unpin and pins of a build', () => {
 			.from(buildPlatePlans)
 			.where(and(eq(buildPlatePlans.buildId, A), eq(buildPlatePlans.pinned, true)));
 		expect(done).toHaveLength(1);
+	});
+});
+
+describe('drafts', () => {
+	it('move, unpin and swap refuse a draft with 400 before any write, even when nothing would change; an ordinary no-op does not', async () => {
+		w = await makeWorld({ builds: 1 });
+		const draft = await createBuild(
+			w.db,
+			{
+				organizationId: 'org1',
+				templateId: w.templateId,
+				designId: null,
+				name: 'D',
+				kind: 'draft'
+			} as never,
+			'owner'
+		);
+		const n = (await loadBuildView(w.db, draft, 'owner', { livePlan: false }))!.plates[0].number;
+		const seen: string[] = [];
+		const off = subscribeBuildEvents(draft, (e) => seen.push(e.type));
+		const status = async (p: Promise<unknown>) =>
+			((await errorOf(p)) as ApiError | null)?.status ?? 200;
+		expect(
+			await status(movePlate(w.db, draft, 'owner', { plate: n, printerId: 'p1', confirm: true }))
+		).toBe(400);
+		expect(await status(unpinPlates(w.db, draft, 'owner', { plates: [n] }))).toBe(400); // nothing to unpin
+		expect(
+			await status(
+				swapPlates(w.db, draft, 'owner', {
+					a: side(n, 'p1'),
+					b: side(n + 1, 'p2'),
+					confirm: true
+				})
+			)
+		).toBe(400);
+		off();
+		expect(seen).toEqual([]);
+		expect(await allPlanRows(w.db)).toEqual([]);
+		// as on main: an ordinary mutation that changes nothing answers 200 on a draft
+		expect(
+			await status(assignPlanned(w.db, draft, 'owner', { plates: [n], printerId: null }))
+		).toBe(200);
+		// ... and one that would write is still refused
+		expect(
+			await status(assignPlanned(w.db, draft, 'owner', { plates: [n], printerId: 'p1' }))
+		).toBe(400);
 	});
 });

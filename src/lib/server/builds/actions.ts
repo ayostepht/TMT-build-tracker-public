@@ -235,10 +235,9 @@ export async function mutateLocked(
 	const view = preloaded ?? (await loadBuildViewPinned(tx, buildId, userId));
 	if (!view) throw new ApiError(404, 'Not found');
 	const o = await fn(tx, view, now);
-	// Checked before `skip`, so a draft is refused even when the change would have been a no-op.
+	if (o.skip) return o;
 	if (isDraft && !draftAllows(o.kind))
 		throw new ApiError(400, 'Drafts have no build tracking. Make it a build first.');
-	if (o.skip) return o;
 	if (o.patches?.length) await applyPatches(tx, buildId, o.patches, now);
 	if (REARRANGE_KINDS.has(o.kind)) await autoRearrangeBuild(tx, buildId, userId);
 	const reopened = await reopenFinished(tx, buildId, userId, view);

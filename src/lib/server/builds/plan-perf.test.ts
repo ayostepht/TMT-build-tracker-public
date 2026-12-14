@@ -20,7 +20,7 @@ let w: World;
 
 beforeAll(async () => {
 	if (!process.env.PLAN_PERF) return;
-	w = await makeWorld({ builds: 5, printers: 3 });
+	w = await makeWorld({ builds: 5, printers: 3, max: POOL });
 });
 afterAll(async () => {
 	if (w) await dropTestDb(w.db);

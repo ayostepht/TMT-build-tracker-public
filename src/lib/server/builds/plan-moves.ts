@@ -232,6 +232,12 @@ async function anchorInfo(tx: DbOrTx, view: BuildView, after: PinAfter | null) {
 	return { afterPlate: plate, ...(b ? { afterBuild: b.name } : {}) };
 }
 
+/** The planner operations refuse a draft before any write, also when the request would change nothing. */
+function refuseDraft(view: BuildView): void {
+	if (view.build.kind === 'draft')
+		throw new ApiError(400, 'Drafts have no build tracking. Make it a build first.');
+}
+
 function confirmFlag(body: unknown): boolean {
 	const c = isObj(body) ? body.confirm : undefined;
 	if (c !== undefined && typeof c !== 'boolean')
@@ -263,6 +269,7 @@ export async function movePlate(
 	let warnings: MoveIssue[] = [];
 	let printerId = '';
 	await mutateBuild(db, buildId, userId, async (tx, view, now) => {
+		refuseDraft(view);
 		const spec = await parseSpec(tx, view, body);
 		const name = await printerName(tx, view, spec.printerId);
 		const confirm = confirmFlag(body);
@@ -300,6 +307,7 @@ export async function unpinPlates(
 	let org = '';
 	const ids: string[] = [];
 	await mutateBuild(db, buildId, userId, async (tx, view, now) => {
+		refuseDraft(view);
 		const b = isObj(body) ? body : {};
 		if (!Array.isArray(b.plates) || !b.plates.length)
 			throw new ApiError(400, 'plates must be a non-empty array');
