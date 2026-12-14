@@ -5,7 +5,7 @@ import { resolveChoices, validateChoices } from '#lib/domain/variants.ts';
 import { ApiError, requireEditor } from '../access';
 import { canSeeDesign } from '../designs/access';
 import { arrangeForPrinter } from './plates';
-import { loadBuildView } from './view';
+import { loadBuildViewPinned } from './view';
 import { applyLibraryPieceTx, defaultLibraryRows, lockLibraryRow } from '../custom-library';
 import { first, one, type Db } from '../db';
 import { noteWorkspaceChange } from '../events';
@@ -230,7 +230,7 @@ export async function createBuild(
 				const lib = await lockLibraryRow(tx, input.organizationId, listed.id);
 				if (!lib) continue;
 				try {
-					view ??= await loadBuildView(tx, id, userId);
+					view ??= await loadBuildViewPinned(tx, id, userId);
 					if (!view) break;
 					const current = view;
 					const made = await tx.transaction((sp) => applyLibraryPieceTx(sp, current, lib, userId));

@@ -22,7 +22,7 @@ import { ApiError, buildAccess } from '../access';
 import { mutateBuild } from '../builds/actions';
 import { remapRoleKey } from '../builds/role-keys';
 import { BuildStartedError } from '../builds/started-guard';
-import { loadBuildView } from '../builds/view';
+import { loadBuildViewPinned } from '../builds/view';
 import { first, type Db, type DbOrTx } from '../db';
 import { buildCustomPieces, buildFilaments, builds, colorDesigns } from '../db/schema';
 import { canSeeDesign } from './access';
@@ -435,7 +435,7 @@ export async function previewApplyDesign(
 	const access = await buildAccess(db, buildId, userId);
 	if (!access) throw new ApiError(404, 'Not found');
 	if (!access.canEdit) throw new ApiError(403, 'Your role cannot edit');
-	const view = await loadBuildView(db, buildId, userId);
+	const view = await loadBuildViewPinned(db, buildId, userId);
 	if (!view) throw new ApiError(404, 'Not found');
 	if (view.build.templateId !== d.templateId)
 		bad('That design is for a different kit than this build');

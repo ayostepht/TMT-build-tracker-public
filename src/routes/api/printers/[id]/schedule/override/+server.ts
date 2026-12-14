@@ -1,6 +1,7 @@
 import { ApiError, requireEditor, requireNotDemo } from '#lib/server/access.ts';
 import { readJson, requireUserId, respond } from '#lib/server/api.ts';
 import { getDb } from '#lib/server/db/index.ts';
+import { clearPlanUnitsCache } from '#lib/server/builds/plan-units.ts';
 import { setScheduleOverride } from '#lib/server/org-settings.ts';
 import { emitPrinterEvent } from '#lib/server/printers/bus.ts';
 import { getPrinter, listPrinters } from '#lib/server/printers/store.ts';
@@ -45,5 +46,6 @@ export const PUT: RequestHandler = (event) =>
 				emitPrinterEvent(org, { type: 'config', printerId: id });
 			}
 		}
+		if (changed.length) clearPlanUnitsCache(org);
 		return { schedule, changed, skipped };
 	});

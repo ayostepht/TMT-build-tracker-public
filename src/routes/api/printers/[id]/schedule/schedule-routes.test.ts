@@ -8,6 +8,9 @@ import { GET as LIST } from '../../+server.ts';
 import { DELETE as DELETE_PRINTER } from '../+server.ts';
 import { GET, PUT } from './+server.ts';
 import { PUT as OVERRIDE } from './override/+server.ts';
+import { PATCH as PATCH_PRINTER } from '../+server.ts';
+import { POST as POST_PRINTER } from '../../+server.ts';
+import { planUnitsCacheSize, workspacePlanUnitsCached } from '#lib/server/builds/plan-units.ts';
 
 // Print planner 3a: a printer's schedule. Members read; editors and owners write; viewers 403;
 // another workspace's printer 404; validated; pruned with the printer; never in the secrets.
@@ -274,5 +277,104 @@ describe('schedule date overrides', () => {
 		await DELETE_PRINTER(ev('owner', 'pz'));
 		expect(await code(PUT(ev('owner', 'pz', { schedule: SCHED })))).toBe(404);
 		expect((await getPrinterSchedules(getDb(), 'org1')).pz).toBeUndefined();
+	});
+});
+
+// The planned printer of every plate comes from the cached live plan: anything that changes a planner
+// input must forget it, or the plan lags by the cache's 5 s.
+describe('planner cache is cleared by planner-input saves', () => {
+	const seed = async () => {
+		await workspacePlanUnitsCached(getDb(), 'org1', 'owner', null, Date.now());
+		expect(planUnitsCacheSize()).toBeGreaterThan(0);
+	};
+	const send = (as: string, id: string, method: string, body: unknown) =>
+		({
+			request: new Request('http://x.test/api', {
+				method,
+				body: JSON.stringify(body),
+				headers: { 'content-type': 'application/json' }
+			}),
+			locals: { user: { id: as } },
+			params: { id },
+			url: new URL('http://x.test/api')
+		}) as never;
+	it('schedule save, date override, printer update, create and delete', async () => {
+		await seed();
+		await PUT(ev('owner', 'pa', { schedule: SCHED }));
+		expect(planUnitsCacheSize()).toBe(0);
+		await seed();
+		await OVERRIDE(ev('owner', 'pa', { date: '2031-01-05', windows: [] }));
+		expect(planUnitsCacheSize()).toBe(0);
+		await seed();
+		expect(await code(PATCH_PRINTER(send('owner', 'pa', 'PATCH', { name: 'pa2' })))).toBe(200);
+		expect(planUnitsCacheSize()).toBe(0);
+		await seed();
+		const made = await POST_PRINTER(
+			send('owner', '', 'POST', {
+				organizationId: 'org1',
+				name: 'pn',
+				kind: 'manual',
+				host: 'manual'
+			})
+		);
+		expect(made.status).toBe(200);
+		const id = (await made.json()).printer.id;
+		expect(planUnitsCacheSize()).toBe(0);
+		await seed();
+		expect(await code(DELETE_PRINTER(send('owner', id, 'DELETE', {})))).toBe(200);
+		expect(planUnitsCacheSize()).toBe(0);
+	});
+});
+
+// "Prints TPU" is three states: true / false / not set (the key is absent; the planner then falls back to
+// the catalog default, and with none it places the plate with a "TPU not confirmed" caveat).
+describe('schedule tpu: yes / no / not set', () => {
+	const stored = async () => (await getPrinterSchedules(getDb(), 'org1'))['pt'];
+	beforeAll(async () => {
+		await getDb().insert(printers).values({
+			id: 'pt',
+			organizationId: 'org1',
+			name: 'pt',
+			kind: 'manual',
+			host: 'manual',
+			catalogId: null
+		});
+	});
+	const withPrefer = { ...SCHED, prefer: { materials: ['TPU'] } };
+
+	it('stores true and false, and null or an omitted key sets it back to not set', async () => {
+		await PUT(ev('owner', 'pt', { schedule: null }));
+		expect(await code(PUT(ev('owner', 'pt', { schedule: { ...SCHED, tpu: false } })))).toBe(200);
+		expect((await stored())!.tpu).toBe(false);
+		expect(await code(PUT(ev('owner', 'pt', { schedule: { ...SCHED, tpu: true } })))).toBe(200);
+		expect((await stored())!.tpu).toBe(true);
+		expect(await code(PUT(ev('owner', 'pt', { schedule: { ...SCHED, tpu: null } })))).toBe(200);
+		expect(await stored()).not.toHaveProperty('tpu');
+		expect(await stored()).toMatchObject({ slots: 4, changeoverMin: 10 });
+		await PUT(ev('owner', 'pt', { schedule: { ...SCHED, tpu: true } }));
+		const noTpu: Record<string, unknown> = { ...SCHED };
+		delete noTpu.tpu;
+		expect(await code(PUT(ev('owner', 'pt', { schedule: noTpu })))).toBe(200);
+		expect(await stored()).not.toHaveProperty('tpu');
+	});
+
+	it('clearing tpu keeps the saved preferences and date overrides', async () => {
+		const day = new Date(Date.now() + 3 * 86400_000).toISOString().slice(0, 10);
+		await PUT(ev('owner', 'pt', { schedule: null }));
+		await PUT(ev('owner', 'pt', { schedule: { ...withPrefer, tpu: true } }));
+		await OVERRIDE(ev('owner', 'pt', { date: day, windows: [] }));
+		// the Plan settings save sends the whole schedule without `prefer` or `overrides`
+		expect(await code(PUT(ev('owner', 'pt', { schedule: { ...SCHED, tpu: null } })))).toBe(200);
+		expect(await stored()).not.toHaveProperty('tpu');
+		expect((await stored())!.prefer).toEqual({ materials: ['TPU'] });
+		expect((await stored())!.overrides).toEqual([{ date: day, windows: [] }]);
+		await PUT(ev('owner', 'pt', { schedule: null }));
+	});
+
+	it('refuses anything but true, false or null', async () => {
+		await PUT(ev('owner', 'pt', { schedule: { ...SCHED, tpu: true } }));
+		for (const tpu of ['yes', 'true', 1, 0, [], {}])
+			expect(await code(PUT(ev('owner', 'pt', { schedule: { ...SCHED, tpu } })))).toBe(400);
+		expect((await stored())!.tpu).toBe(true); // nothing was written
 	});
 });

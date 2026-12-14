@@ -1,13 +1,14 @@
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import { inputPrinters } from '#lib/components/plan-view.ts';
 import { planInputs, stockEntries, type PlanJob, type StockEntry } from '#lib/domain/plan-input.ts';
-import type { PlanUnit } from '#lib/domain/planner.ts';
+import type { PlanUnit, PlannerPrinter } from '#lib/domain/planner.ts';
 import { first, type DbOrTx } from '../db';
 import { buildParts, builds, printRuns, printerJobs } from '../db/schema';
 import { getPlannerBuildOrder } from '../org-settings';
 import { listPublic } from '../printers/store';
 import { buildRows, type BuildRow } from './list';
-import { loadBuildView } from './view';
+import { clearLivePlan } from './plan-live';
+import { loadBuildViewPinned } from './view';
 
 /**
  * One shared plan per workspace: what the plan of one build needs to know about the workspace's OTHER
@@ -126,6 +127,23 @@ export async function workspacePlanUnits(
 	excludeId: string | null,
 	now: number
 ): Promise<WorkspacePlanUnits> {
+	const { printers: _p, ...out } = await collectPlan(db, orgId, userId, excludeId, now);
+	void _p;
+	return out;
+}
+
+/**
+ * `workspacePlanUnits` plus the planner's printers (busy until, schedule, preferences), for the live plan.
+ * Every build's view is loaded PINNED (`loadBuildViewPinned`): the units only depend on pins, and the live
+ * plan, which calls this, must never ask for itself.
+ */
+export async function collectPlan(
+	db: DbOrTx,
+	orgId: string,
+	userId: string,
+	excludeId: string | null,
+	now: number
+): Promise<WorkspacePlanUnits & { printers: PlannerPrinter[] }> {
 	// Active: not a draft (buildRows leaves drafts out), not finished. The caller's own build always counts.
 	const rows = (await buildRows(db, [orgId])).filter((r) => !r.finished || r.id === excludeId);
 	const printers = await listPublic(db, orgId);
@@ -133,6 +151,7 @@ export async function workspacePlanUnits(
 	const sec = new Map(printers.map((p) => [p.id, p.status?.remainingSec]));
 
 	const units: PlanUnit[] = [];
+	const lanePrinters = new Map<string, PlannerPrinter>();
 	const order: PlanOrderEntry[] = [];
 	const stock: StockEntry[] = [];
 	let selfPriority: number | null = null;
@@ -151,7 +170,7 @@ export async function workspacePlanUnits(
 			break;
 		}
 		scanned++;
-		const view = await loadBuildView(db, row.id, userId);
+		const view = await loadBuildViewPinned(db, row.id, userId);
 		if (!view) continue;
 		const jobRows = await db
 			.select({
@@ -172,7 +191,13 @@ export async function workspacePlanUnits(
 				remainingSec: typeof rem === 'number' && Number.isFinite(rem) ? rem : null
 			};
 		});
-		const mine = planInputs(view, planPrinters, { now, jobs }).units;
+		const made = planInputs(view, planPrinters, { now, jobs });
+		const mine = made.units;
+		for (const p of made.printers) {
+			const cur = lanePrinters.get(p.id);
+			if (!cur) lanePrinters.set(p.id, { ...p });
+			else if (p.busyUntil != null) cur.busyUntil = Math.max(cur.busyUntil ?? 0, p.busyUntil);
+		}
 		if (!mine.length) continue; // nothing left to print: not part of the plan
 		if (units.length + mine.length > MAX_PLAN_UNITS) {
 			truncated = true;
@@ -192,7 +217,14 @@ export async function workspacePlanUnits(
 		const self = rows.find((r) => r.id === excludeId);
 		if (self) order.push({ id: self.id, name: self.name, self: true });
 	}
-	return { units, selfPriority: selfPriority ?? order.length, order, truncated, stock };
+	return {
+		units,
+		selfPriority: selfPriority ?? order.length,
+		order,
+		truncated,
+		stock,
+		printers: [...lanePrinters.values()]
+	};
 }
 
 /**
@@ -290,6 +322,7 @@ export function planUnitsCacheSize(): number {
 export function clearPlanUnitsCache(orgId?: string): void {
 	generation++;
 	memo.clear(orgId ? `${orgId}\u0001` : undefined);
+	clearLivePlan(orgId);
 	if (orgId) {
 		for (const k of [...inflight.keys()]) if (k.startsWith(`${orgId}\u0001`)) inflight.delete(k);
 	} else inflight.clear();

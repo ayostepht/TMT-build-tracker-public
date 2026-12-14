@@ -3,7 +3,7 @@ import { and, asc, desc, eq, inArray, isNull, or } from 'drizzle-orm';
 import { effectivePartRoles } from '#lib/domain/design.ts';
 import { ApiError } from '../access';
 import { diskHasRoom } from '../config';
-import { loadBuildView, startedBuildIds } from '../builds/view';
+import { loadBuildViewPinned, startedBuildIds } from '../builds/view';
 import { advisoryLock, first, one, type DbOrTx } from '../db';
 import {
 	builds,
@@ -251,7 +251,7 @@ export async function createDesign(
 	if (!isObj(body)) bad('Invalid body');
 	if (typeof body.buildId !== 'string') bad('buildId is required');
 	const name = designName(body.name);
-	const view = await loadBuildView(db, body.buildId, userId);
+	const view = await loadBuildViewPinned(db, body.buildId, userId);
 	if (!view) throw new ApiError(404, 'Not found');
 	if (!view.canEdit) throw new ApiError(403, 'Your role cannot edit');
 	const roles: DesignRole[] = view.filaments.map((f) => ({

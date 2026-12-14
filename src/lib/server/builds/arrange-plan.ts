@@ -43,7 +43,7 @@ import {
 	templatePlates,
 	templatePrintGeometry
 } from '../db/schema';
-import { gramsSourceOf, loadBuildView } from './view';
+import { gramsSourceOf, loadBuildViewPinned } from './view';
 import { geometryCopiesRows, kitRunsOf, kitTotalsFromRows } from './kit-runs';
 import { detachCustomPlates } from './custom-plates';
 import { estimateArrangedPlates, loadTimeModel } from './time-model';
@@ -722,7 +722,7 @@ export async function autoRearrangeBuild(
 	buildId: string,
 	userId: string
 ): Promise<boolean> {
-	const view = await loadBuildView(tx, buildId, userId);
+	const view = await loadBuildViewPinned(tx, buildId, userId);
 	if (!view) return false;
 	return autoRearrange(
 		tx,

@@ -46,7 +46,9 @@ const mk = async () =>
 		'owner'
 	);
 const view = async (id: string) => (await loadBuildView(db, id, 'owner'))!;
-const plates = async (id: string) => JSON.stringify((await view(id)).plates);
+// The live plan's printer is not part of the arrangement: compare the plates without it.
+const plates = async (id: string) =>
+	JSON.stringify((await view(id)).plates.map((p) => ({ ...p, plannedPrinterId: undefined })));
 const move = async (id: string) =>
 	await updateBuildDesign(db, id, 'owner', { partRoles: { 'wing-left': 'primary' } });
 

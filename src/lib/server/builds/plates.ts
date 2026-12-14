@@ -86,7 +86,7 @@ import {
 	writePlan
 } from './arrange-plan';
 import { type FigureInput, ownPrinterName, writePrinterFigures } from './plan-figures';
-import { gramsSourceOf, loadBuildView } from './view';
+import { gramsSourceOf, loadBuildViewPinned } from './view';
 import {
 	clearKitThumbs,
 	customThumbRel,
@@ -1065,7 +1065,7 @@ export async function applyUpload(
 				}
 				if (b.arrange === true) {
 					// re-read the view so the arrangement sees the new data
-					const fresh = (await loadBuildView(tx, buildId, userId))!;
+					const fresh = (await loadBuildViewPinned(tx, buildId, userId))!;
 					const footprints = await loadFootprints(tx, fresh.build.templateId);
 					const plan = await planForBuild(
 						tx,
@@ -1448,7 +1448,7 @@ export async function arrangementWithPlan(
 	userId: string,
 	opts: { summary?: boolean } = {}
 ): Promise<{ info: ArrangementInfo; plan: () => Promise<Plan | null> }> {
-	const view = await loadBuildView(db, buildId, userId);
+	const view = await loadBuildViewPinned(db, buildId, userId);
 	if (!view) throw new ApiError(404, 'Not found');
 	const row = await first(db.select().from(builds).where(eq(builds.id, buildId)));
 	const raw = (

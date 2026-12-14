@@ -30,7 +30,7 @@ import {
 	type NewPiecePlate
 } from './builds/custom-pieces';
 import { livePrintingSlugs, mutateBuild } from './builds/actions';
-import { loadBuildView } from './builds/view';
+import { loadBuildViewPinned } from './builds/view';
 import { advisoryLock, first, type Db, type DbOrTx } from './db';
 import {
 	buildCustomPieces,
@@ -227,7 +227,7 @@ export async function saveToLibrary(
 		// piece and writing its `library_id`. The count below and the insert (and the "already saved?" check)
 		// must not interleave with another save in this workspace: one lock per workspace library.
 		await advisoryLock(tx, `build:${buildId}`);
-		const view = await loadBuildView(tx, buildId, userId);
+		const view = await loadBuildViewPinned(tx, buildId, userId);
 		if (!view) throw new ApiError(404, 'Not found');
 		// The workspace is read under the build lock: a move of the build (it takes the same lock) cannot
 		// change it between here and the link written below.
@@ -459,7 +459,7 @@ export async function refreshLibraryPiece(
 	const row = await db.transaction(async (tx) => {
 		await advisoryLock(tx, `build:${buildId}`); // build first, then the saved part (see saveToLibrary)
 		await advisoryLock(tx, `custom-library-row:${libId}`);
-		const view = await loadBuildView(tx, buildId, userId);
+		const view = await loadBuildViewPinned(tx, buildId, userId);
 		// the workspace is read again under the build lock: a move of the build cannot have changed it unseen
 		if (!view || view.build.organizationId !== orgId) throw new ApiError(404, 'Not found');
 		const piece = await first(

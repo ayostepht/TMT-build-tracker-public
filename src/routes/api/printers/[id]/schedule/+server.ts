@@ -1,6 +1,7 @@
 import { ApiError, requireEditor, requireMember, requireNotDemo } from '#lib/server/access.ts';
 import { readJson, requireUserId, respond } from '#lib/server/api.ts';
 import { getDb } from '#lib/server/db/index.ts';
+import { clearPlanUnitsCache } from '#lib/server/builds/plan-units.ts';
 import { validateSchedule } from '#lib/domain/schedule-windows.ts';
 import { getPrinterSchedules, savePrinterSchedule } from '#lib/server/org-settings.ts';
 import { emitPrinterEvent } from '#lib/server/printers/bus.ts';
@@ -51,8 +52,14 @@ export const PUT: RequestHandler = (event) =>
 		// A save that does not mention `overrides` (the weekly-windows sheet) keeps the saved date
 		// overrides; send `overrides: []` to clear them. The merge runs under the workspace lock.
 		const keepOverrides = !(typeof raw === 'object' && raw && 'overrides' in raw);
-		const saved = await savePrinterSchedule(db, org, event.params.id, schedule, { keepOverrides });
+		// ...and so does one that does not mention `prefer` (the preferences have their own route).
+		const keepPrefer = !(typeof raw === 'object' && raw && 'prefer' in raw);
+		const saved = await savePrinterSchedule(db, org, event.params.id, schedule, {
+			keepOverrides,
+			keepPrefer
+		});
 		if (saved.printerGone) throw new ApiError(404, 'Not found');
+		clearPlanUnitsCache(org);
 		schedule = saved.schedule;
 		emitPrinterEvent(org, { type: 'config', printerId: event.params.id });
 		return { schedule };

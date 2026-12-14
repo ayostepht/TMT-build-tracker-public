@@ -60,7 +60,8 @@ async function summariesFor(db: Db, orgId: string, userId: string): Promise<Buil
 		.orderBy(asc(builds.createdAt));
 	const summaries: BuildStatsSummary[] = [];
 	for (const { id } of ids) {
-		const view = await loadBuildView(db, id, userId);
+		// A summary never reads the planned printer: no live plan.
+		const view = await loadBuildView(db, id, userId, { livePlan: false });
 		if (view) summaries.push(buildStatsSummary(view));
 	}
 	// A slower concurrent load that started before a newer entry was stored never replaces it.

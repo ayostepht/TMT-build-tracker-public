@@ -25,7 +25,7 @@ export const POST: RequestHandler = (event) =>
 				name: event.url.searchParams.get('name')
 			},
 			async (up) => {
-				const view = await loadBuildView(db, event.params.id, userId);
+				const view = await loadBuildView(db, event.params.id, userId, { livePlan: false });
 				if (!view) throw new ApiError(404, 'Not found');
 				return await createUpload(
 					db,

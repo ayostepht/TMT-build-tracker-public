@@ -30,7 +30,7 @@ import type {
 import { materialFamily } from '#lib/filament-catalog.ts';
 import { buildTimeModel, type PlateTimeEstimate } from '#lib/domain/time-estimate.ts';
 import { hardwareModelUrl } from '../models/hardware';
-import { first, type DbOrTx } from '../db';
+import { first, type Db, type DbOrTx } from '../db';
 import { attachPlan, workspacePrinters } from './plan';
 import { attachFigures } from './plan-figures';
 import { estimateArrangedPlates } from './time-model';
@@ -145,10 +145,46 @@ export async function startedBuildIds(db: DbOrTx, buildIds: string[]): Promise<S
 	return started;
 }
 
-export async function loadBuildView(
+/**
+ * A build's view for a READ on the connection pool. Each unpinned plate carries the printer the live plan
+ * puts it on (`plan-live.ts`); pass `{ livePlan: false }` when the caller never reads
+ * `plannedPrinterId` of an unpinned plate, so it does not pay for the workspace plan. The handle must be
+ * the pool: a transaction does not type-check here (it lacks `$client`), on purpose, because the live
+ * plan loads up to 25 other views and a transaction that waited on the pool for them could, in a burst,
+ * hold every connection while each waits for one more. Inside a transaction use `loadBuildViewPinned`.
+ */
+export function loadBuildView(
+	db: Db,
+	buildId: string,
+	userId: string,
+	opts: { livePlan?: boolean } = {}
+): Promise<BuildView | null> {
+	// Belt and braces for a cast that got a transaction past the type: only a real pool (it has `$client`)
+	// may compute the live plan.
+	const pool = opts.livePlan !== false && '$client' in db ? db : null;
+	return loadView(db, buildId, userId, pool);
+}
+
+/**
+ * A build's view with SAVED pins only (`plannedPrinterId` / `plannedPinned` / `plannedPinPos` /
+ * `plannedPinAfter` of pinned rows; an unpinned plate has none). Works on the pool and inside a
+ * transaction, and never touches the live plan: this is the loader for every transaction (mutations
+ * hold one connection and must never wait for a second) and for the plan's own computation (which
+ * loads every build's view and must not recurse).
+ */
+export function loadBuildViewPinned(
 	db: DbOrTx,
 	buildId: string,
 	userId: string
+): Promise<BuildView | null> {
+	return loadView(db, buildId, userId, null);
+}
+
+async function loadView(
+	db: DbOrTx,
+	buildId: string,
+	userId: string,
+	live: Db | null
 ): Promise<BuildView | null> {
 	// Round trips dominate on a remote database, so reads that do not depend on each other go out
 	// together (`Promise.all`). Wave 1 is the build, its template and the viewer's membership in the
@@ -784,7 +820,7 @@ export async function loadBuildView(
 	// (own-workspace printers only; the three reads do not depend on each other).
 	const [planPrinters] = await Promise.all([
 		workspacePrinters(db, b.organizationId),
-		attachPlan(db, buildId, b.organizationId, plates),
+		attachPlan(db, buildId, b.organizationId, plates, live),
 		attachFigures(db, buildId, b.organizationId, plates)
 	]);
 	result.planPrinters = planPrinters;

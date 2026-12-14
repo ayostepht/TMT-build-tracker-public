@@ -10,6 +10,7 @@ import {
 	type OverrideWindow,
 	type PrinterSchedule
 } from '#lib/domain/schedule-windows.ts';
+import type { PrinterPrefs } from '#lib/domain/printer-prefs.ts';
 import { advisoryLock, first, type Db, type DbOrTx } from './db';
 import { organizationSettings, printers } from './db/schema';
 
@@ -209,37 +210,98 @@ export async function setPrinterSchedule(
 /**
  * The route's save: like `setPrinterSchedule`, but the read-modify-write sits under the per-workspace
  * lock. With `keepOverrides` the date overrides already saved replace `schedule.overrides` (a save from
- * the weekly-windows sheet must not drop them, and a concurrent override edit must not be lost). A set
- * (not a clear) checks inside the lock that the printer still belongs to the workspace and writes
- * nothing when it does not (`printerGone`), so a save racing a printer delete cannot re-create the entry.
+ * the weekly-windows sheet must not drop them, and a concurrent override edit must not be lost). With
+ * `keepPrefer` the saved printer preferences are kept the same way, even when the save clears the
+ * schedule (the entry then holds only the preferences). A set (not a clear) checks inside the lock that
+ * the printer still belongs to the workspace and writes nothing when it does not (`printerGone`), so a
+ * save racing a printer delete cannot re-create the entry.
  */
 export async function savePrinterSchedule(
 	db: Db,
 	orgId: string,
 	printerId: string,
 	schedule: PrinterSchedule | null,
-	opts: { keepOverrides?: boolean } = {}
+	opts: { keepOverrides?: boolean; keepPrefer?: boolean } = {}
 ): Promise<{ schedule: PrinterSchedule | null; printerGone: boolean }> {
 	type Saved = { schedule: PrinterSchedule | null; printerGone: boolean };
 	return upsertResult<Saved>(db, orgId, async (settings, tx) => {
-		if (!schedule) {
-			putSchedule(settings, printerId, null);
-			return { write: true, result: { schedule: null, printerGone: false } };
+		const saved =
+			opts.keepOverrides || opts.keepPrefer ? schedulesOf(settings)[printerId] : undefined;
+		let next = schedule;
+		if (next) {
+			const row = await first(
+				tx
+					.select({ id: printers.id })
+					.from(printers)
+					.where(and(eq(printers.id, printerId), eq(printers.organizationId, orgId)))
+			);
+			if (!row) return { write: false, result: { schedule: null, printerGone: true } };
+			if (opts.keepOverrides && saved?.overrides?.length)
+				next = { ...next, overrides: saved.overrides };
 		}
+		// Printer preferences belong to the printer, not to its hours: a save that does not name them keeps
+		// them, even when it clears the schedule (the entry then holds only the preferences).
+		if (opts.keepPrefer && saved?.prefer)
+			next = next
+				? { ...next, prefer: saved.prefer }
+				: { tz: saved.tz, windows: [], prefer: saved.prefer };
+		putSchedule(settings, printerId, next);
+		return { write: true, result: { schedule: next, printerGone: false } };
+	});
+}
+
+export type SavePrefsResult =
+	| { ok: true; schedule: PrinterSchedule | null; prefer: PrinterPrefs | null }
+	| { ok: false; notFound?: true; error: string };
+
+/**
+ * Set (validated preferences) or clear (null) one printer's soft preferences, inside one settings write, without
+ * touching its windows, overrides, slots, TPU or changeover. A printer with no schedule gets an entry with no
+ * windows (always attended) in `opts.tz` (a valid IANA zone, needed only then); an entry left with nothing in
+ * it after a clear is removed. The printer must belong to the workspace (checked inside the lock).
+ */
+export async function savePrinterPrefs(
+	db: Db,
+	orgId: string,
+	printerId: string,
+	prefs: PrinterPrefs | null,
+	opts: { tz?: unknown; now?: number } = {}
+): Promise<SavePrefsResult> {
+	return upsertResult<SavePrefsResult>(db, orgId, async (settings, tx) => {
+		const fail = (error: string, notFound?: true) => ({
+			write: false,
+			result: { ok: false, error, ...(notFound ? { notFound } : {}) } as SavePrefsResult
+		});
 		const row = await first(
 			tx
 				.select({ id: printers.id })
 				.from(printers)
 				.where(and(eq(printers.id, printerId), eq(printers.organizationId, orgId)))
 		);
-		if (!row) return { write: false, result: { schedule: null, printerGone: true } };
-		let next = schedule;
-		if (opts.keepOverrides) {
-			const kept = schedulesOf(settings)[printerId]?.overrides;
-			if (kept?.length) next = { ...next, overrides: kept };
-		}
-		putSchedule(settings, printerId, next);
-		return { write: true, result: { schedule: next, printerGone: false } };
+		if (!row) return fail('Not found', true);
+		const cur = schedulesOf(settings)[printerId] ?? null;
+		if (!cur && !prefs) return { write: false, result: { ok: true, schedule: null, prefer: null } };
+		let tz: string;
+		if (cur) tz = cur.tz;
+		else if (validZone(opts.tz)) tz = opts.tz;
+		else return fail('This printer has no schedule yet: send its time zone (tz).');
+		const { prefer: _old, ...rest } = cur ?? { tz, windows: [] };
+		void _old;
+		const c = validateSchedule(prefs ? { ...rest, prefer: prefs } : rest, opts.now);
+		if (!c.ok) return fail(c.error);
+		const s = c.schedule;
+		const empty =
+			!s.windows.length &&
+			!s.overrides?.length &&
+			s.slots == null &&
+			s.tpu == null &&
+			s.changeoverMin == null &&
+			!s.prefer;
+		putSchedule(settings, printerId, empty ? null : s);
+		return {
+			write: true,
+			result: { ok: true, schedule: empty ? null : s, prefer: s.prefer ?? null }
+		};
 	});
 }
 
