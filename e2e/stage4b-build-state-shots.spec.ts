@@ -1,6 +1,6 @@
 import { expect, test } from './fixtures';
-import { keepPrintedVisible, ownerWithBuild } from './helpers';
-import { chooseStatus } from './status-helpers';
+import { keepPrintedVisible, ownerWithBuild, plateBlock, rows } from './helpers';
+import { chooseStatus, loggablePlates, plateMenu, plateNo, toPrintPlates } from './status-helpers';
 
 // Visual guard for the Stage 4 second wave (build-state components). Runs only with
 // STAGE4_SHOTS=before|after; files land in the gitignored .playwright-mcp/stage4b-build-state/.
@@ -17,20 +17,14 @@ test('stage 4b build-state screenshots', async ({ page }) => {
 	await page.waitForLoadState('networkidle');
 
 	// one plate logged (Success) and one failed part run, another plate started
-	await page
-		.getByRole('button', { name: /^Log a print on plate \d+$/ })
-		.first()
-		.click();
+	const logged = await plateNo(loggablePlates(page).first());
+	await plateMenu(loggablePlates(page).first(), 'plate-log');
 	await page.getByRole('dialog').getByRole('button', { name: 'Save', exact: true }).click();
 	await expect(page.getByRole('dialog')).toBeHidden();
-	await chooseStatus(
-		page.locator('[data-testid="plate-status"][data-status="To print"]').first(),
-		'Printing'
-	);
+	await chooseStatus(toPrintPlates(page).first().getByTestId('plate-more'), 'Printing');
 	await expect(
 		page.locator('[data-testid="plate-status"][data-status="Printing"]').first()
 	).toBeVisible();
-	await page.getByTestId('plate-history-toggle').first().click();
 
 	for (const scheme of ['light', 'dark'] as const) {
 		await page.emulateMedia({ colorScheme: scheme });
@@ -45,9 +39,8 @@ test('stage 4b build-state screenshots', async ({ page }) => {
 			};
 			await page.goto(`/builds/${buildId}/print`);
 			await page.waitForLoadState('networkidle');
-			await page.getByTestId('plate-history-toggle').first().click();
-			await page
-				.locator('.row')
+			await plateMenu(plateBlock(page, logged), 'plate-history-toggle');
+			await rows(page)
 				.first()
 				.getByRole('button', { name: /^Details for / })
 				.click();
@@ -58,10 +51,7 @@ test('stage 4b build-state screenshots', async ({ page }) => {
 				await page.getByRole('button', { name: 'Done' }).click();
 			}
 			// log sheet (quick, from the Finish button)
-			await chooseStatus(
-				page.locator('[data-testid="plate-status"][data-status="Printing"]').first(),
-				'Printed'
-			);
+			await page.getByTestId('plate-log-result').first().click();
 			await shot('log-sheet');
 			await page.keyboard.press('Escape');
 			// edit sheet and delete confirmation

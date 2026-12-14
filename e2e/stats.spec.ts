@@ -390,7 +390,7 @@ test('Stats navigation: main nav link and the build and chapter section bars', a
 		'Finish',
 		'Activity',
 		'Stats',
-		'⚙ Settings'
+		'Settings'
 	]);
 	await tabs.getByRole('link', { name: 'Stats' }).click();
 	await expect(page).toHaveURL(`/builds/${buildId}/stats`);

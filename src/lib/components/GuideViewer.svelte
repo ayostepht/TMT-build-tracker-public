@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Icon from './Icon.svelte';
 	import { tick } from 'svelte';
 	import { getBuildCtx, filLabel } from './build-context.svelte.ts';
 	import { guidePageImageUrl } from '#lib/client/api.ts';
@@ -125,8 +126,12 @@
 						: ctx.view.build.templateName}</span
 				>
 			</h2>
-			<button class="gv-close" type="button" aria-label="Close guide" data-initial onclick={close}
-				>×</button
+			<button
+				class="gv-close ds-hit"
+				type="button"
+				aria-label="Close guide"
+				data-initial
+				onclick={close}><Icon name="close" size={18} /></button
 			>
 		</div>
 		<div class="gv-tabs">
@@ -199,14 +204,14 @@
 		{/if}
 		<div class="gv-foot">
 			<button class="gv-nav" type="button" disabled={index === 0} onclick={() => index--}
-				>‹ Prev</button
+				><Icon name="chevron-left" size={14} /> Prev</button
 			>
 			<span class="cap">{tab?.note ?? ''}</span>
 			<button
 				class="gv-nav"
 				type="button"
 				disabled={index >= tabs.length - 1}
-				onclick={() => index++}>Next ›</button
+				onclick={() => index++}>Next <Icon name="chevron" size={14} /></button
 			>
 		</div>
 	</dialog>
@@ -239,6 +244,9 @@
 		letter-spacing: 0;
 	}
 	.gv-close {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
 		border: 1px solid var(--line);
 		background: var(--paper);
 		border-radius: var(--r-lg);

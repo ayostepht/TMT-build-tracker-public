@@ -4,6 +4,7 @@
 	import { invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
+	import InfoTip from '#lib/components/InfoTip.svelte';
 	import { deleteBuild, updateBuild } from '#lib/client/api.ts';
 	import type { PageProps } from './$types';
 
@@ -87,13 +88,14 @@
 	{/if}
 	<div class="top">
 		<div class="titles">
-			<div class="kicker">Studio</div>
-			<h1>Play with designs, no build needed</h1>
-			<p class="muted lead">
-				A draft is a scratch copy of the kit: recolor it, change options, generate plates for your
-				printer and export a 3MF. Nothing is tracked, and drafts stay out of your build lists. When
-				you like one, make it a build.
-			</p>
+			<div class="st-title">
+				<h1>Play with designs, no build needed</h1>
+				<InfoTip label="About drafts"
+					>A draft is a scratch copy of the kit: recolor it, change options, generate plates for
+					your printer and export a 3MF. Nothing is tracked, and drafts stay out of your build
+					lists. When you like one, make it a build.</InfoTip
+				>
+			</div>
 		</div>
 		{#if data.workspaces.length && !creating}
 			<button
@@ -214,15 +216,17 @@
 
 	<div class="shared">
 		<div class="shead">
-			<h2>Shared designs</h2>
+			<div class="st-title">
+				<h2>Shared designs</h2>
+				<InfoTip label="About shared designs"
+					>Open a design and choose Use this design to start a build from it, or to copy its colors
+					into a build or draft you already have.</InfoTip
+				>
+			</div>
 			<a class="btn sm go" href={resolve('/(app)/designs')} data-testid="browse-designs"
 				>Browse the design gallery <span class="btn-arrow" aria-hidden="true">→</span></a
 			>
 		</div>
-		<p class="muted">
-			Open a design and choose Use this design to start a build from it, or to copy its colors into
-			a build or draft you already have.
-		</p>
 		{#if data.gallery.length}
 			<ul class="strip6" aria-label="Recent designs">
 				{#each data.gallery as g (g.id)}
@@ -289,14 +293,16 @@
 		justify-content: space-between;
 		flex-wrap: wrap;
 	}
+	.st-title {
+		display: flex;
+		align-items: center;
+		gap: var(--sp-3);
+	}
 	.titles {
 		display: grid;
 		gap: var(--sp-3);
 		flex: 1 1 320px;
 		min-width: 0;
-	}
-	.lead {
-		max-width: 68ch;
 	}
 	.newbtn {
 		min-height: 44px;

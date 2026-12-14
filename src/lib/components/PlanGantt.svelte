@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { colorOrToken } from '#lib/printers/safe-color.ts';
 	import type { MoveCheck } from '#lib/domain/plan-move.ts';
 	import {
 		axisTicks,
@@ -246,7 +247,7 @@
 							<div
 								class="ptl-block ptl-run"
 								class:ptl-ink-light={inkOn(b.hex) === 'light'}
-								style="{px(b.start, b.end)}; --hex:{b.hex ?? 'var(--plan-bar)'}"
+								style="{px(b.start, b.end)}; --hex:{colorOrToken(b.hex, 'var(--plan-bar)')}"
 								role="img"
 								aria-label={blockAria(b, l.name, now, tz)}
 								title="{blockAria(b, l.name, now, tz)}. Printing now: it cannot be moved."
@@ -267,7 +268,7 @@
 								class:ptl-ink-light={b.kind === 'plan' && inkOn(b.hex) === 'light'}
 								class:ptl-drag={canDrag && b.kind === 'plan'}
 								class:ptl-dragging={drag?.b.id === b.id}
-								style="{px(b.start, b.end)}; --hex:{b.hex ?? 'var(--plan-bar)'}"
+								style="{px(b.start, b.end)}; --hex:{colorOrToken(b.hex, 'var(--plan-bar)')}"
 								aria-label={blockAria(b, l.name, now, tz)}
 								title={blockTitle(b, blockAria(b, l.name, now, tz))}
 								data-testid="plan-tl-block"

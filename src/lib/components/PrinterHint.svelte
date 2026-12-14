@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Icon from './Icon.svelte';
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
 	import { printerStoreFor } from '#lib/client/printer-store.svelte.ts';
@@ -48,7 +49,9 @@
 			to follow prints automatically, or add one that is not connected to keep track of which printer
 			a plate ran on.
 		</span>
-		<button class="ph-x" type="button" aria-label="Dismiss" onclick={dismiss}>×</button>
+		<button class="ph-x ds-hit" type="button" aria-label="Dismiss" onclick={dismiss}
+			><Icon name="close" size={18} /></button
+		>
 	</p>
 {/if}
 
@@ -62,6 +65,9 @@
 		font-size: var(--fs-sm);
 	}
 	.ph-x {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
 		flex: none;
 		border: 0;
 		background: transparent;

@@ -26,8 +26,13 @@ test('design tab: move parts between slots, add a color, share a design and star
 	await expect(sheet.locator('button[data-role="soft"]')).toBeDisabled();
 	await expect(sheet).toContainText('PETG only');
 
-	// "Apply to both sides" is on by default.
+	// "Apply to both sides" is on by default. The row shows the new slot at once; wait for the save
+	// before leaving the page.
+	const saved = page.waitForResponse(
+		(r) => r.request().method() === 'PATCH' && /\/builds\/[^/]+\/design$/.test(r.url())
+	);
 	await sheet.locator('button[data-role="primary"]').click();
+	expect((await saved).ok()).toBe(true);
 	await expect(page.locator('[data-testid="part-row"][data-slug="wing-left"]')).not.toHaveText(
 		wingBefore
 	);

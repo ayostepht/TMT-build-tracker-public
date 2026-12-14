@@ -1,5 +1,6 @@
 import { expect, test } from './fixtures';
-import { keepPrintedVisible, ownerWithBuild, row } from './helpers';
+import { keepPrintedVisible, ownerWithBuild, row, rowName, rows } from './helpers';
+import { offers, openSheetOf, partBadge, plateMenu, printLog } from './status-helpers';
 
 test.use({ viewport: { width: 390, height: 844 } });
 
@@ -8,20 +9,18 @@ test('a past print log can be edited or deleted and part statuses follow', async
 	await keepPrintedVisible(page, buildId);
 	await page.getByRole('link', { name: 'Print', exact: true }).click();
 	await expect(page).toHaveURL(/\/print$/);
-	const parts = page.locator('.row');
+	const parts = rows(page);
 	const slugA = (await parts.nth(0).getAttribute('data-id')) as string;
-	const nameA = (await parts.nth(0).locator('.pbtn').innerText()).trim();
+	const nameA = await rowName(parts.nth(0));
 	const slugB = (await parts.nth(1).getAttribute('data-id')) as string;
 
 	const logSheet = page.getByRole('dialog', { name: /Log print/ });
 	const editSheet = page.getByRole('dialog', { name: 'Edit print log' });
 
 	async function logOnPart(slug: string, result: string, grams?: string) {
-		const r = row(page, slug);
-		if (!(await r.getByRole('button', { name: 'Log a print…' }).isVisible())) {
-			await r.getByRole('button', { name: /^Details for / }).click();
-		}
-		await r.getByRole('button', { name: 'Log a print…' }).click();
+		// The part's log lives in its details sheet.
+		const sheet = await openSheetOf(row(page, slug));
+		await sheet.getByRole('button', { name: 'Log a print…' }).click();
 		await expect(logSheet).toBeVisible();
 		await logSheet.getByRole('button', { name: result, exact: true }).click();
 		if (grams) await logSheet.getByLabel('Filament used (g)').fill(grams);
@@ -32,15 +31,18 @@ test('a past print log can be edited or deleted and part statuses follow', async
 	// Mistaken Success on part A -> Printed, then delete the log from the edit sheet.
 	await logOnPart(slugA, 'Success');
 	await expect(row(page, slugA)).toHaveAttribute('data-s', 'Printed');
-	await expect(row(page, slugA).locator('tbody tr')).toHaveCount(1);
+	const sheetA = await openSheetOf(row(page, slugA));
+	await expect(printLog(sheetA).locator('tbody tr')).toHaveCount(1);
 
-	await row(page, slugA).getByRole('button', { name: 'Edit entry' }).click();
+	await sheetA.getByRole('button', { name: 'Edit entry' }).click();
 	await expect(editSheet).toBeVisible();
 	const fits = await page.evaluate(() => {
-		const d = document.querySelector('dialog[open]') as HTMLElement;
+		const open = [...document.querySelectorAll<HTMLElement>('dialog[open]')];
 		return {
 			page: document.documentElement.scrollWidth <= document.documentElement.clientWidth,
-			dialog: d.scrollWidth <= d.clientWidth && d.getBoundingClientRect().width <= 390
+			dialog: open.every(
+				(d) => d.scrollWidth <= d.clientWidth && d.getBoundingClientRect().width <= 390
+			)
 		};
 	});
 	expect(fits).toEqual({ page: true, dialog: true });
@@ -62,25 +64,26 @@ test('a past print log can be edited or deleted and part statuses follow', async
 	await editSheet.getByRole('button', { name: 'Delete log' }).click();
 	await expect(editSheet).toBeHidden();
 	await expect(row(page, slugA)).toHaveAttribute('data-s', 'To print');
-	await expect(row(page, slugA).locator('tbody tr')).toHaveCount(0);
+	await expect(printLog(sheetA).locator('tbody tr')).toHaveCount(0);
 
 	// Editing grams and note on another log changes the values only.
 	await logOnPart(slugB, 'Failed', '10');
 	await expect(row(page, slugB)).toHaveAttribute('data-s', 'Reprint');
-	await row(page, slugB).getByRole('button', { name: 'Edit entry' }).click();
+	const sheetB = await openSheetOf(row(page, slugB));
+	await sheetB.getByRole('button', { name: 'Edit entry' }).click();
 	await expect(editSheet).toBeVisible();
 	await editSheet.getByLabel('Filament used (g)').fill('77');
 	await editSheet.getByLabel('Notes').fill('Stringy');
 	await editSheet.getByRole('button', { name: 'Save' }).click();
 	await expect(editSheet).toBeHidden();
-	const log = row(page, slugB).locator('tbody tr');
+	const log = printLog(sheetB).locator('tbody tr');
 	await expect(log).toHaveCount(1);
 	await expect(log).toContainText('77');
 	await expect(log).toContainText('Stringy');
 	await expect(row(page, slugB)).toHaveAttribute('data-s', 'Reprint');
 
 	// Changing the result to Success prints the part.
-	await row(page, slugB).getByRole('button', { name: 'Edit entry' }).click();
+	await sheetB.getByRole('button', { name: 'Edit entry' }).click();
 	await editSheet.getByRole('button', { name: 'Success', exact: true }).click();
 	await editSheet.getByRole('button', { name: 'Save' }).click();
 	await expect(editSheet).toBeHidden();
@@ -94,27 +97,37 @@ test('plate History on the Print tab shows the runs and deletes one after an in-
 	await keepPrintedVisible(page, buildId);
 	await page.getByRole('link', { name: 'Print', exact: true }).click();
 	// Plate is the default grouping; on a phone the Group by control lives in the Filter sheet.
-	const head = page.locator('.group-head').first();
-	const logBtn = head.getByRole('button', { name: /^Log a print on plate \d+$/ });
-	await expect(head.getByTestId('plate-history-toggle')).toHaveCount(0);
+	const head = page.locator('section[id^="plate-"]').first();
+	const plate = ((await head.getAttribute('id')) as string).replace('plate-', '');
+	const more = head.getByTestId('plate-more');
+	// The history is an item of the plate's "more" menu: none while nothing is logged.
+	expect(await offers(more, 'plate-history-toggle')).toBe(false);
 
 	// A failed and a successful run on the plate.
-	await logBtn.click();
+	await plateMenu(head, 'plate-log');
 	const sheet = page.getByRole('dialog');
 	await sheet.getByRole('button', { name: 'Failed', exact: true }).click();
 	await sheet.getByLabel('Notes').fill('Lifted at the corner');
 	await sheet.getByRole('button', { name: 'Save', exact: true }).click();
 	await expect(sheet).toBeHidden();
-	await head.getByRole('button', { name: /^Log a print on plate \d+$/ }).click();
+	await plateMenu(head, 'plate-log');
 	await sheet.getByRole('button', { name: 'Save', exact: true }).click();
 	await expect(sheet).toBeHidden();
 
-	const toggle = head.getByTestId('plate-history-toggle');
-	await expect(toggle).toHaveText('History (2)');
-	await expect(toggle).toHaveAttribute('aria-expanded', 'false');
-	await expect(page.locator('.group').first().locator('table.log')).toHaveCount(0);
-	await toggle.click();
-	const table = page.locator('.group').first().locator('table.log').first();
+	// The menu item names the count, and says Hide once the panel is open.
+	const historyItem = async () => {
+		await more.click();
+		const text = await page.getByTestId('plate-history-toggle').innerText();
+		await page.keyboard.press('Escape');
+		return text.trim();
+	};
+	await expect.poll(historyItem).toBe('Print history (2)');
+	const panel = page.getByTestId(`plate-history-${plate}`);
+	await expect(panel).toHaveCount(0);
+	await plateMenu(head, 'plate-history-toggle');
+	await expect(panel).toBeVisible();
+	await expect.poll(historyItem).toBe('Hide print history');
+	const table = panel.locator('table').first();
 	await expect(table.locator('tbody tr')).toHaveCount(2);
 	await expect(table).toContainText('Failed');
 	await expect(table).toContainText('Success');
@@ -126,7 +139,7 @@ test('plate History on the Print tab shows the runs and deletes one after an in-
 	expect(await noScroll()).toBe(true);
 	const SHOTS = process.env.HISTORY_SHOTS;
 	if (SHOTS) {
-		await page.locator('.group').first().scrollIntoViewIfNeeded();
+		await head.scrollIntoViewIfNeeded();
 		await page.evaluate(() => window.scrollBy(0, 150));
 		await page.screenshot({ path: `${SHOTS}/history-390-light.png` });
 	}
@@ -153,9 +166,12 @@ test('plate History on the Print tab shows the runs and deletes one after an in-
 	await table.getByRole('button', { name: 'Delete entry' }).first().click();
 	await page.getByRole('alertdialog').getByRole('button', { name: 'Delete log' }).click();
 	await expect(page.getByRole('dialog')).toBeHidden();
-	await expect(toggle).toHaveText('History (1)');
 	await expect(table.locator('tbody tr')).toHaveCount(1);
 	expect(nativeDialog).toBe(false);
+	// Hiding the panel brings the count back into the menu item.
+	await plateMenu(head, 'plate-history-toggle');
+	await expect(panel).toHaveCount(0);
+	await expect.poll(historyItem).toBe('Print history (1)');
 
 	if (SHOTS) {
 		await page.setViewportSize({ width: 1440, height: 900 });
@@ -184,8 +200,10 @@ test('sheets are labelled and give focus back; the status control is a keyboard 
 
 	// Status badge: a menu button named by the part and its status (text, not colour alone),
 	// operable with the keyboard: open, arrow, Enter picks; Escape closes and returns focus.
-	const first = page.locator('.row').first();
-	const badge = first.getByTestId('part-status');
+	// (a part's status badge lives in its details sheet now)
+	const first = rows(page).first();
+	const partSheet = await openSheetOf(first);
+	const badge = partBadge(partSheet);
 	await expect(badge).toHaveAttribute('aria-haspopup', 'menu');
 	await expect(badge).toHaveAttribute('aria-expanded', 'false');
 	await expect(badge).toHaveAccessibleName(/ status: To print\. Change status$/);
@@ -208,8 +226,7 @@ test('sheets are labelled and give focus back; the status control is a keyboard 
 	await expect(badge).toBeFocused();
 
 	// Log sheet: labelled, Escape returns focus to the button that opened it.
-	await first.getByRole('button', { name: /^Details for / }).click();
-	const opener = first.getByRole('button', { name: 'Log a print…' });
+	const opener = partSheet.getByRole('button', { name: 'Log a print…' });
 	await opener.focus();
 	await page.keyboard.press('Enter');
 	const sheet = page.getByRole('dialog', { name: /^Log print/ });

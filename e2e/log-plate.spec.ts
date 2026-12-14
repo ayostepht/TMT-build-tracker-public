@@ -1,5 +1,20 @@
 import { expect, test } from './fixtures';
-import { keepPrintedVisible, ownerWithBuild } from './helpers';
+import {
+	expectHidePrinted,
+	keepPrintedVisible,
+	ownerWithBuild,
+	plateBlock,
+	rows,
+	setGroupBy
+} from './helpers';
+import {
+	loggablePlates,
+	logSheet,
+	offers,
+	openPartSheet,
+	plateMenu,
+	plateNo
+} from './status-helpers';
 import type { Page } from '@playwright/test';
 
 /** Open the Print tab once the page is hydrated: an early click on the link can be lost. */
@@ -10,28 +25,29 @@ async function openPrint(page: Page) {
 	await page.waitForLoadState('networkidle');
 }
 
-/** Print tab grouped by Plate; returns the first plate group's "Log plate N printed" button and N. */
+/**
+ * Print tab grouped by Plate; returns the first plate block that still offers Log a print… (from its
+ * "more" menu), its number and `open()`, which opens the log sheet through that menu.
+ */
 async function firstPlateLog(page: Page, buildId: string) {
 	await keepPrintedVisible(page, buildId);
 	await openPrint(page);
 	await expect(page.getByTestId('ready-to-print')).toHaveCount(0);
-	await page.getByLabel('Group by').selectOption('plate');
-	const heads = page
-		.locator('.group-head')
-		.getByRole('button', { name: /^Log a print on plate \d+$/ });
-	await expect(heads.first()).toBeVisible();
-	const name = (await heads.first().getAttribute('aria-label')) as string;
-	const plate = /\d+/.exec(name)![0];
-	return { plate, button: heads.first(), name };
+	await setGroupBy(page, 'plate');
+	const first = loggablePlates(page).first();
+	await expect(first).toBeVisible();
+	const plate = await plateNo(first);
+	const block = plateBlock(page, plate);
+	return { plate, block, open: () => plateMenu(block, 'plate-log') };
 }
 
 test('Log plate printed from a plate group: one-tap Success and undo', async ({ page }) => {
 	const { buildId } = await ownerWithBuild(page);
-	const { plate, name } = await firstPlateLog(page, buildId);
-	const inHead = page.locator('.group-head').getByRole('button', { name, exact: true });
+	const { plate, block, open } = await firstPlateLog(page, buildId);
+	const more = block.getByTestId('plate-more');
 
-	await inHead.click();
-	const sheet = page.getByRole('dialog');
+	await open();
+	const sheet = logSheet(page);
 	await expect(sheet).toBeVisible();
 	// Success is preselected, so Save works straight away.
 	await expect(sheet.getByRole('button', { name: 'Success' })).toHaveAttribute(
@@ -44,13 +60,15 @@ test('Log plate printed from a plate group: one-tap Success and undo', async ({ 
 	await save.click();
 	await expect(sheet).toBeHidden();
 	await expect(page.locator('.toasts')).toContainText(`Logged plate ${plate} · Success`);
-	// The plate is done: its group no longer offers the log button.
-	await expect(inHead).toHaveCount(0);
-	await expect(page.locator('.row[data-s="Printed"]').first()).toBeVisible();
+	// The plate is done: its heading reads Printed and its menu no longer offers the log.
+	await expect(block.getByTestId('plate-status')).toHaveAttribute('data-status', 'Printed');
+	await expect.poll(() => offers(more, 'plate-log')).toBe(false);
+	await expect(rows(page, 'Printed').first()).toBeVisible();
 
 	// Undo brings the plate back.
 	await page.locator('.toasts').getByRole('button', { name: 'Undo' }).click();
-	await expect(inHead).toHaveCount(1);
+	await expect(block.getByTestId('plate-status')).not.toHaveAttribute('data-status', 'Printed');
+	await expect.poll(() => offers(more, 'plate-log')).toBe(true);
 
 	await page.getByRole('link', { name: 'Overview' }).click();
 	await expect(page.getByTestId('header-kpi-parts')).toHaveAttribute(
@@ -63,30 +81,28 @@ test('A plate run shows in the Print log of a part on that plate, tagged with th
 	page
 }) => {
 	const { buildId } = await ownerWithBuild(page);
-	const { plate, button } = await firstPlateLog(page, buildId);
-	await button.click();
-	await page.getByRole('dialog').getByRole('button', { name: 'Save', exact: true }).click();
-	await expect(page.getByRole('dialog')).toBeHidden();
+	const { plate, open } = await firstPlateLog(page, buildId);
+	await open();
+	await logSheet(page).getByRole('button', { name: 'Save', exact: true }).click();
+	await expect(logSheet(page)).toBeHidden();
 
-	const part = page
-		.locator('.row[data-s="Printed"]')
-		.filter({ hasText: `Plate ${plate}` })
-		.first();
-	await part.getByRole('button', { name: /^Details for / }).click();
-	const log = part.locator('.detail table.log');
-	await expect(log).toContainText(new RegExp(`Plate ${plate} · `));
-	await expect(part.locator('.detail .empty')).toHaveCount(0);
+	const part = plateBlock(page, plate).locator('[data-s="Printed"]').first();
+	const sheet = await openPartSheet(page, (await part.getAttribute('data-id')) as string);
+	await expect(sheet.locator('table')).toContainText(new RegExp(`Plate ${plate} · `));
+	await expect(sheet).not.toContainText('No prints logged yet');
 });
 
 test('A part detail offers Log plate printed and logs the run', async ({ page }) => {
 	await ownerWithBuild(page);
 	await openPrint(page);
-	const todo = page.locator('.row[data-s="To print"]').first();
-	await todo.getByRole('button', { name: /^Details for/ }).click();
-	const log = todo.getByRole('button', { name: /^Log a print on plate \d+$/ });
+	// Grouped by filament there is no plate heading: the part's sheet carries the plate's own control.
+	await setGroupBy(page, 'role');
+	const todo = rows(page, 'To print').first();
+	const sheet = await openPartSheet(page, (await todo.getAttribute('data-id')) as string);
+	const log = sheet.getByRole('button', { name: /^Log a print on plate \d+$/ });
 	await expect(log).toBeVisible();
 	await log.click();
-	await expect(page.getByRole('dialog').getByRole('button', { name: 'Success' })).toHaveAttribute(
+	await expect(logSheet(page).getByRole('button', { name: 'Success' })).toHaveAttribute(
 		'aria-pressed',
 		'true'
 	);
@@ -94,9 +110,9 @@ test('A part detail offers Log plate printed and logs the run', async ({ page })
 
 test('Choosing Failed does not prefill the plate grams (empty counts as 0 g)', async ({ page }) => {
 	const { buildId } = await ownerWithBuild(page, 'failedgrams');
-	const { button } = await firstPlateLog(page, buildId);
-	await button.click();
-	const sheet = page.getByRole('dialog');
+	const { open } = await firstPlateLog(page, buildId);
+	await open();
+	const sheet = logSheet(page);
 	const grams = sheet.getByLabel('Filament used (g)');
 	await sheet.getByRole('button', { name: 'Failed', exact: true }).click();
 	await expect(grams).toHaveValue('');
@@ -104,7 +120,7 @@ test('Choosing Failed does not prefill the plate grams (empty counts as 0 g)', a
 	await expect(sheet).toContainText('Left empty it counts as 0 g');
 	await sheet.getByRole('button', { name: 'Save', exact: true }).click();
 	await expect(sheet).toBeHidden();
-	await expect(page.locator('.row[data-s="Reprint"]').first()).toBeVisible();
+	await expect(rows(page, 'Reprint').first()).toBeVisible();
 });
 
 test('a plate printed during this visit stays visible, marked, until reload (Hide printed on)', async ({
@@ -113,24 +129,23 @@ test('a plate printed during this visit stays visible, marked, until reload (Hid
 	const { buildId } = await ownerWithBuild(page, 'justnow');
 	await page.goto(`/builds/${buildId}/print`);
 	await page.waitForLoadState('networkidle');
-	await page.getByLabel('Group by').selectOption('plate');
-	const log = page.getByRole('button', { name: /^Log a print on plate \d+$/ });
-	await log.first().click();
-	await page.getByRole('dialog').getByRole('button', { name: 'Save', exact: true }).click();
-	await expect(page.getByRole('dialog')).toBeHidden();
+	await setGroupBy(page, 'plate');
+	await plateMenu(loggablePlates(page).first(), 'plate-log');
+	await logSheet(page).getByRole('button', { name: 'Save', exact: true }).click();
+	await expect(logSheet(page)).toBeHidden();
 	// The build is now under way, so Printed parts are hidden by default, but not the ones just done.
-	await expect(page.getByLabel('Hide printed').first()).toBeChecked();
+	await expectHidePrinted(page, true);
 	await expect(page.getByTestId('printed-just-now').first()).toBeVisible();
 	await page.reload();
 	await expect(page.getByTestId('printed-just-now')).toHaveCount(0);
-	await expect(page.locator('.row[data-s="Printed"]')).toHaveCount(0);
+	await expect(rows(page, 'Printed')).toHaveCount(0);
 });
 
 test('A fractional slicer estimate prefills a value the field takes, and Save works untouched', async ({
 	page
 }) => {
 	const { buildId } = await ownerWithBuild(page, 'fraction');
-	const { plate, button } = await firstPlateLog(page, buildId);
+	const { plate } = await firstPlateLog(page, buildId);
 	const r = await page.request.patch(`/api/builds/${buildId}/plates/${plate}`, {
 		data: { slicerGrams: 162.52 },
 		headers: { origin: new URL(page.url()).origin }
@@ -138,9 +153,9 @@ test('A fractional slicer estimate prefills a value the field takes, and Save wo
 	expect(r.ok()).toBe(true);
 	await page.reload();
 	await page.waitForLoadState('networkidle');
-	await page.getByLabel('Group by').selectOption('plate');
-	await button.click();
-	const sheet = page.getByRole('dialog');
+	await setGroupBy(page, 'plate');
+	await plateMenu(plateBlock(page, plate), 'plate-log');
+	const sheet = logSheet(page);
 	await expect(sheet.getByLabel('Filament used (g)')).toHaveValue('162.52');
 	await sheet.getByRole('button', { name: 'Success', exact: true }).click();
 	await sheet.getByRole('button', { name: 'Save', exact: true }).click();
@@ -155,9 +170,9 @@ test('Grams that are not a number keep the sheet open with the message; a decima
 	page
 }) => {
 	const { buildId } = await ownerWithBuild(page, 'badgrams');
-	const { button } = await firstPlateLog(page, buildId);
-	await button.click();
-	const sheet = page.getByRole('dialog');
+	const { open } = await firstPlateLog(page, buildId);
+	await open();
+	const sheet = logSheet(page);
 	const grams = sheet.getByLabel('Filament used (g)');
 	const save = sheet.getByRole('button', { name: 'Save', exact: true });
 	const msg = sheet.getByText('Enter the grams as a number, 0 or more');
@@ -206,8 +221,9 @@ test('A one-part-per-run plate taken off the printer after run 1 reads Partly pr
 	await page.reload();
 	await keepPrintedVisible(page, buildId);
 	await openPrint(page);
-	await page.getByLabel('Group by').selectOption('plate');
-	await expect(
-		page.locator('.group-head', { hasText: 'Plate 13' }).getByText('Partly printed')
-	).toBeVisible();
+	await setGroupBy(page, 'plate');
+	await expect(plateBlock(page, 13).getByTestId('plate-status')).toHaveAttribute(
+		'data-status',
+		'Partly printed'
+	);
 });

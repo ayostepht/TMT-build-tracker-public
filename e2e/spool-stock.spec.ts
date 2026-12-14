@@ -1,5 +1,12 @@
 import { expect, test } from './fixtures';
-import { invite, joinViaInvite, ownerWithBuild, uniqueEmail } from './helpers';
+import {
+	filamentRow,
+	invite,
+	joinViaInvite,
+	openFilament,
+	ownerWithBuild,
+	uniqueEmail
+} from './helpers';
 import type { Browser, BrowserContext, Page } from '@playwright/test';
 
 /**
@@ -37,10 +44,13 @@ async function team(page: Page, browser: Browser) {
 }
 
 const tileOf = (page: Page) => page.getByTestId('filament-tile').first();
-const kgOf = async (tile: ReturnType<typeof tileOf>) =>
-	Number(
+/** The spools total sits in the expanded filament row: open it first. */
+const kgOf = async (tile: ReturnType<typeof tileOf>) => {
+	await openFilament(tile);
+	return Number(
 		(await tile.getByTestId('spool-total').locator('.ft-total-n').innerText()).replace(' kg', '')
 	);
+};
 /** Spare grams of a tile: negative when the badge says "short". */
 const spareOf = async (tile: ReturnType<typeof tileOf>) => {
 	const t = (await tile.getByTestId('filament-spare').innerText()).replace(/,/g, '');
@@ -129,6 +139,9 @@ test('an editor adds spools with a note, sees the history, and removes one; a vi
 		await viewer.goto(`/builds/${buildId}`);
 		await viewer.waitForLoadState('networkidle');
 		const vt = tileOf(viewer);
+		await expect(filamentRow(vt)).toBeVisible();
+		await expect(vt.getByTestId('spool-add')).toHaveCount(0);
+		await openFilament(vt);
 		await expect(vt.getByTestId('spool-total')).toBeVisible();
 		await expect(vt.getByTestId('spool-add')).toHaveCount(0);
 		await vt.getByTestId('spool-total').click();
@@ -141,6 +154,7 @@ test('an editor adds spools with a note, sees the history, and removes one; a vi
 		// The editor also gets the link to the starting spools.
 		await e.goto(`/builds/${buildId}`);
 		await e.waitForLoadState('networkidle');
+		await openFilament(tileOf(e));
 		await tileOf(e).getByTestId('spool-total').click();
 		await expect(tileOf(e).getByRole('link', { name: 'Change in Settings' })).toBeVisible();
 	} finally {
@@ -238,12 +252,8 @@ test.describe('phone', () => {
 			await page.waitForLoadState('networkidle');
 			const tile = tileOf(page);
 			// The spool controls sit behind the row on phones; open it first.
-			const head = tile.locator('.ft-head');
 			await expect(tile.getByTestId('spool-add')).toHaveCount(0);
-			await expect(async () => {
-				if ((await head.getAttribute('aria-expanded')) !== 'true') await head.click();
-				await expect(head).toHaveAttribute('aria-expanded', 'true', { timeout: 1500 });
-			}).toPass();
+			await openFilament(tile);
 			const plus = tile.getByTestId('spool-add');
 			await expect(plus).toBeVisible();
 			for (const loc of [plus, tile.getByTestId('spool-total')])

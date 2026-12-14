@@ -12,7 +12,7 @@
 {#if badge}
 	<span class="ptime meta num" title={badge.title} data-testid="plate-time" data-paced={badge.paced}
 		>{badge.main}{#if badge.base}<span class="base">{badge.paced ? ' ·' : ''} {badge.base}</span
-			>{/if}{#if badge.total}<span class="base"> · {badge.total}</span>{/if}</span
+			>{/if}{#if badge.total}<span class="base">{' · ' + badge.total}</span>{/if}</span
 	>
 {/if}
 

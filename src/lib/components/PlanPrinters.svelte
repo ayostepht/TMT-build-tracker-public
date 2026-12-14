@@ -4,6 +4,7 @@
 	import { describePrefs } from '#lib/domain/printer-prefs.ts';
 	import type { PrinterPublic } from '#lib/printers/status.ts';
 	import PrinterPrefsEditor from './PrinterPrefsEditor.svelte';
+	import Icon from './Icon.svelte';
 	import TpuSwitch, { tpuChoiceOf, tpuValueOf, type TpuChoice } from './TpuSwitch.svelte';
 	import type { PrefOptions } from './plan-prefs.ts';
 
@@ -148,6 +149,7 @@
 						<summary
 							data-testid="prefs-open"
 							aria-expanded={prefsOpen[p.id] ?? !!p.planner.schedule?.prefer}
+							><span class="ppr-chev" aria-hidden="true"><Icon name="chevron" size={14} /></span
 							>Preferences{#if p.planner.schedule?.prefer}
 								<span class="ppr-sum">
 									· {describePrefs(p.planner.schedule.prefer)}</span
@@ -244,25 +246,27 @@
 		box-sizing: border-box;
 		max-width: 100%;
 	}
-	/* Disclosure marker as generated text, swapped on [open] (as the other disclosures do): no rotated
-	   border box and no transition, so no half-turned corner while it animates. */
+	/* Native marker hidden; the chevron icon in the summary turns a quarter when the disclosure opens. */
 	.ppr-prefs > summary::-webkit-details-marker {
 		display: none;
 	}
 	.ppr-prefs > summary::marker {
 		content: '';
 	}
-	.ppr-prefs > summary::before {
-		content: '\25B8';
+	.ppr-chev {
+		display: inline-flex;
 		flex: none;
-		width: 1em;
 		margin-right: var(--sp-3);
-		font-size: 12px;
-		line-height: 1;
 		color: var(--muted);
+		transition: transform 0.15s;
 	}
-	.ppr-prefs[open] > summary::before {
-		content: '\25BE';
+	.ppr-prefs[open] > summary .ppr-chev {
+		transform: rotate(90deg);
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.ppr-chev {
+			transition: none;
+		}
 	}
 	.ppr-prefs > summary {
 		list-style: none;

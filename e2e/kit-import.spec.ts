@@ -1,4 +1,5 @@
 import { expect, newClientContext, test } from './fixtures';
+import { checkKitRowTips, checkPlacementEditor } from './kit-admin-helpers';
 import { signInAsAdmin, signUp, startBuild, uniqueEmail } from './helpers';
 import { strToU8, zipSync } from 'fflate';
 import { makeProjectThreeMf } from '../src/lib/server/threemf/fixtures';
@@ -318,6 +319,11 @@ test('add MakeGood files together: plan, one run, retry, checklist, guide mappin
 	await expect(status.getByTestId('kit-row-guide')).toContainText('3 PDF pages imported');
 	await expect(status.getByTestId('kit-row-model')).toContainText('parts rendered');
 
+	// Rows with more than one line keep the rest behind their tip; the restyled placement editor
+	// mounts now that the model exists. Nothing is saved.
+	expect(await checkKitRowTips(page)).toBeGreaterThan(0);
+	await checkPlacementEditor(page);
+
 	const res = await page.request.get(`/api/templates/${templateId}/kit-status`);
 	expect(res.status()).toBe(200);
 	expect((await res.json()).canImport).toBe(true);
@@ -443,7 +449,8 @@ test('a sliced 3MF in the kit drop zone is offered to the build plates', async (
 	await page.goto(`/builds/${buildId}`);
 	await page.waitForLoadState('networkidle');
 	await expect(page.locator('header.head')).not.toContainText('(estimate)');
-	await expect(page.locator('header.head')).toContainText('Printing time');
+	await expect(page.getByTestId('header-kpi-time')).toHaveAccessibleName(/^Printing time: /);
+	await expect(page.getByTestId('header-kpi-time')).toHaveText(/of ~[\d,.]+ h/);
 	if (shots) {
 		for (const [w, h] of [
 			[390, 844],

@@ -84,7 +84,6 @@
 	--bed-edge: #aaa498;
 	--bed-text: #655f55;
 	--scrim: rgb(20 14 6 / 0.5);
-	--scrim-strong: rgb(20 14 6 / 0.72);
 	--chart-good: #1a6fb5;
 	--chart-bad: #c0334a;
 	--chart-todo: #8f8676;
@@ -133,7 +132,7 @@
 		--bed-edge: #857e72;
 		--bed-text: #e8e3da;
 		--scrim: rgb(0 0 0 / 0.5);
-		--scrim-strong: rgb(8 6 3 / 0.72);
+		--ring-swatch: inset 0 0 0 1px rgb(240 233 220 / 0.4);
 		--chart-good: #55aef0;
 		--chart-bad: #ff7d8f;
 		--chart-todo: #7a7261;
@@ -177,7 +176,7 @@
 	--bed-edge: #857e72;
 	--bed-text: #e8e3da;
 	--scrim: rgb(0 0 0 / 0.5);
-	--scrim-strong: rgb(8 6 3 / 0.72);
+	--ring-swatch: inset 0 0 0 1px rgb(240 233 220 / 0.4);
 	--chart-good: #55aef0;
 	--chart-bad: #ff7d8f;
 	--chart-todo: #7a7261;
@@ -239,6 +238,9 @@
 	--shadow-sheet: 0 -4px 24px rgb(40 28 10 / 0.26);
 	/* 1px inner outline that keeps a pale swatch visible on a pale card */
 	--ring-swatch: inset 0 0 0 1px rgb(40 28 10 / 0.14);
+	/* the public site's swatch chips keep this light ring in every theme (no dark value on purpose:
+	   their look predates the dark --ring-swatch above) */
+	--ring-swatch-site: inset 0 0 0 1px rgb(40 28 10 / 0.14);
 	--tpu-stripe: rgb(255 255 255 / 0.28);
 }
 * {
@@ -317,41 +319,39 @@ button {
    do not reintroduce them. All names are prefixed `ds-` so they cannot collide with
    component-local class names. */
 
-/* SEGMENTED CONTROL  .ds-seg
+/* SEGMENTED CONTROL  .ds-seg  (the quiet switch)
    Markup: <div class="ds-seg" role="group" aria-label="Status">
              <button type="button" aria-pressed="true">Printed</button> ... </div>
            or role="tablist" with <button role="tab" aria-selected="true">. Children are direct
            <button>/<a> elements; the selected one is marked with aria-pressed / aria-selected /
            aria-current="true" (never with a class).
-   Modifiers: .ds-seg--fill (full width track, equal options)
-              .ds-seg--sm   (compact: --fs-sm text, tighter padding; still >= 40px tall on coarse
-                             pointers; four short options fit a 360px phone row)
-   Selected cue beyond colour: the option is raised onto the card surface with a shadow AND an inset
-   accent underline (the shadow is invisible in dark mode, the underline is not); in forced-colors
-   mode it becomes Highlight/HighlightText. */
+   Modifiers: .ds-seg--fill (full width, equal options; without it options are as wide as their words)
+              .ds-seg--sm   (compact: --fs-sm text, tighter padding; 44px tall on coarse pointers;
+                             four short options fit a 360px phone row)
+   Look: no track, no raised card, no shadow. Options are plain muted words (weight 600); the
+   selected one sits on an accent-soft pill with accent text, so the cue is a filled shape as well
+   as a colour. In forced-colors mode it becomes Highlight/HighlightText. */
 .ds-seg {
-	display: inline-grid;
-	grid-auto-flow: column;
-	grid-auto-columns: minmax(0, 1fr);
-	gap: var(--sp-2);
-	padding: var(--sp-2);
-	background: var(--accent-soft);
-	border-radius: var(--r-lg);
+	display: inline-flex;
+	gap: var(--sp-1);
 	max-width: 100%;
 }
 .ds-seg--fill {
 	display: grid;
+	grid-auto-flow: column;
+	grid-auto-columns: minmax(0, 1fr);
 	width: 100%;
 }
 .ds-seg > button,
 .ds-seg > a {
 	border: 0;
 	background: transparent;
-	color: var(--ink);
+	color: var(--muted);
 	font: 600 var(--fs-base) / 1 var(--f-body);
-	padding: var(--sp-6) var(--sp-8);
-	min-height: 40px;
-	border-radius: var(--r-md);
+	padding: var(--sp-3) var(--sp-7);
+	min-height: 36px;
+	min-width: 0;
+	border-radius: var(--r-pill);
 	cursor: pointer;
 	text-align: center;
 	text-decoration: none;
@@ -359,43 +359,41 @@ button {
 	align-items: center;
 	justify-content: center;
 }
+.ds-seg > button:hover:not(:disabled),
+.ds-seg > a:hover {
+	color: var(--ink);
+}
 .ds-seg > [aria-selected='true'],
 .ds-seg > [aria-pressed='true'],
 .ds-seg > [aria-current='true'] {
-	background: var(--card);
-	box-shadow: var(--shadow-1);
+	background: var(--accent-soft);
 	color: var(--accent);
-	box-shadow:
-		var(--shadow-1),
-		inset 0 -2px 0 var(--accent);
 }
 .ds-seg > button:disabled {
 	opacity: 0.55;
 	cursor: default;
 }
-.ds-seg--sm {
-	padding: var(--sp-1);
-	gap: var(--sp-1);
-}
 .ds-seg--sm > button,
 .ds-seg--sm > a {
 	font-size: var(--fs-sm);
-	padding: var(--sp-4) var(--sp-3);
-	min-height: 32px;
+	padding: var(--sp-2) var(--sp-5);
+	min-height: 28px;
 	min-width: 0;
 	overflow-wrap: anywhere;
 }
 @media (pointer: coarse) {
+	.ds-seg > button,
+	.ds-seg > a {
+		min-height: 44px;
+	}
 	.ds-seg--sm > button,
 	.ds-seg--sm > a {
-		min-height: 40px;
+		min-height: 44px;
 	}
 }
 @media (forced-colors: active) {
 	.ds-seg {
-		border: 1px solid CanvasText;
 		forced-color-adjust: none;
-		background: Canvas;
 	}
 	.ds-seg > button,
 	.ds-seg > a {
@@ -408,7 +406,6 @@ button {
 		background: Highlight;
 		color: HighlightText;
 		border-color: HighlightText;
-		box-shadow: none;
 	}
 	.ds-seg > button:disabled {
 		color: GrayText;
@@ -421,6 +418,141 @@ button {
 		background: Highlight;
 		color: HighlightText;
 		forced-color-adjust: none;
+	}
+	.ds-state::before {
+		background: CanvasText;
+	}
+	.ds-state--todo::before {
+		background: none;
+		border-color: CanvasText;
+	}
+}
+
+/* STATE WORD  .ds-state
+   Markup: <span class="ds-state ds-state--run">Printing</span>. Tones: --run --ok --bad --warn
+   --todo (neutral, hollow dot). A status as a small dot plus the word, for places that used a tinted
+   pill only to say a status. The word always carries the state; the dot is decoration. Use
+   .ds-badge when the label needs a container (counts, links, toggles). */
+.ds-state {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--sp-3);
+	font: 600 var(--fs-sm) / 1.3 var(--f-body);
+	white-space: nowrap;
+}
+.ds-state::before {
+	content: '';
+	flex: none;
+	box-sizing: border-box;
+	width: 8px;
+	height: 8px;
+	border-radius: 50%;
+	background: currentColor;
+}
+.ds-state--run {
+	color: var(--run);
+}
+.ds-state--ok {
+	color: var(--ok);
+}
+.ds-state--bad {
+	color: var(--bad);
+}
+.ds-state--warn {
+	color: var(--warn);
+}
+.ds-state--todo {
+	color: var(--muted);
+}
+.ds-state--todo::before {
+	background: none;
+	border: 1.5px solid currentColor;
+}
+
+/* RULED LIST  .ds-rules (+ __head, __row, __sub) and .ds-facts
+   One flush card whose children are hairline-separated lines, instead of a card per row.
+   Markup: <section class="ds-rules">
+             <header class="ds-rules__head"><h3>Plate 1</h3><span class="ds-facts">...</span></header>
+             <button type="button" class="ds-rules__row" aria-expanded="false">...</button>
+             <div class="ds-rules__sub">expanded content</div>
+             <div class="ds-rules__row">...</div>
+           </section>
+   __head   header line: flex, wraps, no divider above it.
+   __row    one line, min 38px (46px on coarse pointers); works on div, li, a or button (a button or
+            link row gets a hover tint and the full width). Layout inside the row is the caller's
+            (set display:grid in a component class for columns). A hairline separates it from the
+            previous sibling.
+   __sub    inset area under an expanded row: slightly tinted, hairline above, no dashed border.
+   .ds-facts  muted 13px inline facts with gaps and tabular numerals; items may wrap. */
+.ds-rules {
+	background: var(--card);
+	border: 1px solid var(--line);
+	border-radius: var(--r-lg);
+	overflow: clip;
+	min-width: 0;
+}
+.ds-rules__head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--sp-1) var(--sp-7);
+	padding: var(--sp-4) var(--sp-4) var(--sp-4) var(--sp-7);
+	min-width: 0;
+}
+.ds-rules__row {
+	box-sizing: border-box;
+	display: flex;
+	align-items: center;
+	gap: var(--sp-5);
+	width: 100%;
+	min-height: 38px;
+	padding: var(--sp-2) var(--sp-5) var(--sp-2) var(--sp-7);
+	border: 0;
+	border-top: 1px solid var(--line);
+	background: none;
+	color: inherit;
+	font: inherit;
+	text-align: left;
+	text-decoration: none;
+	min-width: 0;
+}
+.ds-rules > .ds-rules__row:first-child {
+	border-top: 0;
+}
+button.ds-rules__row,
+a.ds-rules__row {
+	cursor: pointer;
+}
+button.ds-rules__row:hover:not(:disabled),
+a.ds-rules__row:hover {
+	background: color-mix(in srgb, var(--accent-soft) 45%, transparent);
+}
+.ds-rules__sub {
+	border-top: 1px solid var(--line);
+	padding: var(--sp-3) var(--sp-7) var(--sp-5);
+	background: color-mix(in srgb, var(--paper) 55%, var(--card));
+	min-width: 0;
+}
+.ds-facts {
+	display: inline-flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--sp-1) var(--sp-5);
+	min-width: 0;
+	color: var(--muted);
+	font-size: var(--fs-sm);
+	font-variant-numeric: tabular-nums;
+}
+@media (pointer: coarse) {
+	.ds-rules__row {
+		min-height: 46px;
+	}
+}
+@media (forced-colors: active) {
+	.ds-rules,
+	.ds-rules__row,
+	.ds-rules__sub {
+		border-color: CanvasText;
 	}
 }
 
@@ -561,6 +693,7 @@ button.ds-badge[aria-pressed='true']:hover:not(:disabled) {
 	top: 0;
 	z-index: 1;
 	background: var(--card);
+	border-bottom: 1px solid var(--line);
 }
 .ds-modal__foot {
 	display: flex;
@@ -588,14 +721,6 @@ button.ds-badge[aria-pressed='true']:hover:not(:disabled) {
 }
 
 /* ---- app shell ---- */
-.wrap {
-	max-width: 1080px;
-	margin: 0 auto;
-	padding: var(--sp-9) var(--sp-8) 64px;
-	display: grid;
-	grid-template-columns: minmax(0, 1fr);
-	gap: var(--sp-9);
-}
 .topbar {
 	display: flex;
 	align-items: center;
@@ -622,6 +747,16 @@ button.ds-badge[aria-pressed='true']:hover:not(:disabled) {
 	text-transform: uppercase;
 	color: var(--muted);
 	margin-bottom: var(--sp-3);
+}
+/* App mark + name above a sign-in or legal card; the wordmark voice of the top bar's .brand. */
+.brand-lockup {
+	display: flex;
+	align-items: center;
+	gap: var(--sp-4);
+	font: 700 var(--fs-lg)/1 var(--f-display);
+	letter-spacing: 0.02em;
+	color: var(--ink);
+	margin-bottom: var(--sp-5);
 }
 /* .card is defined with .ds-card in the shared primitives above. */
 a {
@@ -999,7 +1134,8 @@ a.pill-link {
 	height: 30px;
 	border-radius: 50%;
 	flex: none;
-	border: 2px solid var(--line);
+	border: 0;
+	box-shadow: var(--ring-swatch);
 }
 .sw.tpu {
 	background-image: repeating-linear-gradient(
@@ -1054,19 +1190,6 @@ a.pill-link {
 	transform: translateX(-50%) rotate(110deg);
 }
 
-/* toolbar */
-.toolbar {
-	display: flex;
-	flex-wrap: wrap;
-	gap: var(--sp-5) var(--sp-8);
-	align-items: center;
-	position: sticky;
-	top: 52px;
-	z-index: 5;
-	background: var(--paper);
-	padding: var(--sp-5) 0;
-	border-bottom: 1px solid var(--line);
-}
 .chips {
 	display: flex;
 	flex-wrap: wrap;
@@ -1077,7 +1200,8 @@ a.pill-link {
 	width: 10px;
 	height: 10px;
 	border-radius: 50%;
-	border: 1px solid var(--line);
+	border: 0;
+	box-shadow: var(--ring-swatch);
 	display: inline-block;
 	flex: none;
 }
@@ -1088,25 +1212,8 @@ a.pill-link {
 		transparent 2px 5px
 	) !important;
 }
-.tog {
-	display: flex;
-	align-items: center;
-	gap: var(--sp-3);
-	font-size: var(--fs-sm);
-	color: var(--muted);
-}
-.tog select {
-	padding: var(--sp-2) var(--sp-3);
-	border-radius: var(--r-md);
-	border: 1px solid var(--field-line);
-	background: var(--card);
-}
 
-/* groups and rows */
-.group {
-	display: grid;
-	gap: var(--sp-4);
-}
+/* groups */
 .group-head {
 	display: flex;
 	align-items: baseline;
@@ -1117,14 +1224,6 @@ a.pill-link {
 .meta {
 	font-size: var(--fs-sm);
 	color: var(--muted);
-}
-.rows {
-	display: grid;
-	gap: var(--sp-3);
-}
-.group,
-.row {
-	scroll-margin-top: 72px;
 }
 .flash {
 	outline: 3px solid var(--accent);
@@ -1146,57 +1245,10 @@ a.pill-link {
 		animation: none;
 	}
 }
-.row {
-	background: var(--card);
-	border: 1px solid var(--line);
-	border-left: 5px solid var(--line);
-	border-radius: var(--r-lg);
-}
-.row[data-s='Printing'] {
-	border-left-color: var(--run);
-}
-.row[data-s='Printed'] {
-	border-left-color: var(--ok);
-}
-.row[data-s='Reprint'] {
-	border-left-color: var(--bad);
-}
-.row-main {
-	display: grid;
-	grid-template-columns: minmax(0, 1.4fr) minmax(0, 1.6fr) auto auto;
-	gap: var(--sp-5) var(--sp-7);
-	align-items: center;
-	padding: var(--sp-5) var(--sp-6);
-}
 .pname {
 	font-weight: 600;
 }
-.psub {
-	font-size: var(--fs-xs);
-	color: var(--muted);
-	display: flex;
-	gap: var(--sp-4);
-	flex-wrap: wrap;
-	align-items: center;
-}
-.settings {
-	display: flex;
-	flex-wrap: wrap;
-	gap: var(--sp-2);
-}
 
-.more {
-	border: 1px solid var(--line);
-	background: var(--paper);
-	border-radius: var(--r-md);
-	width: 34px;
-	height: 30px;
-	font-size: var(--fs-md);
-}
-.more[aria-expanded='true'] {
-	background: var(--accent-soft);
-	color: var(--accent);
-}
 .detail {
 	border-top: 1px dashed var(--line);
 	padding: var(--sp-6);
@@ -1264,6 +1316,9 @@ a.pill-link {
 	font-weight: 500;
 }
 .log .x {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
 	border: 0;
 	background: none;
 	color: var(--muted);
@@ -1338,23 +1393,6 @@ a.pill-link {
 	flex-wrap: wrap;
 	margin-bottom: var(--sp-6);
 }
-.pbtn {
-	border: 0;
-	background: none;
-	padding: 0;
-	font: inherit;
-	font-weight: 600;
-	color: var(--ink);
-	text-align: left;
-	text-decoration: underline;
-	text-decoration-color: var(--line);
-	text-underline-offset: 3px;
-	text-decoration-thickness: 2px;
-}
-.pbtn:hover {
-	text-decoration-color: var(--accent);
-	color: var(--accent);
-}
 
 /* now printing */
 .now {
@@ -1372,35 +1410,6 @@ a.pill-link {
 	gap: var(--sp-6);
 }
 
-.now-head {
-	display: flex;
-	justify-content: space-between;
-	gap: var(--sp-5);
-	flex-wrap: wrap;
-	align-items: flex-start;
-}
-.now-head h3 {
-	font-size: var(--fs-xl);
-}
-.now-plate {
-	font: 600 var(--fs-xs)/1 var(--f-body);
-	letter-spacing: 0.08em;
-	text-transform: uppercase;
-	color: var(--run);
-	display: flex;
-	gap: var(--sp-4);
-	align-items: center;
-	margin-bottom: var(--sp-2);
-}
-
-.now-meta {
-	display: flex;
-	gap: var(--sp-4);
-	align-items: center;
-	font-size: var(--fs-sm);
-	color: var(--muted);
-	flex-wrap: wrap;
-}
 .now-parts {
 	display: flex;
 	flex-wrap: wrap;
@@ -1416,91 +1425,6 @@ a.pill-link {
 .now-part:hover {
 	border-color: var(--accent);
 	color: var(--accent);
-}
-.now-step {
-	display: grid;
-	gap: var(--sp-4);
-	background: var(--paper);
-	border-radius: var(--r-lg);
-	padding: var(--sp-5);
-}
-.now-step-title {
-	font: 600 var(--fs-xs)/1 var(--f-body);
-	letter-spacing: 0.06em;
-	text-transform: uppercase;
-	color: var(--muted);
-}
-.now-grid {
-	display: grid;
-	grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr);
-	gap: var(--sp-4);
-}
-.now-grid label,
-.now-fin,
-.now-lab {
-	min-width: 0;
-	display: grid;
-	gap: var(--sp-2);
-	font-size: var(--fs-xs);
-	color: var(--muted);
-}
-.now-fin {
-	grid-template-columns: auto 1fr auto;
-	align-items: center;
-	gap: var(--sp-4);
-}
-.now-grid input,
-.now-fin input,
-.now-lab input {
-	width: 100%;
-	padding: var(--sp-3) var(--sp-4);
-	border: 1px solid var(--field-line);
-	border-radius: var(--r-md);
-	background: var(--card);
-	font-size: var(--fs-md);
-	font-variant-numeric: tabular-nums;
-	min-width: 0;
-	max-width: 100%;
-	box-sizing: border-box;
-}
-/* iOS Safari gives datetime-local its own intrinsic width and centres the text; let the grid size it. */
-.now-grid input[type='datetime-local'] {
-	-webkit-appearance: none;
-	appearance: none;
-	min-height: 34px;
-	text-align: left;
-}
-.now-grid input[type='datetime-local']::-webkit-date-and-time-value {
-	text-align: left;
-	min-width: 0;
-}
-.now-timer {
-	font-size: var(--fs-sm);
-	color: var(--muted);
-	font-variant-numeric: tabular-nums;
-}
-.now-elapsed {
-	color: var(--run);
-	font-weight: 600;
-	font-size: var(--fs-base);
-}
-.now-form {
-	margin-top: 0;
-	grid-template-columns: 1fr 1fr;
-}
-.now-form input,
-.now-form select {
-	padding: var(--sp-4) var(--sp-4);
-	font-size: var(--fs-md);
-}
-.now-foot {
-	display: flex;
-	justify-content: space-between;
-	align-items: center;
-	gap: var(--sp-5);
-	font-size: var(--fs-xs);
-	color: var(--muted);
-	flex-wrap: wrap;
 }
 .now .empty {
 	background: var(--card);
@@ -1585,20 +1509,6 @@ label.field select {
 	}
 }
 @media (max-width: 760px) {
-	.now-grid {
-		grid-template-columns: 1fr 1fr;
-	}
-	.now-grid label:first-child {
-		grid-column: 1 / -1;
-	}
-	.row-main {
-		grid-template-columns: minmax(0, 1fr) auto;
-	}
-	.settings {
-		grid-column: 1 / -1;
-		order: 3;
-	}
-
 	.detail {
 		grid-template-columns: minmax(0, 1fr);
 	}
@@ -1621,14 +1531,7 @@ label.field select {
 		justify-self: start;
 	}
 
-	.toolbar {
-		top: 48px;
-	}
 	/* >=40px tap targets on phones */
-	.more {
-		width: 44px;
-		height: 40px;
-	}
 	button.ds-badge,
 	a.ds-badge,
 	.btn,
@@ -1640,16 +1543,9 @@ label.field select {
 		min-width: 40px;
 		min-height: 40px;
 	}
-	.tog {
-		min-height: 40px;
-	}
-	.tog select,
 	.chapter select,
 	.logform input,
 	.logform select,
-	.now-grid input,
-	.now-fin input,
-	.now-lab input,
 	.slicer-in input,
 	.spools input {
 		min-height: 40px;
@@ -1695,17 +1591,20 @@ label.field input[type='file'] {
    0 on desktop, on phones without a build bar and while the build tab bar is absent). Anything that
    is fixed or sticky to the bottom on a phone should sit at `bottom: var(--bottom-bar-h)`.
    The bar is `nav.tabs[data-bottom]` (TabBar.svelte), fixed at z-index 20: dialogs and overlays
-   (z-index 50+) cover it. */
+   (z-index 50+) cover it.
+   --palette-bar-h (set on the root by PalettePanel.svelte while its sticky Apply / Cancel bar is
+   shown, measured with a ResizeObserver, removed with the bar): the bar's real height. It is the
+   second bottom layer, sitting at `bottom: var(--bottom-bar-h)`, and only the phone scroll padding
+   below adds it, so desktop is unchanged. */
 :root {
 	--bottom-bar-h: 0px;
 }
 @media (max-width: 760px) {
 	:root:has(nav.tabs[data-bottom]) {
 		--bottom-bar-h: calc(56px + env(safe-area-inset-bottom, 0px));
-	}
-	/* The tab bar no longer pins under the header on phones, so the sticky Print toolbar sits at the top. */
-	:root:has(nav.tabs[data-bottom]) .toolbar {
-		top: 0;
+		/* Keep scrolled-to targets (scrollIntoView, #anchors, keyboard focus, find) above the bar.
+		   Also clears the palette Apply / Cancel bar while it is shown. Only while the bar is present, so desktop and bar-less phone pages keep the default. */
+		scroll-padding-bottom: calc(var(--bottom-bar-h) + var(--palette-bar-h, 0px) + var(--sp-3));
 	}
 }
 
@@ -1715,6 +1614,23 @@ label.field input[type='file'] {
    over the phone-width 40px rules above. The phone-width query covers touch emulation that
    reports a fine pointer. */
 @media (pointer: coarse), (max-width: 760px) {
+	/* .ds-hit: an icon-only close or dismiss button keeps its look and gets a 44px hit box (an ::after
+	   centred on it, never smaller than the button). Callers keep a gap of at least 8px to neighbours. */
+	.ds-hit {
+		position: relative;
+	}
+	.ds-hit::after {
+		content: '';
+		position: absolute;
+		inset: 50% auto auto 50%;
+		width: max(100%, 44px);
+		height: max(100%, 44px);
+		transform: translate(-50%, -50%);
+	}
+	.log .x {
+		min-width: 44px;
+		min-height: 44px;
+	}
 	.btn,
 	.btn.sm {
 		box-sizing: border-box;

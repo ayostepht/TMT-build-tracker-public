@@ -498,7 +498,7 @@ export function kitChecklist(s: KitStatusDto): ChecklistRow[] {
 			);
 		if (m.unplaced.length)
 			hints.push(
-				`${names(m.unplaced)} ${m.unplaced.length === 1 ? 'is' : 'are'} not placed yet: nudge in Advanced: part placement.`
+				`${names(m.unplaced)} ${m.unplaced.length === 1 ? 'is' : 'are'} not placed yet: nudge in Part placement.`
 			);
 		const none = partsWithoutPreview(m);
 		if (none)

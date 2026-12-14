@@ -1,4 +1,6 @@
 <script lang="ts">
+	import Icon from './Icon.svelte';
+	import { colorOrToken } from '#lib/printers/safe-color.ts';
 	import type { PlanRow } from '#lib/domain/planner.ts';
 	import type { PlanLive } from './plan-live.svelte.ts';
 	import type { MoveFlow } from './plan-move-flow.svelte.ts';
@@ -106,7 +108,10 @@
 	{#if b && block}
 		<header class="ds-modal__head ptl-pop-head">
 			{#if view === 'main'}
-				<span class="ptl-pop-chip" style:background={b.hex ?? 'var(--ptl-other)'} aria-hidden="true"
+				<span
+					class="ptl-pop-chip"
+					style:background={colorOrToken(b.hex, 'var(--ptl-other)')}
+					aria-hidden="true"
 				></span>
 			{:else}
 				<button
@@ -117,8 +122,11 @@
 				>
 			{/if}
 			<h2 id="{uid}-t">{title}</h2>
-			<button class="ptl-pop-x" type="button" aria-label="Close" onclick={() => (block = null)}
-				>×</button
+			<button
+				class="ptl-pop-x ds-hit"
+				type="button"
+				aria-label="Close"
+				onclick={() => (block = null)}><Icon name="close" size={22} /></button
 			>
 		</header>
 		<div class="ds-modal__body ptl-pop-body">
@@ -276,6 +284,9 @@
 		box-shadow: inset 0 0 0 1px var(--ptl-edge);
 	}
 	.ptl-pop-x {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
 		border: 0;
 		background: transparent;
 		color: var(--muted);

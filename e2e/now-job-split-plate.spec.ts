@@ -1,13 +1,13 @@
 import { withE2eDb } from './db';
 import { expect, test } from './fixtures';
-import { keepPrintedVisible, ownerWithBuild } from './helpers';
+import { keepPrintedVisible, ownerWithBuild, plateBlock } from './helpers';
 import type { Locator, Page } from '@playwright/test';
 
 /**
  * A live linked printer job always has a "Now printing" card on the Overview: the normal card while one
  * of its plate's parts is Printing (the second plate of a part split over two plates included), a
  * "job-only" card (the `now-job-only` sentence, the live printer tile with "Not this plate", no plate
- * status control, no "Sent to printer" step, no "Started" input) once the plate was logged while the
+ * status control, no run line, no "Started" input) once the plate was logged while the
  * printer kept running.
  *
  * How the job exists: this edition has only OctoEverywhere link printers and "Not connected" printers,
@@ -151,7 +151,7 @@ async function expectJobOnly(card: Locator) {
 	await expect(card.getByTestId('printer-live')).toContainText('Split Centauri');
 	await expect(card.getByTestId('live-pct')).toHaveText('42%');
 	await expect(card.locator('.plate-control')).toHaveCount(0);
-	await expect(card).not.toContainText('Sent to printer');
+	await expect(card.getByTestId('now-run-line')).toHaveCount(0);
 	await expect(card.getByLabel('Started')).toHaveCount(0);
 }
 
@@ -173,7 +173,8 @@ test("a job on the second plate of a split part is that plate's normal Now print
 	await expect(card.getByTestId('printer-live')).toBeVisible({ timeout: 20_000 });
 	await expect(card).toContainText(`${PIECES_B.length} of ${N} pieces`);
 	await expect(card).not.toContainText(`${PIECES_A.length} of ${N} pieces`);
-	await expect(card).toContainText('Sent to printer');
+	// The run sentence (it replaced the "Sent to printer" step) is there while parts are on the printer.
+	await expect(card.getByTestId('now-run-line')).toContainText('Started');
 	await expect(card.locator('.plate-control')).toBeVisible();
 
 	// Print tab: plate 18's harness row is Printing, plate 17's is not.
@@ -186,11 +187,7 @@ test("a job on the second plate of a split part is that plate's normal Now print
 	}, buildId);
 	await page.goto(`/builds/${buildId}/print`);
 	await page.waitForLoadState('networkidle');
-	const harnessRow = (n: number) =>
-		page
-			.locator('.group')
-			.filter({ has: page.locator('.group-head', { hasText: heading(n) }) })
-			.locator(`.row[data-id="${SLUG}"]`);
+	const harnessRow = (n: number) => plateBlock(page, n).locator(`[data-id="${SLUG}"][data-s]`);
 	await expect(harnessRow(B)).toHaveAttribute('data-s', 'Printing');
 	await expect(harnessRow(A)).not.toHaveAttribute('data-s', 'Printing');
 });

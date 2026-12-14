@@ -1,6 +1,6 @@
 import { expect, test } from './fixtures';
-import { keepPrintedVisible, ownerWithBuild, row } from './helpers';
-import { chooseExtra, confirmWhere, offers } from './status-helpers';
+import { keepPrintedVisible, ownerWithBuild, row, setGroupBy } from './helpers';
+import { badgeOf, chooseExtra, confirmWhere, offers } from './status-helpers';
 import type { Locator, Page } from '@playwright/test';
 
 /**
@@ -51,9 +51,9 @@ async function openPrint(page: Page, buildId: string) {
 	await keepPrintedVisible(page, buildId);
 	await page.goto(`/builds/${buildId}/print`);
 	await page.waitForLoadState('networkidle');
-	await page.getByLabel('Group by').selectOption('plate');
-	// Plate 18 holds one part: the part row's badge is its status control (the heading has none).
-	const h = page.locator(`.row[data-id="${HARNESS}"]`);
+	await setGroupBy(page, 'plate');
+	// Plate 18 holds one part: the part's badge in its details sheet stands for the plate.
+	const h = row(page, HARNESS);
 	await expect(h).toBeVisible();
 	return h;
 }
@@ -61,7 +61,7 @@ async function openPrint(page: Page, buildId: string) {
 /** Picks the first three pieces in the picker and confirms. */
 async function pickSome(page: Page, buildId: string): Promise<Locator> {
 	const h = await openPrint(page, buildId);
-	await chooseExtra(h.getByTestId('part-status'), 'part-print-some');
+	await chooseExtra(await badgeOf(h), 'part-print-some');
 	const dlg = h.getByTestId('piece-pick');
 	await expect(dlg).toBeVisible();
 	const items = dlg.getByTestId('piece-pick-item');
@@ -95,7 +95,7 @@ test('Some pieces with a printer: Where is it printing names the pieces, then on
 		`0/${N} pieces · 3 printing`
 	);
 	expect((await view(page, buildId)).state[HARNESS].printingComps).toEqual(PICKED);
-	await expect.poll(() => offers(h.getByTestId('part-status'), 'part-print-some')).toBe(false);
+	await expect.poll(async () => offers(await badgeOf(h), 'part-print-some')).toBe(false);
 	// A not-connected printer queues nothing.
 	expect((await jobs(page, buildId)).expected).toHaveLength(0);
 });

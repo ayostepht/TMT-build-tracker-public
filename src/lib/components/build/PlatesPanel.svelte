@@ -1,4 +1,5 @@
 <script lang="ts">
+	import InfoTip from '#lib/components/InfoTip.svelte';
 	import { page } from '$app/state';
 	import { printersHrefFor } from '#lib/workspace-links.ts';
 	import { layoutBedLabel } from '#lib/printers/layout-bed.ts';
@@ -575,12 +576,14 @@
 	{#if ctx.canEdit && !uploading}
 		<section class="card sliced-card" aria-label="Use my own sliced file">
 			<div class="sliced-text">
-				<h2>Use my own sliced file</h2>
-				<p class="muted">
-					A .3mf or .gcode.3mf from your slicer: real print times and grams. Use its plates as they
-					are, or use it as a print template for your own plates. You can also drop the file
-					anywhere on this page.
-				</p>
+				<div class="sliced-title">
+					<h2>Use my own sliced file</h2>
+					<InfoTip label="About your own sliced file"
+						>A .3mf or .gcode.3mf from your slicer: real print times and grams. Use its plates as
+						they are, or use it as a print template for your own plates. You can also drop the file
+						anywhere on this page.</InfoTip
+					>
+				</div>
 			</div>
 			<button class="btn" type="button" data-testid="use-own-sliced" onclick={openUpload}
 				>Choose a sliced file…</button
@@ -590,12 +593,14 @@
 	{#if canAddCustom && !addingCustom}
 		<section class="card sliced-card" aria-label="Add a custom part" data-testid="custom-card">
 			<div class="sliced-text">
-				<h2>Add a custom part</h2>
-				<p class="muted">
-					An accessory or beta replacement that is not in the kit, such as a one-piece push handle
-					or a cup holder: its own .3mf, kept as sliced, with its time and grams counted in this
-					build.
-				</p>
+				<div class="sliced-title">
+					<h2>Add a custom part</h2>
+					<InfoTip label="About custom parts"
+						>An accessory or beta replacement that is not in the kit, such as a one-piece push
+						handle or a cup holder: its own .3mf, kept as sliced, with its time and grams counted in
+						this build.</InfoTip
+					>
+				</div>
 				{#if demo}
 					<p class="muted" data-testid="custom-card-demo">
 						Adding your own file is not available in the demo. Sign in to use your own account.
@@ -1545,10 +1550,16 @@
 		flex: 1 1 260px;
 		min-width: 0;
 	}
+	.sliced-title {
+		display: flex;
+		align-items: center;
+		gap: var(--sp-2);
+	}
 	.sliced-text h2 {
 		margin: 0 0 var(--sp-1);
 		font-size: var(--fs-lg);
 	}
+	/* the demo's note under the custom-part title */
 	.sliced-text p {
 		margin: 0;
 		font-size: var(--fs-sm);

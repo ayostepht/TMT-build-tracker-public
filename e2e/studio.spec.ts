@@ -24,7 +24,7 @@ test('studio: draft, recolor, plates, hidden from builds, make it a build', asyn
 	await expect(page.getByTestId('draft-badge')).toHaveText('Draft');
 	await expect(page.getByTestId('make-build')).toBeVisible();
 	const tabs = page.getByRole('navigation', { name: 'Build sections' });
-	await expect(tabs.getByRole('link')).toHaveText(['Design', 'Files', '⚙ Settings']);
+	await expect(tabs.getByRole('link')).toHaveText(['Design', 'Files', 'Settings']);
 	await expect(page.getByText('Draft 1').first()).toBeVisible();
 	await page.screenshot({ path: `${SHOTS}/e2e-draft-design.png` });
 

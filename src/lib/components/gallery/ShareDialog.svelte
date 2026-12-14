@@ -91,6 +91,11 @@
 		gap: var(--sp-4);
 		min-width: 0;
 	}
+	/* the gallery keeps its pre-refresh swatch edge (a --line border, not the refresh's inner ring) */
+	.gal-sw-row :global(.mini) {
+		border: 1px solid var(--line);
+		box-shadow: none;
+	}
 	.gal-note {
 		font-size: var(--fs-sm);
 	}

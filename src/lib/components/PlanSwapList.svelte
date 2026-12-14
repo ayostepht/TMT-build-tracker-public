@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { colorOrToken } from '#lib/printers/safe-color.ts';
 	import type { SwapSuggestion } from '#lib/domain/plan-move.ts';
 	import { durLabel, whenLabel } from './plan-view.ts';
 	import { swapDiffLabel, swapDiffWords } from './plan-move-ui.ts';
@@ -41,7 +42,7 @@
 				>
 					<span
 						class="psw-sw"
-						style:background={s.color.hex ?? 'var(--ptl-other)'}
+						style:background={colorOrToken(s.color.hex, 'var(--ptl-other)')}
 						aria-hidden="true"
 					></span>
 					<span class="psw-main">

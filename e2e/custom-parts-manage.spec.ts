@@ -1,6 +1,6 @@
 import { expect, test, newClientContext } from './fixtures';
 import { withE2eDb } from './db';
-import { chooseExtra } from './status-helpers';
+import { badgeOf, chooseExtra } from './status-helpers';
 import {
 	createBuild,
 	invite,
@@ -10,7 +10,10 @@ import {
 	ownerWithBuild,
 	signUp,
 	startBuild,
-	uniqueEmail
+	uniqueEmail,
+	plateBlock,
+	row,
+	setGroupBy
 } from './helpers';
 import { makeProjectThreeMf } from '../src/lib/server/threemf/fixtures';
 import { randomBytes } from 'node:crypto';
@@ -355,10 +358,8 @@ test('Build sheet: name first, unsliced note, typed time and grams, sliced prefi
 	await keepPrintedVisible(page, buildId);
 	await page.goto(`/builds/${buildId}/print`);
 	await page.waitForLoadState('networkidle');
-	await page.getByLabel('Group by').selectOption('plate');
-	await expect(
-		page.locator('.group-head', { has: page.getByText(new RegExp(`^Plate ${plate.number} ·`)) })
-	).toContainText('Activity desk');
+	await setGroupBy(page, 'plate');
+	await expect(plateBlock(page, plate.number)).toContainText('Activity desk');
 	await page.getByRole('link', { name: 'Activity', exact: true }).click();
 	await expect(page.locator('.activity')).toContainText(
 		'renamed the custom part "Activity table" to "Activity desk"'
@@ -859,8 +860,8 @@ test('Demo: no file picker, Not printing works, a part added by hand joins the d
 	await keepPrintedVisible(page, buildId);
 	await page.goto(`/builds/${buildId}/print`);
 	await page.waitForLoadState('networkidle');
-	const partRow = page.locator(`.row[data-id="${slug}"]`);
-	await chooseExtra(partRow.getByTestId('part-status'), 'part-skip');
+	const partRow = row(page, slug);
+	await chooseExtra(await badgeOf(partRow), 'part-skip');
 	await expect(partRow).toHaveCount(0);
 	const group = page.getByTestId('not-printing');
 	await expect(group).toContainText('Not printing (1)');

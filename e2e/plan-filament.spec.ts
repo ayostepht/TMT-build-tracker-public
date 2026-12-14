@@ -1,5 +1,6 @@
 import { expect, test } from './fixtures';
 import {
+	openFilament,
 	closePlanSettings,
 	invite,
 	joinViaInvite,
@@ -146,7 +147,7 @@ test('a plate that would run a filament out waits, with how much is left, and pl
 
 test('Not on hand on the Filament card holds the prints that need it; the list toggle puts it back', async ({
 	page
-}, testInfo) => {
+}) => {
 	test.setTimeout(150_000);
 	const { buildId, v } = await setup(page, 'planfil-hold', 100, 20);
 	const role = v.parts.find((p) => p.slug === v.plates.find((x) => x.number === 1)!.parts[0])!.role;
@@ -155,18 +156,14 @@ test('Not on hand on the Filament card holds the prints that need it; the list t
 	await page.goto(`/builds/${buildId}`);
 	await settled(page);
 	const tile = page.locator(`[data-testid="filament-tile"][data-role="${role}"]`);
-	if (
-		testInfo.project.name.toLowerCase().includes('mobile') ||
-		(page.viewportSize()?.width ?? 0) < 900
-	)
-		await tile.locator('.ft-head').click();
-	// Desktop keeps the row compact: the control opens from a small "Not on hand…" button.
-	if (await tile.getByTestId('on-hand-open').count())
-		await tile.getByTestId('on-hand-open').click();
+	// The switch lives in the expanded row at every width.
+	await openFilament(tile);
 	await expect(tile.getByText("The plan skips prints that need it until it's back.")).toBeVisible();
 	await tile.getByTestId('on-hand-toggle').check();
 	await expect(tile.getByTestId('on-hand-date')).toBeVisible();
+	// The badge on the row is plain text now (the switch above is the control).
 	await expect(tile.getByTestId('filament-not-on-hand')).toBeVisible();
+	expect(await tile.getByTestId('filament-not-on-hand').evaluate((e) => e.tagName)).toBe('SPAN');
 	expect((await viewOf(page, buildId)).filaments.find((f) => f.key === role)).toMatchObject({
 		notOnHand: true,
 		backOn: null
@@ -272,6 +269,7 @@ test('with a date the prints are planned from that day; a past date is cleared; 
 		expect(r.status()).toBe(403);
 		await vw.page.goto(`/builds/${buildId}`);
 		await settled(vw.page);
+		await openFilament(vw.page.locator(`[data-testid="filament-tile"][data-role="${role}"]`));
 		await expect(vw.page.getByTestId('on-hand-toggle')).toHaveCount(0);
 		// On the Plan view a viewer sees the waiting block, without a switch or a mark button.
 		await send(page, 'PUT', url, { notOnHand: true });

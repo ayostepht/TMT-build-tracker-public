@@ -3,6 +3,7 @@
 </script>
 
 <script lang="ts">
+	import Icon from '#lib/components/Icon.svelte';
 	import { onMount, tick } from 'svelte';
 	import { suggestName } from '#lib/filament-catalog.ts';
 	import { filamentSubtypes, type SwatchTuple } from '#lib/domain/palettes.ts';
@@ -24,6 +25,7 @@
 		type CustomFilament
 	} from '#lib/domain/custom-filaments.ts';
 	import { deleteCustomFilament, listCustomFilaments } from '#lib/client/custom-filaments.ts';
+	import InfoTip from '#lib/components/InfoTip.svelte';
 	import CustomFilamentForm from './CustomFilamentForm.svelte';
 	import {
 		loadPreferredBrands,
@@ -486,6 +488,9 @@
 				bind:this={searchEl}
 				oninput={() => (cap = 480)}
 			/>
+			<InfoTip label="About search"
+				>Search also finds types that palettes skip, when Type is set to all.</InfoTip
+			>
 			{#if organizationId}
 				<button
 					type="button"
@@ -665,9 +670,6 @@
 		<!-- svelte-ignore a11y_no_static_element_interactions -->
 		<div class="body" bind:this={bodyEl} onkeydown={gridKey}>
 			{#if note}<p class="muted small" role="status">{note}</p>{/if}
-			{#if searching && effType === ''}
-				<p class="muted small">Search also finds types that palettes skip.</p>
-			{/if}
 			{#if organizationId && mine.length}
 				<section aria-label="My filaments" data-testid="my-filaments">
 					<h3>My filaments <span class="muted">{myShown.length}</span></h3>
@@ -703,14 +705,14 @@
 										class="ico"
 										aria-label="Edit {myNameOf(f)}"
 										title="Edit"
-										onclick={() => openForm(f)}>✎</button
+										onclick={() => openForm(f)}><Icon name="edit" size={18} /></button
 									>
 									<button
 										type="button"
 										class="ico"
 										aria-label="Delete {myNameOf(f)}"
 										title="Delete"
-										onclick={() => (confirmId = f.id)}>🗑</button
+										onclick={() => (confirmId = f.id)}><Icon name="trash" size={18} /></button
 									>
 								{/if}
 							</li>
@@ -760,7 +762,7 @@
 								data-testid="neutrals-toggle"
 								onclick={() => (neutralsOpen = !neutralsOpen)}
 							>
-								<span aria-hidden="true">{neutralsOpen ? '▾' : '▸'}</span>
+								<Icon name={neutralsOpen ? 'chevron-down' : 'chevron'} size={14} />
 								Whites, grays, blacks <span class="muted">{neutrals.length}</span>
 							</button>
 						{/if}
@@ -975,15 +977,25 @@
 		height: 3.6rem;
 		overflow: hidden;
 	}
+	/* One line of notes. The notes are flex items that shrink, so the line truncates inside the card
+	   (later notes give way first, like one ellipsis at the end of the line) instead of running past it
+	   under the clip. */
 	.extras {
-		display: block;
+		display: flex;
+		align-items: baseline;
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
 		min-height: 1.25em;
 	}
+	.extras > span {
+		min-width: 0;
+	}
+	.extras > span + span {
+		flex-shrink: 1000;
+	}
 	.extras > span + span::before {
-		content: ' · ';
+		content: '\a0· ';
 	}
 	.otherswrap {
 		position: relative;
@@ -1194,6 +1206,9 @@
 		height: 28px;
 	}
 	.ico {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
 		width: 44px;
 		height: 44px;
 		flex: none;

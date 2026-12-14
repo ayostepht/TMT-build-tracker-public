@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { getBuildCtx, filLabel } from './build-context.svelte.ts';
+	import InfoTip from './InfoTip.svelte';
 	import { platesWords } from '#lib/domain/plate-words.ts';
 	import type { SkippedPart } from '#lib/domain/types.ts';
 
@@ -31,7 +32,9 @@
 	<details class="np-fold" data-testid="not-printing">
 		<summary class="np-sum"
 			><span>Not printing ({items.length})</span>
-			<span class="np-hint">Left out of progress, filament and time</span></summary
+			<InfoTip label="About parts that are not printing"
+				>Left out of progress, filament and time.</InfoTip
+			></summary
 		>
 		<ul class="np-list">
 			{#each items as s (s.slug)}
@@ -80,24 +83,19 @@
 	.np-fold {
 		margin-top: var(--sp-7);
 		border: 1px solid var(--line);
-		border-radius: var(--r-md);
+		border-radius: var(--r-lg);
 		background: var(--card);
 	}
 	.np-sum {
 		display: flex;
 		flex-wrap: wrap;
-		align-items: baseline;
+		align-items: center;
 		gap: var(--sp-3) var(--sp-5);
 		padding: var(--sp-5);
 		cursor: pointer;
 		font-weight: 600;
 		min-height: 44px;
 		box-sizing: border-box;
-	}
-	.np-hint {
-		font-weight: 400;
-		font-size: var(--fs-sm);
-		color: var(--muted);
 	}
 	.np-list {
 		list-style: none;

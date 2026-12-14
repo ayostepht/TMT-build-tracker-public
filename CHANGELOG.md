@@ -57,6 +57,16 @@ The hosted edition starts from the self-hosted 0.9.2 release and turns it into a
 
 ### Changed
 
+- **A calmer, denser look across the app.** The same features, with less on screen at once. No database migration.
+  - **Print tab:** a denser Parts view; each plate is one block with its state and one action; guide pages, files and print settings for a part open in a "Guide and files" sheet; filters sit in one Filter sheet; switches lose their boxed track.
+  - **Plan:** the list is one line per plate, with the row actions in a menu on phones; explanations sit behind a small info button.
+  - **Overview and Printers:** a one-line build header (on phones its facts show on the Overview only); Now printing is one flat card where "Sent to printer" is a sentence with an Edit button; printer status is a line of icons; filament is one row per color, with the spool total, history and "Not on hand" in the opened row.
+  - **Design tab:** the Options / Colors / Palettes / Parts bar keeps a solid background while scrolling; option descriptions sit behind an info button; the reset, edit and delete buttons in the color tools are icons.
+  - **Kit admin:** kits and files are compact lines, and part placement is one flat editor (with "Use the position of …" in it).
+  - **Everywhere:** one set of line icons (close, remove, chevrons, ticks, the Settings gear); pages open with their heading alone, and captions that carried information are now the muted line under the heading; link selects match the other fields.
+  - **Phone:** content you scroll or tab to stops above the bottom tab bar, and above the palette Apply / Cancel bar.
+  - The public home page, the demo page, the gallery, the legal pages and the workspace page keep their look for now.
+- **A color reported by a printer is checked before it is shown.** A filament color that is not a plain hex color is drawn as a neutral dot instead.
 - **Uploading a sliced 3MF now replaces the plates unless you say otherwise.** The upload review preselects "Use these plates", so the file's plates, times and grams replace the build's plates, and marks it as the usual choice. The other choice now reads "Keep my plates, only learn times and grams" (it used to be the preselected one for a sliced file on a build with a printer, which brought in times and grams and left the plates as they were). A build that has already started printing shows a warning before its plates are replaced and renumbered.
 - Data is stored in Postgres (Supabase in production) instead of SQLite. A 0.9.x database cannot be moved over automatically.
 - Printers connect only through OctoEverywhere shared links (Elegoo, Klipper with Moonraker, OctoPrint), or are added as "not connected" to log prints by hand. The server never connects to your home network.

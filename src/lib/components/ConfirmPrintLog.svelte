@@ -10,6 +10,7 @@
 	import { parseGrams, partialPrefill, partialTicksOk } from '#lib/domain/logrun.ts';
 	import type { PrinterJobView } from '#lib/printers/status.ts';
 	import { getBuildCtx } from './build-context.svelte.ts';
+	import InfoTip from './InfoTip.svelte';
 	import PartialParts from './PartialParts.svelte';
 
 	/** "Confirm print log" for a finished printer job: pre-filled result, grams and hours. */
@@ -105,6 +106,17 @@
 		);
 	});
 	const gramsShown = $derived(gramsTyped ? grams : gramsForCount);
+	// The hint on the grams: for a split, until both Kept and Lost were typed (and while neither is
+	// invalid); otherwise for a stopped job whose grams were estimated from its progress.
+	const splitHint = $derived(
+		splitMode &&
+			!keptInvalid &&
+			!lostInvalid &&
+			!!splitPre &&
+			(splitPre.keptGrams ?? splitPre.lostGrams) != null &&
+			(!keptEdited || !lostEdited)
+	);
+	const estimateHint = $derived(!splitMode && job.status !== 'done' && init.grams !== '');
 	let busy = $state(false);
 	let err = $state('');
 
@@ -160,19 +172,45 @@
 	};
 </script>
 
-<div class="jobbox confirm" id="confirm-log-{job.id}" tabindex="-1" data-testid="confirm-print-log">
-	<div>
-		<b>Confirm print log</b>
-		<div>
-			Plate {job.plateNumber}{#if pieceNote}
-				({pieceNote}){/if}
-			{job.status === 'done' ? 'finished' : job.status === 'failed' ? 'failed' : 'was stopped'} on
-			{job.printerName}
-			<span class="file">{job.fileName}</span>
-		</div>
-	</div>
+<section class="cpl" id="confirm-log-{job.id}" tabindex="-1" data-testid="confirm-print-log">
+	<header class="cpl-head">
+		<h3>Confirm print log</h3>
+		{#if ctx.canEdit && (splitHint || estimateHint)}
+			<InfoTip label="About these grams">
+				{#if splitHint}
+					<p>
+						Kept is the ticked parts' full weight; Lost is the others' share at {Math.round(
+							progressNow
+						)}% progress. Edit if different.
+					</p>
+				{:else}
+					<p>
+						Estimated from {Math.round(job.progress ?? 0)}% progress; edit if different.
+					</p>
+				{/if}
+			</InfoTip>
+		{/if}
+	</header>
+	<p class="cpl-line">
+		Plate {job.plateNumber}{#if pieceNote}
+			({pieceNote}){/if}
+		<span
+			class="ds-state {job.status === 'done'
+				? 'ds-state--ok'
+				: job.status === 'failed'
+					? 'ds-state--bad'
+					: 'ds-state--warn'}"
+			>{job.status === 'done'
+				? 'finished'
+				: job.status === 'failed'
+					? 'failed'
+					: 'was stopped'}</span
+		>
+		on {job.printerName}
+		<span class="cpl-file">{job.fileName}</span>
+	</p>
 	{#if ctx.canEdit}
-		<div class="cf">
+		<div class="cpl-fields">
 			<label class="field"
 				>Result
 				<select bind:value={result} data-testid="confirm-result">
@@ -182,7 +220,7 @@
 			</label>
 			{#if copies}
 				<label class="field"
-					>How many {copies.name.toLowerCase()} in this print?
+					>How many {copies.name.toLowerCase()} in this print? (of {copies.left.length} left)
 					<input
 						type="text"
 						inputmode="numeric"
@@ -195,8 +233,7 @@
 						}}
 						data-testid="confirm-count"
 					/>
-					<small class="hint">of {copies.left.length} left</small>
-					{#if !countOk}<small class="err" role="alert"
+					{#if !countOk}<small class="cpl-err" role="alert"
 							>Enter a number from 1 to {copies.left.length}.</small
 						>{/if}
 				</label>
@@ -218,11 +255,8 @@
 						placeholder={job.status === 'done' ? 'g' : 'optional'}
 						data-testid="confirm-grams"
 					/>
-					{#if gramsInvalid}<small class="err" role="alert"
+					{#if gramsInvalid}<small class="cpl-err" role="alert"
 							>Enter the grams as a number, 0 or more (for example 162.5).</small
-						>{/if}
-					{#if job.status !== 'done' && init.grams !== ''}<small class="hint"
-							>Estimated from {Math.round(job.progress ?? 0)}% progress; edit if different.</small
 						>{/if}
 				</label>
 			{/if}
@@ -239,7 +273,7 @@
 					name: ctx.view.parts.find((p) => p.slug === s)?.name ?? s
 				}))}
 			/>
-			<div class="cf pair">
+			<div class="cpl-fields cpl-pair">
 				<label class="field"
 					>Kept (g)
 					<input
@@ -275,17 +309,11 @@
 					/>
 				</label>
 			</div>
-			{#if keptInvalid || lostInvalid}<small class="err" role="alert"
+			{#if keptInvalid || lostInvalid}<small class="cpl-err" role="alert"
 					>Enter the grams as a number, 0 or more (for example 162.5).</small
-				>
-			{:else if splitPre && (splitPre.keptGrams ?? splitPre.lostGrams) != null && (!keptEdited || !lostEdited)}<small
-					class="hint"
-					>Kept is the ticked parts' full weight; Lost is the others' share at {Math.round(
-						progressNow
-					)}% progress. Edit if different.</small
 				>{/if}
 		{/if}
-		<div class="acts">
+		<div class="cpl-acts">
 			<button
 				class="btn primary"
 				type="button"
@@ -304,47 +332,54 @@
 		</div>
 		{#if err}<div class="error" role="alert" style="white-space:normal">{err}</div>{/if}
 	{/if}
-</div>
+</section>
 
 <style>
-	.jobbox {
-		border: 1px solid var(--line);
-		border-left: 4px solid var(--ok);
-		background: var(--card);
-		border-radius: var(--r-lg);
-		padding: var(--sp-6) var(--sp-7);
+	/* A flat block under a hairline: no box, no coloured edge; the state is said by a word. */
+	.cpl {
 		display: grid;
-		gap: var(--sp-5);
-		font-size: var(--fs-md);
+		gap: var(--sp-4);
+		border-top: 1px solid var(--line);
+		padding: var(--sp-5) 0 var(--sp-2);
 		margin-bottom: var(--sp-5);
+		font-size: var(--fs-md);
 	}
-	.file {
+	.cpl-head {
+		display: flex;
+		align-items: center;
+		gap: var(--sp-3);
+	}
+	.cpl-head h3 {
+		margin: 0;
+		font-family: var(--f-display);
+		font-size: var(--fs-lg);
+	}
+	.cpl-line {
+		margin: 0;
+	}
+	.cpl-file {
 		font-family: var(--f-mono);
 		font-size: var(--fs-xs);
 		overflow-wrap: anywhere;
 	}
-	.cf {
+	.cpl-fields {
 		display: grid;
-		grid-template-columns: repeat(3, minmax(0, 1fr));
+		grid-template-columns: repeat(auto-fit, minmax(6.5rem, 1fr));
+		max-width: 44rem;
 		gap: var(--sp-5);
 	}
-	.cf select,
-	.cf input {
-		padding: var(--sp-4);
-		border: 1px solid var(--field-line);
-		border-radius: var(--r-md);
-		background: var(--paper);
+	.cpl-fields :is(select, input) {
 		min-width: 0;
-		font-size: var(--fs-base);
 	}
-	.pair {
+	.cpl-pair {
 		grid-template-columns: repeat(2, minmax(0, 1fr));
+		max-width: 30rem;
 	}
-	.hint {
-		color: var(--muted);
-		font-size: var(--fs-xs);
+	.cpl-err {
+		color: var(--bad);
+		font-size: var(--fs-sm);
 	}
-	.acts {
+	.cpl-acts {
 		display: flex;
 		gap: var(--sp-4);
 		flex-wrap: wrap;

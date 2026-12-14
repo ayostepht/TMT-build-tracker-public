@@ -1,10 +1,19 @@
 import { expect, test } from './fixtures';
-import { createChapter, ownerWithBuild, signUp, uniqueEmail } from './helpers';
+import {
+	closeTip,
+	createChapter,
+	openTip,
+	ownerWithBuild,
+	signUp,
+	uniqueEmail,
+	unknownWeightNotes
+} from './helpers';
 import type { Page } from '@playwright/test';
 
 /**
- * The build header shows the four Stats cards on every build tab (not on drafts), each a link to
- * the Stats tab. Screenshots go to HEADER_SHOTS when it is set.
+ * The build header shows one line of four facts (parts, time, filament, finish) on every build tab
+ * (not on drafts), each a link to the Stats tab with the full sentence as its name; the "About this
+ * build" tip repeats them. Screenshots go to HEADER_SHOTS when it is set.
  */
 const SHOTS = process.env.HEADER_SHOTS;
 test.use({ deviceScaleFactor: SHOTS ? 2 : 1 });
@@ -64,44 +73,62 @@ const shot = async (page: Page, name: string) => {
 	if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png` });
 };
 
-test('build header: four Stats cards on every build tab, live, linking to Stats', async ({
+test('build header: one line of four facts on every build tab, live, linking to Stats', async ({
 	page
 }) => {
 	test.setTimeout(180_000);
 	const { buildId } = await ownerWithBuild(page, 'hdrkpi');
 
-	// A fresh build: the cards are there with zeros and no estimate.
+	// A fresh build: the facts are there with zeros and no estimate.
 	await page.goto(`/builds/${buildId}`);
 	await page.waitForLoadState('networkidle');
 	const strip = page.getByTestId('header-kpis');
 	for (const k of ['parts', 'time', 'filament', 'finish'])
 		await expect(page.getByTestId(`header-kpi-${k}`)).toBeVisible();
-	await expect(page.getByTestId('header-kpi-parts')).toContainText('0');
-	// Parts still to print without a weight are left out of the filament estimate: the card says how many.
+	await expect(page.getByTestId('header-kpi-parts')).toHaveText(/^\s*0 of 33 parts\s*$/);
+	await expect(page.getByTestId('header-kpi-time')).toHaveText(/^\s*0 of ~[\d,.]+ h\s*$/);
+	await expect(page.getByTestId('header-kpi-filament')).toHaveText(
+		/^\s*[\d.]+ k?g of ~[\d,.]+ kg\s*$/
+	);
+	await expect(page.getByTestId('header-kpi-finish')).toHaveText(/^\s*finish \S.*$/);
+	// Parts still to print without a weight are left out of the filament estimate: the fact's name and
+	// the "About this build" tip say how many (the visible line stays short).
 	const unweighed = new Set(
-		(
-			await page
-				.getByTestId('unknown-weights')
-				.evaluateAll((els) => els.flatMap((e) => [...e.querySelectorAll('a')].map((a) => a.href)))
-		).map((h) => new URL(h).hash)
+		(await unknownWeightNotes(page)).flatMap((n) => n.hrefs).map((h) => new URL(h).hash)
 	).size;
 	expect(unweighed, 'the fresh build has parts without weight').toBeGreaterThan(0);
-	const filDetail = page.getByTestId('header-kpi-filament').locator('.st-detail');
-	await expect(filDetail).toHaveText(new RegExp(`^of ~.+ · ${unweighed} unweighed$`));
-	await expect(page.getByTestId('header-kpi-filament')).toHaveAccessibleName(
-		new RegExp(`${unweighed} parts? (has|have) no weight.* Print tab`)
-	);
-	expect(await filDetail.evaluate((e) => e.scrollWidth <= e.clientWidth), 'hint fits').toBe(true);
+	const hint = new RegExp(`${unweighed} parts? (has|have) no weight.* Print tab`);
+	await expect(page.getByTestId('header-kpi-filament')).toHaveAccessibleName(hint);
+	await expect(page.getByTestId('header-kpi-filament')).not.toContainText('unweighed');
+
+	// "About this build" holds the kicker and every fact's full sentence, including the hint.
+	const tip = await openTip(page, 'About this build');
+	await expect(tip).toContainText('MakeGood 3D TMT');
+	const list = page.getByTestId('header-details-list');
+	await expect(list).toContainText('33 parts to go · 0 failed prints');
+	await expect(list).toContainText('0 h good · 0 h failed');
+	await expect(list).toContainText(hint);
+	await closeTip(page, tip);
+	// The progress bar has its own accessible label.
+	await expect(
+		page.getByRole('img', { name: '0 of 33 parts printed, 0 printing, 0 to reprint' })
+	).toBeVisible();
+
 	await page.setViewportSize({ width: 390, height: 844 });
-	// Phones keep the short estimate line; the hint stays in the card's name (and the Overview rows say it in full).
-	await expect(filDetail).toHaveText(/^of ~[\d,.]+ kg$/);
-	const box = (await page.getByTestId('header-kpi-filament').boundingBox())!;
-	expect(box.x + box.width, 'card inside the phone').toBeLessThanOrEqual(390);
+	// Phones: the facts take their own line and the filament fact leaves (the tip keeps it).
+	await expect(page.getByTestId('header-kpi-filament')).toBeHidden();
+	for (const k of ['parts', 'time', 'finish']) {
+		const box = (await page.getByTestId(`header-kpi-${k}`).boundingBox())!;
+		expect(box.x + box.width, `${k} fact inside the phone`).toBeLessThanOrEqual(390);
+	}
 	expect(
 		await page.evaluate(
 			() => document.documentElement.scrollWidth - document.documentElement.clientWidth
 		)
 	).toBeLessThanOrEqual(0);
+	const phoneTip = await openTip(page, 'About this build');
+	await expect(phoneTip).toContainText(hint);
+	await closeTip(page, phoneTip);
 	await shot(page, 'fresh-390-light');
 	await page.setViewportSize({ width: 1440, height: 900 });
 	await shot(page, 'fresh-1440-light');
@@ -109,11 +136,41 @@ test('build header: four Stats cards on every build tab, live, linking to Stats'
 	await seed(page, buildId);
 	await page.reload();
 	await page.waitForLoadState('networkidle');
-	await expect(page.getByTestId('header-kpi-time')).toContainText('27.5');
-	await expect(page.getByTestId('header-kpi-time')).toContainText('h');
-	await expect(page.getByTestId('header-kpi-filament')).toContainText('270');
+	await expect(page.getByTestId('header-kpi-time')).toHaveText(/^\s*27\.5 of ~[\d,.]+ h\s*$/);
+	await expect(page.getByTestId('header-kpi-time')).toHaveAccessibleName(
+		/Printing time: 27\.5 h logged/
+	);
+	await expect(page.getByTestId('header-kpi-filament')).toHaveText(/^\s*0\.27 kg of ~/);
+	await expect(page.getByTestId('header-kpi-filament')).toHaveAccessibleName(
+		/Filament used: 270 g/
+	);
 
-	// Every tab shows the strip, none of them scrolls sideways at 360 px.
+	// Desktop: the four facts share one line (one top offset, none cut off) and the full sentences are
+	// in each fact's name.
+	for (const w of [1440, 1920]) {
+		await page.setViewportSize({ width: w, height: 900 });
+		const tops = await Promise.all(
+			['parts', 'time', 'filament', 'finish'].map(async (k) => {
+				const f = page.getByTestId(`header-kpi-${k}`);
+				await expect(f).toBeVisible();
+				expect(await f.evaluate((e) => e.scrollWidth <= e.clientWidth), `${k} fits at ${w}`).toBe(
+					true
+				);
+				return Math.round((await f.boundingBox())!.y);
+			})
+		);
+		expect(new Set(tops).size, `one line of facts at ${w}`).toBe(1);
+	}
+	await expect(page.getByTestId('header-kpi-parts')).toHaveAccessibleName(
+		/^Parts printed: \d+ of 33\. \d+ parts? to go · 1 failed print\. Open Stats$/
+	);
+	await expect(page.getByTestId('header-kpi-finish')).toHaveText(/^\s*finish \S.*$/);
+	await expect(page.getByTestId('header-kpi-finish')).toHaveAccessibleName(
+		/About [\d,.]+ h left at [\d.]+ h a day/
+	);
+
+	// Phones show the facts on Overview only (the other tabs are work areas), none of the tabs scrolls
+	// sideways at 360 px; the wide screen shows them on every tab (checked below).
 	for (const tab of [
 		'',
 		'/print',
@@ -127,9 +184,8 @@ test('build header: four Stats cards on every build tab, live, linking to Stats'
 		await page.setViewportSize({ width: 360, height: 800 });
 		await page.goto(`/builds/${buildId}${tab}`);
 		await page.waitForLoadState('networkidle');
-		// Phones: the Design tab is a work area and drops the cards.
-		if (tab === '/design') await expect(strip).toBeHidden();
-		else await expect(strip, tab || 'overview').toBeVisible();
+		if (tab === '') await expect(strip, 'overview').toBeVisible();
+		else await expect(strip, tab).toBeHidden();
 		expect(
 			await page.evaluate(
 				() => document.documentElement.scrollWidth - document.documentElement.clientWidth
@@ -138,7 +194,15 @@ test('build header: four Stats cards on every build tab, live, linking to Stats'
 		).toBeLessThanOrEqual(0);
 	}
 
-	// A card is a link with a name, and it opens the Stats tab.
+	// On a wide screen every tab shows the facts.
+	await page.setViewportSize({ width: 1440, height: 900 });
+	for (const tab of ['/print', '/design', '/stats']) {
+		await page.goto(`/builds/${buildId}${tab}`);
+		await page.waitForLoadState('networkidle');
+		await expect(strip, tab).toBeVisible();
+	}
+
+	// A fact is a link with a name, and it opens the Stats tab.
 	await page.goto(`/builds/${buildId}/print`);
 	await page.waitForLoadState('networkidle');
 	const card = page.getByRole('link', { name: /^Printing time: .* logged/ });
@@ -191,7 +255,7 @@ test('build header: four Stats cards on every build tab, live, linking to Stats'
 	await shot(page, 'design-1440-light');
 });
 
-test('the Filament card drops the "unweighed" hint once every part has a weight', async ({
+test('the filament fact drops the "no weight" hint once every part has a weight', async ({
 	page
 }) => {
 	test.setTimeout(120_000);
@@ -201,16 +265,13 @@ test('the Filament card drops the "unweighed" hint once every part has a weight'
 	await page.goto(`/builds/${buildId}`);
 	await page.waitForLoadState('networkidle');
 	const card = page.getByTestId('header-kpi-filament');
-	const detail = card.locator('.st-detail');
 
 	/** Slugs of the parts the Overview says have no weight (each tile links to `#part-<slug>`). */
 	const unknownSlugs = async () => [
 		...new Set(
-			(
-				await page
-					.getByTestId('unknown-weights')
-					.evaluateAll((els) => els.flatMap((e) => [...e.querySelectorAll('a')].map((a) => a.hash)))
-			).map((h) => h.replace(/^#part-/, ''))
+			(await unknownWeightNotes(page))
+				.flatMap((n) => n.hrefs)
+				.map((h) => new URL(h).hash.replace(/^#part-/, ''))
 		)
 	];
 	const weigh = async (slug: string) => {
@@ -224,24 +285,30 @@ test('the Filament card drops the "unweighed" hint once every part has a weight'
 	// Positive case: some parts have no weight, so the hint names how many.
 	const slugs = await unknownSlugs();
 	expect(slugs.length, 'the fresh build has parts without weight').toBeGreaterThan(1);
-	await expect(detail).toHaveText(new RegExp(`^of ~.+ · ${slugs.length} unweighed$`));
+	await expect(card).toHaveAccessibleName(
+		new RegExp(`${slugs.length} parts have no weight.* Print tab`)
+	);
+	const tip = await openTip(page, 'About this build');
+	await expect(tip).toContainText(`${slugs.length} parts have no weight`);
+	await closeTip(page, tip);
 
 	// All but one weighed: the hint counts the last one, in the singular.
 	for (const slug of slugs.slice(1)) await weigh(slug);
 	await page.reload();
 	await page.waitForLoadState('networkidle');
-	await expect(detail).toHaveText(/^of ~.+ · 1 unweighed$/);
 	await expect(card).toHaveAccessibleName(/1 part has no weight.* Print tab/);
 
 	// Negative case: every part has a weight, so no hint anywhere.
 	await weigh(slugs[0]);
 	await page.reload();
 	await page.waitForLoadState('networkidle');
-	await expect(page.getByTestId('unknown-weights')).toHaveCount(0);
-	await expect(detail).toHaveText(/^of ~[\d,.]+ kg$/);
-	await expect(detail).not.toContainText('unweighed');
+	expect(await unknownWeightNotes(page)).toHaveLength(0);
+	await expect(card).toHaveText(/^\s*[\d.]+ k?g of ~[\d,.]+ kg\s*$/);
 	await expect(card).not.toHaveAccessibleName(/no weight/);
 	await expect(card).not.toHaveAccessibleName(/not counted/);
+	const clean = await openTip(page, 'About this build');
+	await expect(clean).not.toContainText('no weight');
+	await closeTip(page, clean);
 });
 
 test('drafts keep the simple header with no cards', async ({ page }) => {
@@ -287,29 +354,27 @@ test.describe('workspace Stats builds table on a phone', () => {
 	});
 });
 
-test('time and filament cards carry an estimate line; Design hides the cards on phones', async ({
+test('time and filament facts carry the estimate; other tabs hide the facts on phones', async ({
 	page
 }) => {
 	test.setTimeout(120_000);
 	const { buildId } = await ownerWithBuild(page, 'hdrest');
 	await page.goto(`/builds/${buildId}`);
 	await page.waitForLoadState('networkidle');
-	await expect(page.getByTestId('header-kpi-parts')).toHaveText(/^\s*Parts printed\s*0 of 33/);
-	await expect(page.getByTestId('header-kpi-time')).toContainText(/\d h\s+of ~[\d,.]+ h/);
-	await expect(page.getByTestId('header-kpi-filament')).toContainText(/k?g\s+of ~[\d,.]+ kg/);
+	await expect(page.getByTestId('header-kpi-parts')).toHaveText(/^\s*0 of 33 parts\s*$/);
+	await expect(page.getByTestId('header-kpi-time')).toHaveText(/\d+(\.\d)? of ~[\d,.]+ h/);
+	await expect(page.getByTestId('header-kpi-filament')).toHaveText(/[\d.]+ k?g of ~[\d,.]+ kg/);
 	await page.setViewportSize({ width: 390, height: 844 });
-	// Phones: the estimate is its own short line, never cut off.
-	for (const k of ['time', 'filament']) {
-		const est = page.getByTestId(`header-kpi-${k}`).locator('.st-detail');
-		await expect(est).toHaveText(/^of ~[\d,.]+ (h|kg)$/);
-		expect(await est.evaluate((e) => e.scrollWidth <= e.clientWidth), `${k} estimate fits`).toBe(
-			true
-		);
+	// Phones: the facts line is never cut off (the filament fact leaves, the tip keeps it).
+	const strip = page.getByTestId('header-kpis');
+	expect(await strip.evaluate((e) => e.scrollWidth <= e.clientWidth), 'facts fit').toBe(true);
+	await expect(page.getByTestId('header-kpi-time')).toHaveText(/of ~[\d,.]+ h/);
+	await expect(page.getByTestId('header-kpi-filament')).toBeHidden();
+	for (const tab of ['/design', '/print']) {
+		await page.goto(`/builds/${buildId}${tab}`);
+		await page.waitForLoadState('networkidle');
+		await expect(page.getByTestId('header-kpis'), tab).toBeHidden();
 	}
-	await expect(page.getByTestId('header-kpi-parts')).toHaveText(/0 \/ 33/);
-	await page.goto(`/builds/${buildId}/design`);
-	await page.waitForLoadState('networkidle');
-	await expect(page.getByTestId('header-kpis')).toBeHidden();
 	await page.setViewportSize({ width: 1440, height: 900 });
 	await expect(page.getByTestId('header-kpis')).toBeVisible();
 });

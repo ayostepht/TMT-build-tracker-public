@@ -1,5 +1,6 @@
 import { expect, test } from './fixtures';
-import { keepPrintedVisible, ownerWithBuild, row } from './helpers';
+import { keepPrintedVisible, ownerWithBuild, plateBlock, row, setGroupBy } from './helpers';
+import { logSheet, openPartSheet, plateMenu } from './status-helpers';
 import type { Page } from '@playwright/test';
 
 /**
@@ -31,18 +32,16 @@ function splittable(v: ViewJson) {
 
 const origin = (page: Page) => ({ origin: new URL(page.url()).origin });
 
-/** Print tab, grouped by plate, with the Log a print button of one plate clicked. */
+/** Print tab, grouped by plate, with Log a print… in one plate's "more" menu picked. */
 async function openPlateSheet(page: Page, buildId: string, plateNumber: number) {
 	await keepPrintedVisible(page, buildId);
 	await page.goto(`/builds/${buildId}/print`);
 	await page.waitForLoadState('networkidle');
-	await page.getByLabel('Group by').selectOption('plate');
-	const head = page
-		.locator('.group-head')
-		.getByRole('button', { name: `Log a print on plate ${plateNumber}`, exact: true });
-	await expect(head).toBeVisible();
-	await head.click();
-	const sheet = page.getByRole('dialog');
+	await setGroupBy(page, 'plate');
+	const block = plateBlock(page, plateNumber);
+	await expect(block).toBeVisible();
+	await plateMenu(block, 'plate-log');
+	const sheet = logSheet(page);
 	await expect(sheet).toBeVisible();
 	return sheet;
 }
@@ -190,10 +189,9 @@ test('Partial is not offered on a single-part log or a one-part-per-run plate', 
 	await expect(sheet).toBeHidden();
 
 	// A log on one part has a single target.
-	const part = row(page, splittable(v).parts[0]);
-	await part.getByRole('button', { name: /^Details for / }).click();
-	await part.getByRole('button', { name: 'Log a print…' }).click();
-	const one = page.getByRole('dialog');
+	const partSheet = await openPartSheet(page, splittable(v).parts[0]);
+	await partSheet.getByRole('button', { name: 'Log a print…' }).click();
+	const one = logSheet(page);
 	await expect(one.getByRole('button', { name: 'Success', exact: true })).toBeVisible();
 	await expect(one.getByRole('button', { name: 'Partial', exact: true })).toHaveCount(0);
 	await expect(one.getByTestId('partial-parts')).toHaveCount(0);

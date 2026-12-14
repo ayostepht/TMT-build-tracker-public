@@ -6,15 +6,9 @@
 	import { groupParts, platePartProgress } from '#lib/domain/index.ts';
 	import { getBuildCtx } from '#lib/components/build-context.svelte.ts';
 	import PartRow from '#lib/components/PartRow.svelte';
-	import PlateTime from '#lib/components/PlateTime.svelte';
-	import PlateFigureLine from '#lib/components/PlateFigureLine.svelte';
-	import { plateForPlanned } from '#lib/domain/plate-time-on.ts';
-	import PlateGrams from '#lib/components/PlateGrams.svelte';
-	import PlateControl from '#lib/components/PlateControl.svelte';
-	import PlateRuns from '#lib/components/PlateRuns.svelte';
-	import { isSoloPlate } from '#lib/components/solo-plate.ts';
 	import PrinterHint from '#lib/components/PrinterHint.svelte';
 	import PrintToolbar from '#lib/components/PrintToolbar.svelte';
+	import PlateHead from '#lib/components/PlateHead.svelte';
 	import PlateHistory from '#lib/components/PlateHistory.svelte';
 	import NotPrintingGroup from '#lib/components/NotPrintingGroup.svelte';
 	import PlanView from '#lib/components/PlanView.svelte';
@@ -205,28 +199,11 @@
 	};
 </script>
 
-{#snippet startFor(key: string)}
-	{@const pl = ctx.view.plates.find((p) => String(p.number) === key)}
-	{#if pl}<PlateGrams plate={pl} /><PlateTime plate={plateForPlanned(pl)} /><PlateFigureLine
-			plate={pl}
-		/><PlateRuns plate={pl} /><PlateControl plate={pl} plan badge={!isSoloPlate(pl)} />{/if}
-	{#if histCount(key)}
-		<button
-			class="btn sm ghost"
-			type="button"
-			aria-expanded={!!histOpen[key]}
-			aria-controls="plate-history-{key}"
-			data-testid="plate-history-toggle"
-			onclick={() => (histOpen[key] = !histOpen[key])}>History ({histCount(key)})</button
-		>
-	{/if}
-{/snippet}
-
 <svelte:head><title>Print · {ctx.view.build.name} · TMT Build Tracker</title></svelte:head>
 
 <PrinterHint />
 
-{#if planOffered}
+{#snippet viewSwitch()}
 	<div class="ds-seg print-view-seg" role="group" aria-label="Print view">
 		<button
 			type="button"
@@ -247,97 +224,115 @@
 			}}>Plan</button
 		>
 	</div>
-{/if}
+{/snippet}
 
 {#if curView === 'plan'}
+	{#if planOffered}<div class="print-plan-bar">{@render viewSwitch()}</div>{/if}
 	<PlanView {live} onplate={jumpToPlate} />
 {:else}
-	{#if planOffered}
-		<PlanNextUp
-			{live}
-			onplate={jumpToPlate}
-			onmore={() => {
-				viewChoice = 'plan';
-				ovView = null;
+	<!-- One block, not grid items: the sticky toolbar needs a parent as tall as the list. -->
+	<div class="pp">
+		<PrintToolbar
+			lead={planOffered ? viewSwitch : undefined}
+			printer={activePrinter}
+			onprinter={(v) => (printerFilter = v)}
+			role={activeRole}
+			hide={curHide}
+			by={curBy}
+			onrole={pickRole}
+			onhide={(v) => {
+				hideChoice = v;
+				ovHide = null;
+				justPrinted.clear();
+			}}
+			onby={(v) => {
+				by = v;
+				ovBy = null;
 			}}
 		/>
-	{/if}
-	<PrintToolbar
-		printer={activePrinter}
-		onprinter={(v) => (printerFilter = v)}
-		role={activeRole}
-		hide={curHide}
-		by={curBy}
-		onrole={pickRole}
-		onhide={(v) => {
-			hideChoice = v;
-			ovHide = null;
-			justPrinted.clear();
-		}}
-		onby={(v) => {
-			by = v;
-			ovBy = null;
-		}}
-	/>
+		{#if planOffered}
+			<PlanNextUp
+				{live}
+				onplate={jumpToPlate}
+				onmore={() => {
+					viewChoice = 'plan';
+					ovView = null;
+				}}
+			/>
+		{/if}
 
-	<div>
-		{#each groups as g, gi (g.key)}
-			<section
-				class="group"
-				class:flash={flash !== null && flash === `plate-${g.key}`}
-				id={curBy === 'plate' && /^\d+$/.test(g.key) ? `plate-${g.key}` : undefined}
-				style="margin-bottom:var(--sp-7)"
-			>
-				<div class="group-head">
-					<h2>{g.title}</h2>
-					<span class="meta num">{g.meta}</span>
-					{#if curBy === 'plate' && planOffered && live.nextOn.has(Number(g.key))}
-						<span class="next-chip" data-testid="plate-next-chip"
-							>Next on {live.nextOn.get(Number(g.key))}</span
-						>
+		<div class="pg-list">
+			{#each groups as g, gi (g.key)}
+				{@const plNum = curBy === 'plate' && /^\d+$/.test(g.key) ? Number(g.key) : null}
+				{@const pl = plNum != null ? ctx.view.plates.find((p) => p.number === plNum) : null}
+				<section
+					class="ds-rules pg"
+					class:flash={flash !== null && flash === `plate-${g.key}`}
+					id={plNum != null ? `plate-${g.key}` : undefined}
+				>
+					{#if pl}
+						<PlateHead
+							plate={pl}
+							title={g.title}
+							meta={g.meta}
+							nextOn={planOffered ? (live.nextOn.get(pl.number) ?? null) : null}
+							showPlan
+							historyCount={histCount(g.key)}
+							historyOpen={!!histOpen[g.key]}
+							onhistory={() => (histOpen[g.key] = !histOpen[g.key])}
+						/>
+					{:else}
+						<header class="ds-rules__head pg-head">
+							<h2 class="pg-title">{g.title}</h2>
+							<span class="ds-facts num">{g.meta}</span>
+						</header>
 					{/if}
-					{#if curBy === 'plate'}
-						{@render startFor(g.key)}
+					{#if pl && histOpen[g.key] && histCount(g.key)}
+						<div class="ds-rules__sub" id="plate-history-{g.key}">
+							<PlateHistory plateNumber={pl.number} />
+						</div>
 					{/if}
-				</div>
-				{#if curBy === 'plate' && /^\d+$/.test(g.key) && histOpen[g.key] && histCount(g.key)}
-					<PlateHistory plateNumber={Number(g.key)} />
-				{/if}
-				<div class="rows">
 					{#each g.parts as p (p.slug)}
 						<PartRow
 							part={p}
-							plateNumber={curBy === 'plate' && /^\d+$/.test(g.key) ? Number(g.key) : null}
+							plateNumber={plNum}
 							anchor={!seenBefore(gi, p.slug)}
 							focus={flash === `part-${p.slug}` && !seenBefore(gi, p.slug)}
 							justNow={curHide && justPrinted.has(p.slug)}
 							plateHeader={curBy === 'plate'}
 						/>
 					{/each}
-				</div>
-			</section>
-		{:else}
-			<div class="empty">Nothing left to show here. Everything in this filter is printed.</div>
-		{/each}
-	</div>
+				</section>
+			{:else}
+				<div class="empty">Nothing left to show here. Everything in this filter is printed.</div>
+			{/each}
+		</div>
 
-	<NotPrintingGroup />
+		<NotPrintingGroup />
+	</div>
 {/if}
 
 <style>
-	.next-chip {
-		font-size: var(--fs-xs);
-		font-weight: 600;
-		color: var(--ink);
-		border: 1px solid var(--line);
-		border-radius: var(--r-pill);
-		padding: 0 var(--sp-4);
-		white-space: nowrap;
+	.pp {
+		display: block;
+		min-width: 0;
 	}
 	.print-view-seg {
-		margin: var(--sp-6) 0;
-		width: min(100%, 300px);
 		justify-self: start;
-		align-self: flex-start;
+	}
+	.print-plan-bar {
+		margin: var(--sp-4) 0 var(--sp-6);
+		display: flex;
+	}
+	.pg-list {
+		display: grid;
+		gap: var(--sp-5);
+		margin-top: var(--sp-3);
+	}
+	.pg {
+		scroll-margin-top: 120px;
+	}
+	.pg-title {
+		font-size: var(--fs-lg);
 	}
 </style>

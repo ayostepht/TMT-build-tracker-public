@@ -28,8 +28,8 @@
 <section class="stack" data-testid="all-builds-page">
 	<div class="head-row">
 		<div>
-			<div class="kicker">Every team and My builds</div>
 			<h1>All builds</h1>
+			<p class="muted">Every team and My builds</p>
 		</div>
 		<a class="btn primary" href={resolve('/(app)/builds/new')} data-testid="new-build">New build</a>
 	</div>

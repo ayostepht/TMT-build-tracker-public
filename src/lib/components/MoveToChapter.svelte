@@ -1,4 +1,5 @@
 <script lang="ts">
+	import InfoTip from '#lib/components/InfoTip.svelte';
 	import { inlineConfirm } from '#lib/client/focus.ts';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
@@ -28,11 +29,13 @@
 
 {#if current?.personal && ctx.view.role === 'owner'}
 	<section class="card">
-		<h2>Move to team</h2>
+		<div class="mc-title">
+			<h2>Move to team</h2>
+			{#if targets.length}<InfoTip label="About moving to a team"
+					>Share this build with a team you own or edit. Its members will see it and can work on it.</InfoTip
+				>{/if}
+		</div>
 		{#if targets.length}
-			<p class="muted">
-				Share this build with a team you own or edit. Its members will see it and can work on it.
-			</p>
 			{#if !confirming}
 				<div class="form-grid">
 					<label class="field"
@@ -74,3 +77,14 @@
 		{/if}
 	</section>
 {/if}
+
+<style>
+	.mc-title {
+		display: flex;
+		align-items: center;
+		gap: var(--sp-2);
+	}
+	.mc-title h2 {
+		margin: 0;
+	}
+</style>

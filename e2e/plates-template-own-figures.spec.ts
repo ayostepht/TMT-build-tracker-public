@@ -1,5 +1,5 @@
 import { expect, test } from './fixtures';
-import { ownerWithBuild } from './helpers';
+import { ownerWithBuild, plateBlock } from './helpers';
 import { makeProjectThreeMf } from '../src/lib/server/threemf/fixtures';
 
 /**
@@ -113,9 +113,6 @@ test('two plates with the same part take the time and grams of their own file pl
 	await page.goto(`/builds/${buildId}/print`);
 	await page.waitForLoadState('networkidle');
 	for (const n of [1, 2]) {
-		const group = page.locator('.group').filter({
-			has: page.locator('.group-head', { hasText: new RegExp(`Plate ${n}(?!\\d)`) })
-		});
-		await expect(group.locator('.row[data-id="harness"]')).toHaveCount(1);
+		await expect(plateBlock(page, n).locator('[data-id="harness"][data-s]')).toHaveCount(1);
 	}
 });

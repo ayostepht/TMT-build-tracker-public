@@ -4,6 +4,7 @@
 	import { resolve } from '$app/paths';
 	import { createDesign, uploadDesignSnapshot } from '#lib/client/api.ts';
 	import { getBuildCtx } from '#lib/components/build-context.svelte.ts';
+	import InfoTip from '#lib/components/InfoTip.svelte';
 
 	let { snapshot }: { snapshot?: () => Promise<Blob> } = $props();
 
@@ -53,10 +54,13 @@
 </script>
 
 <section class="save" aria-label="Share or save as design">
-	<p class="muted">
-		Your changes to this build are already saved. Save a copy of the colors as a design to reuse on
-		another build, or share it to the gallery from its page.
-	</p>
+	<div class="save-head">
+		<h3 class="save-title">Save a copy</h3>
+		<InfoTip label="About saving a copy">
+			Your changes to this build are already saved. Save a copy of the colors as a design to reuse
+			on another build, or share it to the gallery from its page.
+		</InfoTip>
+	</div>
 	{#if ctx.canEdit}
 		<form
 			class="stack"
@@ -102,6 +106,16 @@
 	}
 	p {
 		margin: 0;
+	}
+	.save-head {
+		display: flex;
+		align-items: center;
+		gap: var(--sp-3);
+	}
+	.save-title {
+		margin: 0;
+		font-family: var(--f-display);
+		font-size: var(--fs-lg);
 	}
 	.done {
 		display: grid;

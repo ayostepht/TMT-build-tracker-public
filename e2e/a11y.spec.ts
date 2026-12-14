@@ -1,5 +1,6 @@
 import { expect, test } from './fixtures';
-import { ownerWithBuild, openNav, keepPrintedVisible } from './helpers';
+import { ownerWithBuild, openNav, keepPrintedVisible, plateBlock, setGroupBy } from './helpers';
+import { loggablePlates, logSheet, plateMenu, plateNo } from './status-helpers';
 import type { Locator, Page } from '@playwright/test';
 
 // Shell accessibility guard (no axe dependency): landmarks, headings, skip link, accessible
@@ -209,16 +210,15 @@ test('a toast raised before a modal opens is shown but not reachable while the m
 	const { buildId } = await ownerWithBuild(page, 'toastundo');
 	await keepPrintedVisible(page, buildId);
 	await page.getByRole('link', { name: 'Print', exact: true }).click();
-	const head = page.locator('.group-head').first();
-	const logBtn = head.getByRole('button', { name: /^Log a print on plate \d+$/ });
-	await logBtn.click();
-	const sheet = page.getByRole('dialog');
+	const head = plateBlock(page, await plateNo(loggablePlates(page).first()));
+	await plateMenu(head, 'plate-log');
+	const sheet = logSheet(page);
 	await sheet.getByRole('button', { name: 'Failed', exact: true }).click();
 	await sheet.getByRole('button', { name: 'Save', exact: true }).click();
 	const undo = page.locator('.toasts').getByRole('button', { name: 'Undo' });
 	await expect(undo).toBeVisible();
 	// A second modal over the live toast: the toast stays painted above the backdrop (top layer)...
-	await head.getByRole('button', { name: /^Log a print on plate \d+$/ }).click();
+	await plateMenu(head, 'plate-log');
 	await expect(page.getByRole('dialog')).toBeVisible();
 	await expect(undo).toBeVisible();
 	// ...but, as everything outside a modal dialog, it is inert: Undo cannot be clicked.
@@ -339,13 +339,9 @@ for (const scheme of ['light', 'dark'] as const) {
 		// The log sheet: a plate's select when the sheet has one, else its print-time field.
 		await page.goto(`/builds/${buildId}/print`);
 		await page.waitForLoadState('networkidle');
-		await page.getByLabel('Group by').selectOption('plate');
-		await page
-			.locator('.group-head')
-			.getByRole('button', { name: /^Log a print on plate \d+$/ })
-			.first()
-			.click();
-		const sheet = page.getByRole('dialog');
+		await setGroupBy(page, 'plate');
+		await plateMenu(loggablePlates(page).first(), 'plate-log');
+		const sheet = logSheet(page);
 		await expect(sheet).toBeVisible();
 		const sel = sheet.locator('select');
 		const sheetField = await colours(

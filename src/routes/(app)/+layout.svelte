@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Icon from '#lib/components/Icon.svelte';
 	import { afterNavigate, goto, invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { navigating, page } from '$app/state';
@@ -231,7 +232,10 @@
 						aria-controls="menu-builds"
 						data-menu="builds"
 						data-testid="builds-menu"
-						onclick={() => toggle('builds')}>Builds <span aria-hidden="true">▾</span></button
+						onclick={() => toggle('builds')}
+						>Builds <span class="nav-caret" aria-hidden="true"
+							><Icon name="chevron-down" size={14} /></span
+						></button
 					>
 					{#if open === 'builds'}
 						<div class="menu builds" id="menu-builds" data-testid="builds-menu-panel">
@@ -340,7 +344,8 @@
 							class="ws-short"
 							aria-hidden="true">Settings</span
 						>
-						<span aria-hidden="true">▾</span></button
+						<span class="nav-caret" aria-hidden="true"><Icon name="chevron-down" size={14} /></span
+						></button
 					>
 					{#if open === 'settings'}
 						<div class="menu account" id="menu-settings" data-testid="workspace-settings-panel">
@@ -364,7 +369,8 @@
 					data-testid="account-menu"
 					onclick={() => toggle('account')}
 					><span class="who-name" title={data.user?.name}>{data.user?.name ?? 'Account'}</span>
-					<span aria-hidden="true">▾</span></button
+					<span class="nav-caret" aria-hidden="true"><Icon name="chevron-down" size={14} /></span
+					></button
 				>
 				{#if open === 'account'}
 					<div class="menu account" id="menu-account">
@@ -523,6 +529,12 @@
 		align-items: center;
 		gap: 6px 12px;
 		min-width: 0;
+	}
+	/* The menu chevron: its box is as wide as the old text glyph, so the top bar keeps fitting at 761px. */
+	.nav-caret {
+		display: inline-flex;
+		margin-inline: -2px;
+		vertical-align: middle;
 	}
 	.navlink {
 		background: none;

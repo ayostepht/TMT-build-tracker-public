@@ -5,6 +5,7 @@
 </script>
 
 <script lang="ts">
+	import Icon from '#lib/components/Icon.svelte';
 	import { onMount, untrack } from 'svelte';
 	import type { BuildView } from '#lib/domain/types.ts';
 	import { setBuildDesign } from '#lib/client/api.ts';
@@ -13,6 +14,7 @@
 	import { designSnapshot, type ApplyMode, type ApplyPreview } from '#lib/domain/design-apply.ts';
 	import { startedSummary } from '#lib/domain/started.ts';
 	import { offerDesignUndo } from '#lib/client/design-undo.ts';
+	import InfoTip from '#lib/components/InfoTip.svelte';
 	import StartedApplyDialog from '#lib/components/design/share/StartedApplyDialog.svelte';
 	import { getBuildCtx } from '#lib/components/build-context.svelte.ts';
 	import { toasts } from '#lib/components/toast.svelte.ts';
@@ -400,6 +402,25 @@
 		setFocus(to);
 		cards[to].focus();
 	}
+
+	// The Apply / Cancel bar is a second fixed layer above the build's bottom tab bar on phones. Publish
+	// its real height as --palette-bar-h on the root so the phone scroll padding (app.css, "phone shell")
+	// keeps scrolled-to and focused targets above both bars. Follows wrapping, text size and safe area;
+	// removed when the bar goes away or the panel unmounts.
+	let barEl = $state<HTMLElement | null>(null);
+	$effect(() => {
+		const el = barEl;
+		if (!el) return;
+		const root = document.documentElement;
+		const publish = () => root.style.setProperty('--palette-bar-h', `${el.offsetHeight}px`);
+		publish();
+		const ro = new ResizeObserver(publish);
+		ro.observe(el);
+		return () => {
+			ro.disconnect();
+			root.style.removeProperty('--palette-bar-h');
+		};
+	});
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
@@ -411,7 +432,12 @@
 	}}
 >
 	<div class="phead">
-		<h2>Palettes</h2>
+		<div class="pal-title">
+			<h2>Palettes</h2>
+			<InfoTip label="About palettes"
+				>Tap a palette to preview it in 3D; nothing is saved until you apply.</InfoTip
+			>
+		</div>
 		<details class="brandpick" data-testid="brand-pref">
 			<summary
 				aria-label="Preferred brands: {preferred.length ? preferred.join(', ') : 'Any brand'}"
@@ -424,6 +450,7 @@
 							? preferred[0]
 							: `${preferred[0]} +${preferred.length - 1}`}</b
 				>
+				<span class="bp-caret" aria-hidden="true"><Icon name="chevron-down" size={14} /></span>
 			</summary>
 			<div class="bpop" role="group" aria-label="Preferred brands">
 				<button
@@ -452,11 +479,11 @@
 			</div>
 		</details>
 	</div>
-	<p class="muted intro">
-		Tap a palette to preview it in 3D; nothing is saved until you apply.{missing.length
-			? ` This build has no ${missing.map((m) => SLOT_LABEL[m]).join(', ')} slot.`
-			: ''}
-	</p>
+	{#if missing.length}
+		<p class="muted intro">
+			This build has no {missing.map((m) => SLOT_LABEL[m]).join(', ')} slot.
+		</p>
+	{/if}
 	{#if failed}
 		<p class="muted" role="alert">The filament catalog could not be loaded.</p>
 		<button type="button" class="btn sm" data-testid="catalog-retry" onclick={() => attempt++}
@@ -467,7 +494,10 @@
 	{:else}
 		<details class="gen" data-testid="readymade-toggle" bind:open={readyOpen}>
 			<summary>
-				<span>Ready-made palettes</span>
+				<span
+					><span class="gen-caret" aria-hidden="true"><Icon name="chevron" size={14} /></span
+					>Ready-made palettes</span
+				>
 				<span class="muted small">{PALETTES.length} curated sets</span>
 			</summary>
 			<div class="readybody">
@@ -509,13 +539,15 @@
 
 		<details class="gen" data-testid="generator-toggle" bind:open={genOpen}>
 			<summary>
-				<span>Build from your colors</span>
+				<span
+					><span class="gen-caret" aria-hidden="true"><Icon name="chevron" size={14} /></span>Build
+					from your colors</span
+				>
 				<span class="muted small">Pick colors, fill the rest</span>
 			</summary>
 			{#if variations}
 				<div class="genbody" data-testid="generator">
 					<div class="yours" role="group" aria-label="Your colors">
-						<span class="kicker">Your colors</span>
 						<div class="ptiles">
 							{#each FILL_ORDER as s (s)}
 								{@const hexv = locked[s]}
@@ -569,14 +601,15 @@
 											disabled={!cur || cur === hexv}
 											aria-label="Use current {SLOT_LABEL[s]} filament color"
 											title={cur ? `Lock to this build's ${cur}` : 'This build has no such slot'}
-											onclick={() => cur && lockSlot(s, cur)}>↺</button
+											onclick={() => cur && lockSlot(s, cur)}
+											><Icon name="reset" size={18} /></button
 										>
 										<button
 											type="button"
 											class="ibtn"
 											disabled={!hexv}
 											aria-label="Clear {SLOT_LABEL[s]} (back to Auto)"
-											onclick={() => clearSlot(s)}>×</button
+											onclick={() => clearSlot(s)}><Icon name="close" size={18} /></button
 										>
 									</div>
 								</div>
@@ -620,12 +653,14 @@
 						{/each}
 					</div>
 
-					<h3>Variations</h3>
-					<p class="muted small sub">
-						{lockedSlots.length
-							? `Your ${lockedSlots.map((s) => SLOT_LABEL[s]).join(', ')}; the rest auto-filled.`
-							: 'All colors auto-filled.'}
-					</p>
+					<div class="vtitle">
+						<h3>Variations</h3>
+						<InfoTip label="About variations"
+							>{lockedSlots.length
+								? `Your ${lockedSlots.map((s) => SLOT_LABEL[s]).join(', ')}; the rest auto-filled.`
+								: 'All colors auto-filled.'}</InfoTip
+						>
+					</div>
 					<div
 						class="list"
 						role="group"
@@ -677,7 +712,13 @@
 	{/if}
 
 	{#if preview}
-		<div class="pbar" role="region" aria-label="Palette preview" data-testid="palette-bar">
+		<div
+			class="pbar"
+			bind:this={barEl}
+			role="region"
+			aria-label="Palette preview"
+			data-testid="palette-bar"
+		>
 			<div class="binfo">
 				<p class="bt" role="status">
 					<span class="muted small">Previewing</span>
@@ -733,7 +774,11 @@
 		{onfocus}
 		onclick={() => togglePreview(id, label, r)}
 	>
-		<span class="pname"><b>{name}</b></span>
+		<span class="pname"
+			>{#if preview?.id === id}<span class="pname-on" aria-hidden="true"
+					><Icon name="check" size={14} /></span
+				>{/if}<b>{name}</b></span
+		>
 		<span class="dots">
 			{#each SLOTS as s (s)}
 				{@const m = r[s as SlotKey]}
@@ -779,6 +824,12 @@
 		gap: var(--sp-5);
 		min-width: 0;
 	}
+	.pal-title,
+	.vtitle {
+		display: flex;
+		align-items: center;
+		gap: var(--sp-3);
+	}
 	.phead {
 		display: flex;
 		justify-content: space-between;
@@ -793,8 +844,7 @@
 	h3 {
 		font-size: var(--fs-base);
 	}
-	.intro,
-	.sub {
+	.intro {
 		margin: 0;
 		font-size: var(--fs-sm);
 	}
@@ -818,8 +868,8 @@
 	.brandpick summary::-webkit-details-marker {
 		display: none;
 	}
-	.brandpick summary::after {
-		content: '▾';
+	.bp-caret {
+		display: inline-flex;
 		color: var(--muted);
 	}
 	.brandpick summary b {
@@ -897,19 +947,25 @@
 		box-shadow: inset 0 0 0 1px var(--accent);
 	}
 	.pname {
+		display: flex;
+		align-items: center;
+		gap: var(--sp-2);
 		min-width: 0;
 		font-size: var(--fs-md);
 		line-height: 1.25;
 	}
+	.pname-on {
+		display: inline-flex;
+		flex: none;
+		color: var(--accent);
+	}
 	.pname b {
+		flex: 1;
+		min-width: 0;
 		display: block;
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
-	}
-	.pcard.on .pname b::before {
-		content: '✓ ';
-		color: var(--accent);
 	}
 	.dots {
 		display: flex;
@@ -994,13 +1050,14 @@
 	.gen > summary::-webkit-details-marker {
 		display: none;
 	}
-	.gen > summary::before {
-		content: '▸';
+	.gen-caret {
+		display: inline-flex;
+		vertical-align: middle;
 		margin-right: var(--sp-3);
 		color: var(--muted);
 	}
-	.gen[open] > summary::before {
-		content: '▾';
+	.gen[open] > summary .gen-caret {
+		transform: rotate(90deg);
 	}
 	.gen > summary > span:first-child {
 		flex: 1;
@@ -1016,9 +1073,6 @@
 	.yours {
 		display: grid;
 		gap: var(--sp-3);
-	}
-	.yours .kicker {
-		margin: 0;
 	}
 	.ptiles {
 		display: grid;
@@ -1100,6 +1154,9 @@
 		font-size: var(--fs-sm);
 	}
 	.ibtn {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
 		width: 44px;
 		height: 44px;
 		flex: none;

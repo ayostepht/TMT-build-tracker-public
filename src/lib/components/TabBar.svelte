@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
+	import Icon from '#lib/components/Icon.svelte';
 
 	let { id, draft = false }: { id: string; draft?: boolean } = $props();
 
@@ -14,7 +15,8 @@
 		finish: 'M4 12.5l5 5L20 6.5',
 		activity: 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 8v4.5l3 2',
 		stats: 'M5 20V11M12 20V4M19 20v-6',
-		settings: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 4v6M9 14v6'
+		settings:
+			'M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0z'
 	};
 	const settings = $derived<Tab>({
 		label: 'Settings',
@@ -106,8 +108,7 @@
 			<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
 			<a href={t.href} aria-current={here(t) ? 'page' : undefined} aria-label={t.name}>
 				<svg class="tb-ic" viewBox="0 0 24 24" aria-hidden="true"><path d={ICONS[t.icon]} /></svg>
-				<!-- eslint-disable-next-line svelte/no-useless-mustaches -- the trailing space must survive -->
-				{#if t.icon === 'settings'}<span class="tb-gear" aria-hidden="true">{'⚙ '}</span
+				{#if t.icon === 'settings'}<span class="tb-gear"><Icon name="settings" size={16} /></span
 					>{/if}{t.label}
 			</a>
 		{/each}
@@ -120,6 +121,11 @@
 	}
 	.tb-ic {
 		display: none;
+	}
+	/* Desktop: the gear sits before the label; the phone bar shows .tb-ic instead. */
+	.tb-gear {
+		display: inline-flex;
+		margin-right: 6px;
 	}
 	@media (max-width: 760px) {
 		nav.tb-nav {

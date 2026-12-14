@@ -1,4 +1,6 @@
 <script lang="ts">
+	import Icon from './Icon.svelte';
+	import InfoTip from './InfoTip.svelte';
 	import { putScheduleOverride } from '#lib/client/api.ts';
 	import type { PrinterPublic } from '#lib/printers/status.ts';
 	import {
@@ -160,12 +162,12 @@
 
 <section class="pcal" aria-labelledby="{uid}-t" data-testid="plan-calendar">
 	<header class="pcal-head">
-		<div>
+		<div class="pcal-titles">
 			<h3 id="{uid}-t" class="pcal-title" class:pcal-sr={hideTitle}>Hours at the printers</h3>
-			<p class="pcal-sub">
+			<InfoTip label="About the hours calendar">
 				{#if canEdit}Everyone's usual hours. Tap a day to mark it out or change it.{:else}When
 					someone can be at the printers.{/if}
-			</p>
+			</InfoTip>
 		</div>
 		<div class="pcal-nav" role="group" aria-label="Week">
 			<button
@@ -174,7 +176,8 @@
 				aria-label="Previous week"
 				data-testid="pcal-prev"
 				disabled={offset <= 0}
-				onclick={() => (offset = clampWeek(offset - 1))}>‹</button
+				onclick={() => (offset = clampWeek(offset - 1))}
+				><Icon name="chevron-left" size={16} /></button
 			>
 			<span class="pcal-range" data-testid="pcal-range" aria-live="polite"
 				>{weekLabel(dates[0])}</span
@@ -185,7 +188,7 @@
 				aria-label="Next week"
 				data-testid="pcal-next"
 				disabled={offset >= MAX_WEEKS_AHEAD}
-				onclick={() => (offset = clampWeek(offset + 1))}>›</button
+				onclick={() => (offset = clampWeek(offset + 1))}><Icon name="chevron" size={16} /></button
 			>
 		</div>
 	</header>
@@ -273,8 +276,11 @@
 		<div class="pcal-sh">
 			<header class="ds-modal__head pcal-sh-head">
 				<h2 id="{uid}-dt">{editDay.label}</h2>
-				<button class="pcal-x" type="button" aria-label="Cancel" onclick={() => (open = false)}
-					>×</button
+				<button
+					class="pcal-x ds-hit"
+					type="button"
+					aria-label="Cancel"
+					onclick={() => (open = false)}><Icon name="close" size={22} /></button
 				>
 			</header>
 			<div class="ds-modal__body pcal-sh-body">
@@ -416,10 +422,10 @@
 		clip-path: inset(50%);
 		white-space: nowrap;
 	}
-	.pcal-sub {
-		margin: 0;
-		font-size: var(--fs-sm);
-		color: var(--muted);
+	.pcal-titles {
+		display: flex;
+		align-items: center;
+		gap: var(--sp-3);
 	}
 	.pcal-nav {
 		display: flex;
@@ -733,6 +739,9 @@
 		font-size: var(--fs-xl);
 	}
 	.pcal-x {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
 		border: 0;
 		background: transparent;
 		color: var(--muted);

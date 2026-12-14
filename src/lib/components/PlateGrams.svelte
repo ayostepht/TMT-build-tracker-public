@@ -8,7 +8,7 @@
 	 * A plate's grams next to its time: "~417 g", "417 g · your entry", "≥ 417 g · 1 part without
 	 * weight". The flag opens a small form to add the missing weights (whole part, all copies).
 	 */
-	let { plate }: { plate: Plate } = $props();
+	let { plate, plain = false }: { plate: Plate; plain?: boolean } = $props();
 	const ctx = getBuildCtx();
 	const badge = $derived(plateGramsBadge(ctx.view, plate));
 
@@ -53,7 +53,7 @@
 			{#if badge.main}<span class="base">&#32;·&#32;</span>{/if}
 			{#if ctx.canEdit && badge.unknown.length}
 				<button
-					class="pill-link gflag"
+					class={plain ? 'gflag-plain' : 'pill-link gflag'}
 					type="button"
 					aria-expanded={open}
 					data-testid="plate-grams-flag"
@@ -92,6 +92,32 @@
 	}
 	.gflag {
 		font-size: inherit;
+	}
+	/* `plain`: a quiet text button, no pill (the Print tab's plate heading). */
+	.gflag-plain {
+		appearance: none;
+		background: none;
+		border: 0;
+		padding: 0;
+		font: inherit;
+		color: var(--ink);
+		text-decoration: underline;
+		text-decoration-color: color-mix(in srgb, currentColor 35%, transparent);
+		text-underline-offset: 2px;
+		cursor: pointer;
+	}
+	@media (pointer: coarse) {
+		.gflag-plain {
+			position: relative;
+		}
+		.gflag-plain::after {
+			content: '';
+			position: absolute;
+			inset-inline: 0;
+			top: 50%;
+			height: 44px;
+			transform: translateY(-50%);
+		}
 	}
 	.gform {
 		flex-basis: 100%;

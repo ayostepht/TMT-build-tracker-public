@@ -1,6 +1,6 @@
 import { expect, test } from './fixtures';
-import { keepPrintedVisible, ownerWithBuild, row } from './helpers';
-import { confirmWhere } from './status-helpers';
+import { keepPrintedVisible, ownerWithBuild, row, setGroupBy } from './helpers';
+import { badgeOf, confirmWhere } from './status-helpers';
 import type { Locator, Page } from '@playwright/test';
 
 /**
@@ -82,20 +82,19 @@ async function shot(page: Page, name: string) {
 	await page.screenshot({ path: `${SHOTS}/${name}-${SHOT_W}-${SHOT_SCHEME}.png`, fullPage: true });
 }
 
-/** Print tab grouped by plate (a phone already groups by plate); returns the Tires row. */
+/** Print tab grouped by plate (through the Filter sheet); returns the Tires row. */
 async function openPrint(page: Page, buildId: string) {
 	await keepPrintedVisible(page, buildId);
 	await page.goto(`/builds/${buildId}/print`);
-	const group = page.getByLabel('Group by').first();
-	if (await group.isVisible()) await group.selectOption('plate');
+	await setGroupBy(page, 'plate');
 	await expect(row(page, TIRES)).toBeVisible();
 	return row(page, TIRES);
 }
 
-/** Marks `n` tires Printing from the row's status menu (the team has no printer). */
+/** Marks `n` tires Printing from the part's status menu in its details sheet (the team has no printer). */
 async function markPrinting(page: Page, n: number) {
 	const tires = row(page, TIRES);
-	await chooseStatus(tires.getByTestId('part-status'), 'Printing');
+	await chooseStatus(await badgeOf(tires), 'Printing');
 	await tires.getByTestId('piece-pick-count').fill(String(n));
 	await tires.getByTestId('piece-pick-confirm').click();
 	await expect(tires).toHaveAttribute('data-s', 'Printing');
@@ -125,7 +124,7 @@ test('Without a printer: Change… on the card, and finishing an all-tires print
 	await shot(page, 'stage4-now-card-5-of-16');
 
 	// A number was chosen: Printed goes straight to the log sheet, for exactly those 5.
-	await chooseStatus(card(page).getByTestId('plate-status'), 'Printed');
+	await card(page).getByTestId('plate-log-result').click();
 	const log = page.getByRole('dialog', { name: /Finish & log/ });
 	await expect(log).toBeVisible();
 	await expect(log).toContainText(`5 of ${N} pieces`);
@@ -136,13 +135,13 @@ test('Without a printer: Change… on the card, and finishing an all-tires print
 
 	// All that are left (11) on the printer: finishing asks how many first.
 	await openPrint(page, buildId);
-	await chooseStatus(row(page, TIRES).getByTestId('part-status'), 'Printing');
+	await chooseStatus(await badgeOf(row(page, TIRES)), 'Printing');
 	await expect(row(page, TIRES).getByTestId('piece-pick-count')).toHaveValue('11');
 	await row(page, TIRES).getByTestId('piece-pick-confirm').click();
 	await expect(row(page, TIRES)).toHaveAttribute('data-s', 'Printing');
 	await page.goto(`/builds/${buildId}`);
 	await expect(card(page).getByTestId('now-pieces')).toContainText('11 of 16 pieces');
-	await chooseStatus(card(page).getByTestId('plate-status'), 'Printed');
+	await card(page).getByTestId('plate-log-result').click();
 	const ask = sheet(page, 'log');
 	await expect(ask).toBeVisible();
 	await expect(ask).toContainText('How many tires in this print?');
@@ -181,7 +180,7 @@ test('A "Not connected" printer: marking 3 tires Printing asks where, then the c
 	expect(created.ok()).toBe(true);
 
 	const tires = await openPrint(page, buildId);
-	await chooseStatus(tires.getByTestId('part-status'), 'Printing');
+	await chooseStatus(await badgeOf(tires), 'Printing');
 	await tires.getByTestId('piece-pick-count').fill('3');
 	await tires.getByTestId('piece-pick-confirm').click();
 	await confirmWhere(page, 'first');

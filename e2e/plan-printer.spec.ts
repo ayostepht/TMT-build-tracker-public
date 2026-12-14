@@ -1,5 +1,14 @@
 import { expect, newClientContext, test } from './fixtures';
-import { invite, joinViaInvite, ownerWithBuild, uniqueEmail } from './helpers';
+import {
+	closeFilter,
+	invite,
+	joinViaInvite,
+	openFilter,
+	ownerWithBuild,
+	plateBlock,
+	setGroupBy,
+	uniqueEmail
+} from './helpers';
 import { chooseExtra, offers } from './status-helpers';
 import type { Page } from '@playwright/test';
 
@@ -28,25 +37,15 @@ async function addManual(page: Page, org: string, name: string): Promise<string>
 	return ((await r.json()) as { printer: { id: string } }).printer.id;
 }
 
-/**
- * The badge whose menu offers "Plan for printer…" for a plate on the Print tab (grouped by plate):
- * the plate heading's badge, or, on a solo plate (one part, printed once), its part row's badge.
- */
-const plateBadge = (page: Page, n: number) =>
-	page
-		.locator(`#plate-${n} .group-head`)
-		.getByTestId('plate-status')
-		.or(page.locator(`#plate-${n} .row`).first().getByTestId('part-status'))
-		.first();
-const chip = (page: Page, n: number) =>
-	page.locator(`#plate-${n} .group-head`).getByTestId('plate-planned');
+/** The plate heading's "more" button: its menu offers "Plan for printer…" (solo plates too). */
+const plateBadge = (page: Page, n: number) => plateBlock(page, n).getByTestId('plate-more');
+/** The planned-printer chip in the heading's facts line (hidden at 760 px and below). */
+const chip = (page: Page, n: number) => plateBlock(page, n).getByTestId('plate-planned');
 
 async function openPrint(page: Page, buildId: string) {
 	await page.goto(`/builds/${buildId}/print`);
 	await settled(page);
-	// Phones keep the toolbar behind a Filter button; the build's default grouping is already by plate.
-	const by = page.getByLabel('Group by');
-	if (await by.isVisible()) await by.selectOption('plate');
+	await setGroupBy(page, 'plate');
 	await expect(page.locator('#plate-1')).toBeVisible();
 }
 
@@ -112,12 +111,8 @@ test('an editor plans plates for two printers; chips persist, a second member se
 		await expect(chip(page, 2)).toContainText(b);
 
 		// The second member sees the change live (no reload), the chip is a label for an editor too.
-		await expect(
-			editor.page.locator('#plate-1 .group-head').getByTestId('plate-planned')
-		).toContainText(a);
-		await expect(
-			editor.page.locator('#plate-2 .group-head').getByTestId('plate-planned')
-		).toContainText(b);
+		await expect(chip(editor.page, 1)).toContainText(a);
+		await expect(chip(editor.page, 2)).toContainText(b);
 
 		// Activity tab names the printer.
 		await page.goto(`/builds/${buildId}/activity`);
@@ -139,35 +134,43 @@ test('the Print tab filters by planned printer, and the choice survives a reload
 		await openPrint(page, buildId);
 		await planPlate(page, 1, idA);
 		await planPlate(page, 2, idB);
-		const groups = page.locator('[id^="plate-"].group');
+		const groups = page.locator('section[id^="plate-"]');
 		await expect(groups.first()).toBeVisible();
 		const all = await groups.count();
 		expect(all).toBeGreaterThan(2);
 
-		// The live plan fills the printers too, so a printer's list holds its pinned plate and whatever the plan
-		// put there; the other printer's pinned plate is not in it.
-		const filter = page.getByTestId('print-printer-filter');
-		await filter.selectOption(idA);
+		// The printer filter lives in the Filter sheet. The live plan fills the printers too, so a
+		// printer's list holds its pinned plate and whatever the plan put there; the other printer's
+		// pinned plate is not in it.
+		const pick = async (value: string) => {
+			const sheet = await openFilter(page);
+			await sheet.getByTestId('print-printer-filter').selectOption(value);
+			await closeFilter(page);
+		};
+		await pick(idA);
 		await expect(page.locator('#plate-1')).toBeVisible();
 		await expect(page.locator('#plate-2')).toHaveCount(0);
 
-		// Survives a reload.
+		// Survives a reload (and the Filter button counts it).
 		await page.reload();
 		await settled(page);
-		await expect(filter).toHaveValue(idA);
+		await expect(page.getByTestId('print-filter-open')).toContainText('Filter · 1');
+		const sheet = await openFilter(page);
+		await expect(sheet.getByTestId('print-printer-filter')).toHaveValue(idA);
+		await closeFilter(page);
 		await expect(page.locator('#plate-1')).toBeVisible();
 		await expect(page.locator('#plate-2')).toHaveCount(0);
 
-		await filter.selectOption(idB);
+		await pick(idB);
 		await expect(page.locator('#plate-2')).toBeVisible();
 		await expect(page.locator('#plate-1')).toHaveCount(0);
 
 		// "None": plates nobody planned. Both are planned, so neither is there.
-		await filter.selectOption('none');
+		await pick('none');
 		await expect(page.locator('#plate-1')).toHaveCount(0);
 		await expect(page.locator('#plate-2')).toHaveCount(0);
 
-		await filter.selectOption('all');
+		await pick('all');
 		await expect(groups).toHaveCount(all);
 	} finally {
 		await editor.context.close();
@@ -239,9 +242,9 @@ test('a viewer sees the chip but cannot plan; the API refuses a viewer and a for
 	try {
 		await v.page.goto(`/builds/${buildId}/print`);
 		await settled(v.page);
-		await v.page.getByLabel('Group by').selectOption('plate');
+		await setGroupBy(v.page, 'plate');
 		await expect(chip(v.page, 1)).toContainText(a);
-		// A viewer's badge has no menu, so no "Plan for printer…".
+		// A viewer's heading has no "more" menu, so no "Plan for printer…".
 		expect(await offers(plateBadge(v.page, 2), 'plate-plan')).toBe(false);
 		await expect(v.page.getByTestId('plate-plan')).toHaveCount(0);
 
@@ -294,6 +297,8 @@ for (const width of [390, 360]) {
 			await openPrint(page, buildId);
 			await planPlate(page, 1, idA);
 			await expect(chip(page, 1)).toContainText(a);
+			// On a phone the heading drops the chip (the facts line is state, grams and time only).
+			await expect(chip(page, 1)).toBeHidden();
 
 			// The sheet itself fits.
 			await chooseExtra(plateBadge(page, 2), 'plate-plan');

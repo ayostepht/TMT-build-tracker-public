@@ -1,6 +1,6 @@
 import { withE2eDb } from './db';
 import { expect, test } from './fixtures';
-import { keepPrintedVisible, ownerWithBuild, row } from './helpers';
+import { keepPrintedVisible, ownerWithBuild, plateBlock, row } from './helpers';
 
 /**
  * A part on two plates (Harness and Straps, split over plates 17 and 18): the Print tab grouped by
@@ -38,13 +38,11 @@ test('a part on two plates shows under both plate headings', async ({ page }) =>
 		await page.waitForLoadState('networkidle');
 
 		for (const plate of [FIRST, SECOND]) {
-			const group = page.locator('.group').filter({
-				has: page.locator('.group-head h2', { hasText: new RegExp(`Plate ${plate}(?!\\d)`) })
-			});
+			const group = plateBlock(page, plate);
 			await expect(group, `plate ${plate} heading at ${width}px`).toHaveCount(1);
-			const rows = group.locator(`.row[data-id="${SLUG}"]`);
-			await expect(rows, `${SLUG} row under plate ${plate} at ${width}px`).toHaveCount(1);
-			await expect(rows.locator('.pset.plate')).toHaveText(`Plate ${plate}`);
+			await expect(group.getByRole('heading', { level: 2 })).toContainText(`Plate ${plate}`);
+			// The part is listed once under each plate (the row carries no plate chip in a plate group).
+			await expect(group.locator(`[data-id="${SLUG}"][data-s]`)).toHaveCount(1);
 		}
 
 		await expect(row(page, SLUG)).toHaveCount(2);

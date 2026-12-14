@@ -1,4 +1,5 @@
 <script lang="ts">
+	import InfoTip from '#lib/components/InfoTip.svelte';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import {
@@ -198,7 +199,18 @@
 
 <section class="sp-page" data-testid="saved-parts">
 	<div class="sp-head">
-		<h2>Custom parts</h2>
+		<div class="sp-title">
+			<h2>Custom parts</h2>
+			<InfoTip label="About custom parts"
+				>Parts that are not in the kit, for example a new push handle or a cup holder, saved for
+				this
+				{data.team.personal ? 'workspace' : 'team'}. Each one is offered when you set up a build and
+				can be added to any build later; you choose which kit parts it replaces each time. Turn on
+				"Add to every new build automatically" to have it added without asking (you can bring back
+				the parts it replaced). Print time and grams you type here are used wherever the part is
+				added later.</InfoTip
+			>
+		</div>
 		<div class="sp-head-actions">
 			{#if data.canEdit && !adding}
 				<button
@@ -215,13 +227,6 @@
 			<a class="btn back" href={resolve('/(app)/teams/[slug]', { slug: data.team.slug })}>Builds</a>
 		</div>
 	</div>
-	<p class="muted">
-		Parts that are not in the kit, for example a new push handle or a cup holder, saved for this
-		{data.team.personal ? 'workspace' : 'team'}. Each one is offered when you set up a build and can
-		be added to any build later; you choose which kit parts it replaces each time. Turn on "Add to
-		every new build automatically" to have it added without asking (you can bring back the parts it
-		replaced). Print time and grams you type here are used wherever the part is added later.
-	</p>
 	{#if error}<div class="error" role="alert">{error}</div>{/if}
 	{#if notice}<div class="sp-notice" role="status" data-testid="saved-part-notice">
 			{notice}
@@ -488,6 +493,12 @@
 </section>
 
 <style>
+	.sp-title {
+		display: flex;
+		align-items: center;
+		gap: var(--sp-2);
+	}
+
 	.sp-page {
 		margin-top: var(--sp-5);
 		display: grid;

@@ -1,6 +1,6 @@
 import { expect, test } from './fixtures';
-import { keepPrintedVisible, ownerWithBuild, row } from './helpers';
-import { chooseStatus, confirmWhere } from './status-helpers';
+import { keepPrintedVisible, ownerWithBuild, row, setGroupBy } from './helpers';
+import { badgeOf, chooseStatus, confirmWhere } from './status-helpers';
 import type { Page } from '@playwright/test';
 
 // A tires plate (plate 23: one part, 16 generated pieces) with only some pieces Printing must stay in the
@@ -41,11 +41,10 @@ async function setup(page: Page, label: string) {
 async function setTiresPrinting(page: Page, buildId: string, n: number) {
 	await keepPrintedVisible(page, buildId);
 	await page.goto(`/builds/${buildId}/print`);
-	const group = page.getByLabel('Group by').first();
-	if (await group.isVisible()) await group.selectOption('plate');
+	await setGroupBy(page, 'plate');
 	const tires = row(page, TIRES);
 	await expect(tires).toBeVisible();
-	await chooseStatus(tires.getByTestId('part-status'), 'Printing');
+	await chooseStatus(await badgeOf(tires), 'Printing');
 	await tires.getByTestId('piece-pick-count').fill(String(n));
 	await tires.getByTestId('piece-pick-confirm').click();
 	await confirmWhere(page, 'none'); // a printer exists: "Where is it printing?" > not on a printer

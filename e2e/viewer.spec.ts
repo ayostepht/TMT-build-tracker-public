@@ -1,5 +1,6 @@
 import { expect, test } from './fixtures';
-import { invite, joinViaInvite, ownerWithBuild, uniqueEmail } from './helpers';
+import { invite, joinViaInvite, ownerWithBuild, rowName, rows, uniqueEmail } from './helpers';
+import { closePartSheet, openSheetOf, partBadge } from './status-helpers';
 
 test('a viewer sees the build read-only and the API refuses their writes', async ({
 	page,
@@ -20,19 +21,24 @@ test('a viewer sees the build read-only and the API refuses their writes', async
 	await expect(vp.getByRole('note')).toContainText('view-only access');
 	await expect(vp.locator('.sync')).toContainText('read only');
 
-	const first = vp.locator('.row').first();
+	const first = rows(vp).first();
 	const slug = (await first.getAttribute('data-id')) as string;
-	const name = (await first.locator('.pbtn').innerText()).trim();
-	// A viewer sees the status as a plain badge: no button, no menu.
-	const badge = first.getByTestId('part-status');
+	const name = await rowName(first);
+	// A viewer's row opens the same details sheet; its status is a plain badge: no button, no menu.
+	const sheet = await openSheetOf(first);
+	await expect(sheet.getByRole('heading', { level: 2, name })).toBeVisible();
+	const badge = partBadge(sheet);
 	await expect(badge).toBeVisible();
 	expect(await badge.evaluate((el) => el.tagName)).toBe('SPAN');
 	await expect(badge).toHaveAttribute('data-status', /.+/);
 	await expect(first.getByTestId('status-menu')).toHaveCount(0);
 
-	await first.getByRole('button', { name: `Details for ${name}` }).click();
-	await expect(first.getByText('Print log')).toBeVisible();
-	await expect(vp.getByRole('button', { name: 'Log print' })).toHaveCount(0);
+	await expect(sheet.getByRole('heading', { name: 'Print log' })).toBeVisible();
+	await expect(sheet.getByRole('button', { name: /^Log a print/ })).toHaveCount(0);
+	await expect(vp.getByRole('button', { name: /^Log (a )?print/ })).toHaveCount(0);
+	await closePartSheet(sheet);
+	// No plate heading offers a "more" menu either.
+	await expect(vp.getByTestId('plate-more')).toHaveCount(0);
 
 	const res = await vp.evaluate(
 		async ({ buildId, slug }) => {

@@ -52,7 +52,7 @@
 
 <div class="pjl" data-testid="job-link">
 	{#if !exp && builds.length > 1}
-		<label class="sel"
+		<label class="field"
 			><span class="sr-only">Build</span>
 			<select
 				data-testid="link-build"
@@ -80,12 +80,5 @@
 		gap: var(--sp-4);
 		margin-top: var(--sp-3);
 		justify-items: start;
-	}
-	.sel select {
-		padding: var(--sp-4);
-		border: 1px solid var(--field-line);
-		border-radius: var(--r-md);
-		background: var(--paper);
-		max-width: 100%;
 	}
 </style>

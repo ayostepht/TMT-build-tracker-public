@@ -1,6 +1,15 @@
 import { expect, test } from './fixtures';
-import { keepPrintedVisible, ownerWithBuild, row } from './helpers';
-import { chooseStatus } from './status-helpers';
+import {
+	closeTip,
+	keepPrintedVisible,
+	openFilter,
+	openTip,
+	ownerWithBuild,
+	row,
+	rowName,
+	rows
+} from './helpers';
+import { chooseStatus, closePartSheet, logSheet, openPartSheet, partBadge } from './status-helpers';
 
 test('owner signs up, makes a chapter and build, and tracks a part to Printed', async ({
 	page
@@ -8,7 +17,6 @@ test('owner signs up, makes a chapter and build, and tracks a part to Printed', 
 	const { buildId } = await ownerWithBuild(page);
 	await keepPrintedVisible(page, buildId);
 
-	const header = page.locator('.overall-top');
 	await expect(page.getByTestId('header-kpi-parts')).toHaveAttribute(
 		'aria-label',
 		/Parts printed: 0 of 33/
@@ -17,23 +25,31 @@ test('owner signs up, makes a chapter and build, and tracks a part to Printed', 
 
 	await page.getByRole('link', { name: 'Print', exact: true }).click();
 	await expect(page).toHaveURL(/\/print$/);
-	const first = page.locator('.row').first();
+	const first = rows(page).first();
 	const slug = (await first.getAttribute('data-id')) as string;
-	const name = (await first.locator('.pbtn').innerText()).trim();
+	const name = await rowName(first);
 
-	await chooseStatus(row(page, slug).getByTestId('part-status'), 'Printing');
+	// A part's own status lives in its details sheet now (the row shows a state word only when it
+	// differs from its plate's).
+	const startSheet = await openPartSheet(page, slug);
+	await chooseStatus(partBadge(startSheet), 'Printing');
 	await expect(row(page, slug)).toHaveAttribute('data-s', 'Printing');
+	await closePartSheet(startSheet);
 
 	await page.getByRole('link', { name: 'Overview' }).click();
 	await expect(page.getByRole('heading', { name: 'Now printing' })).toBeVisible();
 	await expect(page.getByTestId('now-card')).toContainText(name);
-	await expect(header).toContainText('1 printing');
+	const tip = await openTip(page, 'About this build');
+	await expect(page.getByTestId('header-details-list')).toContainText('1 printing');
+	await closeTip(page, tip);
 
 	// Finishing opens the sheet with Success preselected (Save enabled); nothing is logged until saved.
-	const plateNo = ((await page.locator('.now-plate').first().innerText()).match(/Plate (\d+)/i) ??
-		[])[1];
-	await chooseStatus(page.getByTestId('now-card').getByTestId('plate-status'), 'Printed');
-	const sheet = page.getByRole('dialog');
+	const plateNo = ((
+		await page.getByTestId('now-card').first().getByRole('heading', { level: 3 }).innerText()
+	).match(/Plate (\d+)/i) ?? [])[1];
+	// The card's primary action finishes the plate (the "more" menu holds the other statuses).
+	await page.getByTestId('now-card').getByTestId('plate-log-result').click();
+	const sheet = logSheet(page);
 	const save = sheet.getByRole('button', { name: 'Save', exact: true });
 	await expect(sheet).toBeVisible();
 	await expect(sheet.getByRole('button', { name: 'Success' })).toHaveAttribute(
@@ -73,38 +89,39 @@ test('owner signs up, makes a chapter and build, and tracks a part to Printed', 
 
 	// Log a success from the part row (phone-sized: the sheet must fit without side scrolling).
 	await page.setViewportSize({ width: 390, height: 844 });
-	await row(page, slug)
-		.getByRole('button', { name: `Details for ${name}` })
-		.click();
-	await row(page, slug).getByRole('button', { name: 'Log a print…' }).click();
+	const partSheet = await openPartSheet(page, slug);
+	await partSheet.getByRole('button', { name: 'Log a print…' }).click();
 	await expect(sheet).toBeVisible();
 	const fits = await page.evaluate(() => {
-		const d = document.querySelector('dialog[open]') as HTMLElement;
+		const open = [...document.querySelectorAll<HTMLElement>('dialog[open]')];
 		return {
 			page: document.documentElement.scrollWidth <= document.documentElement.clientWidth,
-			dialog: d.scrollWidth <= d.clientWidth && d.getBoundingClientRect().width <= 390
+			dialog: open.every(
+				(d) => d.scrollWidth <= d.clientWidth && d.getBoundingClientRect().width <= 390
+			)
 		};
 	});
 	expect(fits).toEqual({ page: true, dialog: true });
 	await sheet.getByRole('button', { name: 'Success' }).click();
 	await save.click();
 	await expect(row(page, slug)).toHaveAttribute('data-s', 'Printed');
-	await expect(row(page, slug).getByTestId('part-status')).toHaveAttribute(
-		'data-status',
-		'Printed'
-	);
+	await expect(partBadge(partSheet)).toHaveAttribute('data-status', 'Printed');
 
-	// Undo puts the previous status back and removes the run again.
+	// Undo puts the previous status back and removes the run again (the toast sits behind the open
+	// details sheet: close it first, then look at the part's log again).
+	await closePartSheet(partSheet);
 	await page.locator('.toasts').getByRole('button', { name: 'Undo' }).last().click();
 	await expect(row(page, slug)).toHaveAttribute('data-s', 'Reprint');
+	const again = await openPartSheet(page, slug);
 	// Only the plate's earlier failed run is left in the part's log.
-	await expect(row(page, slug).locator('tbody tr')).toHaveCount(1);
-	await expect(row(page, slug).locator('tbody tr')).toContainText('Failed');
+	await expect(again.locator('tbody tr')).toHaveCount(1);
+	await expect(again.locator('tbody tr')).toContainText('Failed');
 
-	await row(page, slug).getByRole('button', { name: 'Log a print…' }).click();
+	await again.getByRole('button', { name: 'Log a print…' }).click();
 	await sheet.getByRole('button', { name: 'Success' }).click();
 	await save.click();
 	await expect(row(page, slug)).toHaveAttribute('data-s', 'Printed');
+	await closePartSheet(again);
 
 	await page.getByRole('link', { name: 'Overview' }).click();
 	await expect(page.getByTestId('header-kpi-parts')).toHaveAttribute(
@@ -126,7 +143,8 @@ test('filament labels do not repeat the material', async ({ page }) => {
 	await ownerWithBuild(page, 'labels');
 	await expect(page.locator('body')).not.toContainText(/PETG Primary PETG|TPU 95A Accent TPU/);
 	await page.getByRole('link', { name: 'Print', exact: true }).click();
-	await expect(page.locator('.ptb-chips').first().locator('button')).toHaveText([
+	const filter = await openFilter(page);
+	await expect(filter.getByRole('button', { name: /filament|PETG|TPU/ })).toHaveText([
 		'All filament',
 		'Accent PETG',
 		'Primary PETG',

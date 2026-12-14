@@ -1,5 +1,8 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import InfoTip from './InfoTip.svelte';
+	import PrinterStats from './PrinterStats.svelte';
+	import { colorOrToken } from '#lib/printers/safe-color.ts';
 	import { summarizeSchedule } from '#lib/domain/schedule-summary.ts';
 	import {
 		fmtRemaining,
@@ -26,7 +29,7 @@
 		};
 		status?: PrinterStatus | null;
 		compact?: boolean;
-		/** Editors: where this printer is set up (the Integrations page); shown as a small "Manage" link. */
+		/** Editors: where this printer is set up (the Integrations page); shown as a small "Manage" button. */
 		manageHref?: string;
 		actions?: Snippet;
 		/** Printers page: shows the schedule line; for editors the button opens the schedule sheet. */
@@ -58,164 +61,166 @@
 		connecting: 'Connecting…'
 	};
 	const TONE: Record<string, string> = {
-		printing: 'ds-badge--run',
-		paused: 'ds-badge--warn',
-		done: 'ds-badge--ok',
-		idle: 'ds-badge--ok',
-		failed: 'ds-badge--bad',
-		error: 'ds-badge--bad',
-		offline: 'ds-badge--bad',
-		disabled: 'ds-badge--warn'
+		printing: 'ds-state--run',
+		paused: 'ds-state--warn',
+		done: 'ds-state--ok',
+		idle: 'ds-state--ok',
+		failed: 'ds-state--bad',
+		error: 'ds-state--bad',
+		offline: 'ds-state--bad',
+		disabled: 'ds-state--warn'
 	};
-	const t = (v: number | undefined) => (v === undefined ? null : `${Math.round(v)}°`);
 </script>
 
 <article
-	class="pc"
+	class="ds-rules pc"
 	data-state={state}
 	data-testid="printer-card"
 	aria-label="{printer.name} status"
 >
-	<header>
-		<div>
-			<h3>{printer.name}</h3>
-			{#if !manual}<span class="kind">{PRINTER_KIND_INFO[printer.kind].label}</span>{/if}
-		</div>
-		<span class="ds-badge ds-badge--sm {TONE[state] ?? ''}" data-testid="printer-state"
+	<header class="ds-rules__head pc-head">
+		<h3>{printer.name}</h3>
+		{#if !manual}<span class="pc-kind">{PRINTER_KIND_INFO[printer.kind].label}</span>{/if}
+		<span class="ds-state {TONE[state] ?? 'ds-state--todo'}" data-testid="printer-state"
 			>{LABEL[state]}</span
 		>
 	</header>
-	{#if manual}
-		<p class="msg" data-testid="printer-manual">
-			The app does not contact this printer. Prints on it are logged by hand.
-		</p>
-	{/if}
-
-	{#if manual}
-		<!-- no live block -->
-	{:else if printer.blocked}
-		<p class="msg" data-testid="printer-blocked">{printer.blocked}</p>
-	{:else if s && (s.state === 'printing' || s.state === 'paused' || s.state === 'done')}
-		<div class="prog" data-testid="printer-progress">
-			<div
-				class="pc-bar"
-				role="progressbar"
-				aria-valuenow={s.progress ?? 0}
-				aria-valuemin="0"
-				aria-valuemax="100"
-				aria-label="Print progress"
-			>
-				<span style="width:{s.progress ?? 0}%;background:var(--accent)"></span>
+	<div class="pc-body">
+		{#if manual}
+			<p class="msg" data-testid="printer-manual">
+				The app does not contact this printer. Prints on it are logged by hand.
+			</p>
+		{:else if printer.blocked}
+			<p class="msg" data-testid="printer-blocked">{printer.blocked}</p>
+		{:else if s && (s.state === 'printing' || s.state === 'paused' || s.state === 'done')}
+			{#if s.fileName || s.elapsedSec !== undefined}<div class="pc-line">
+					{#if s.fileName}<span class="file" title={s.fileName} data-testid="printer-file"
+							>{s.fileName}</span
+						>{/if}
+					{#if s.elapsedSec !== undefined}<span class="pc-el"
+							>{fmtRemaining(s.elapsedSec)} elapsed</span
+						>{/if}
+				</div>{/if}
+			<div class="prog" data-testid="printer-progress">
+				<div
+					class="pc-bar"
+					role="progressbar"
+					aria-valuenow={s.progress ?? 0}
+					aria-valuemin="0"
+					aria-valuemax="100"
+					aria-label="Print progress"
+				>
+					<span style="width:{s.progress ?? 0}%;background:var(--accent)"></span>
+				</div>
+				<b class="num">{s.progress != null ? Math.round(s.progress) : '–'}%</b>
 			</div>
-			<b class="num">{s.progress != null ? Math.round(s.progress) : '–'}%</b>
-		</div>
-		{#if s.fileName}<div class="file" title={s.fileName} data-testid="printer-file">
-				{s.fileName}
-			</div>{/if}
-		<div class="facts">
-			{#if s.layer !== undefined && s.totalLayers}<span>Layer {s.layer} / {s.totalLayers}</span
-				>{:else if s.totalLayers}<span data-testid="printer-layers">{s.totalLayers} layers</span
-				>{/if}
-			{#if s.remainingSec !== undefined && s.state !== 'done'}<span data-testid="printer-left"
-					>{fmtRemaining(s.remainingSec)} left</span
-				>{/if}
-			{#if s.elapsedSec !== undefined}<span>{fmtRemaining(s.elapsedSec)} elapsed</span>{/if}
-		</div>
-	{:else if s && (s.state === 'offline' || s.state === 'error') && s.message}
-		<p class="msg">{s.message}</p>
-	{:else if !s && printer.enabled}
-		<p class="msg">Waiting for the first status…</p>
-	{/if}
-
-	{#if !compact && !printer.blocked && s && s.state !== 'offline'}
-		<div class="temps">
-			{#if t(s.nozzleC)}<span title="Nozzle">Nozzle {t(s.nozzleC)}</span>{/if}
-			{#if t(s.bedC)}<span title="Bed">Bed {t(s.bedC)}</span>{/if}
-			{#if t(s.chamberC)}<span title="Chamber">Chamber {t(s.chamberC)}</span>{/if}
-		</div>
-		{#if s.filaments?.length}
-			<div class="slots" aria-label="Filament slots">
-				{#each s.filaments as f (f.slot)}
-					<span class="slot"
-						><i style="background:{f.color ?? 'var(--line)'}"></i>{f.slot}{f.type
-							? ` ${f.type}`
-							: ''}</span
-					>
-				{/each}
-			</div>
+			<PrinterStats
+				layer={s.layer}
+				totalLayers={s.totalLayers}
+				remainingSec={s.state !== 'done' ? s.remainingSec : undefined}
+				nozzleC={compact ? undefined : s.nozzleC}
+				bedC={compact ? undefined : s.bedC}
+				chamberC={compact ? undefined : s.chamberC}
+				idLayer={s.layer !== undefined && s.totalLayers ? undefined : 'printer-layers'}
+				idLeft="printer-left"
+				idNozzle="printer-nozzle"
+			/>
+		{:else if s && (s.state === 'offline' || s.state === 'error') && s.message}
+			<p class="msg">{s.message}</p>
+		{:else if !s && printer.enabled}
+			<p class="msg">Waiting for the first status…</p>
 		{/if}
-	{/if}
-	{#if !s && printer.lastSeenAt && !compact}<p class="msg">
-			Last seen {new Date(printer.lastSeenAt).toLocaleString()}
-		</p>{/if}
+
+		{#if !compact && !printer.blocked && s && s.state !== 'offline'}
+			{#if !(s.state === 'printing' || s.state === 'paused' || s.state === 'done')}
+				<PrinterStats
+					nozzleC={s.nozzleC}
+					bedC={s.bedC}
+					chamberC={s.chamberC}
+					idNozzle="printer-nozzle"
+				/>
+			{/if}
+			{#if s.filaments?.length}
+				<div class="slots" aria-label="Filament slots">
+					{#each s.filaments as f (f.slot)}
+						<span class="slot"
+							><i style="background:{colorOrToken(f.color)}"></i>{f.slot}{f.type
+								? ` ${f.type}`
+								: ''}</span
+						>
+					{/each}
+				</div>
+			{/if}
+		{/if}
+		{#if !s && printer.lastSeenAt && !compact}<p class="msg">
+				Last seen {new Date(printer.lastSeenAt).toLocaleString()}
+			</p>{/if}
+	</div>
 	{#if printer.planner}
-		<div class="pc-sched" data-testid="printer-schedule">
-			<span class="msg" data-testid="schedule-summary"
-				>{scheduleText || 'No schedule set: counts as always attended.'}</span
+		<div class="ds-rules__row pc-row" data-testid="printer-schedule">
+			<span class="pc-sched"
+				><span class="msg" data-testid="schedule-summary">{scheduleText || 'No schedule set'}</span
+				>{#if !scheduleText}<InfoTip label="About the schedule"
+						>No schedule set: the printer counts as always attended.</InfoTip
+					>{/if}</span
 			>
-			{#if onSchedule}<button
-					class="btn sm"
-					type="button"
-					data-testid="schedule-open"
-					onclick={onSchedule}>When can someone be here?</button
-				>{/if}
+			<span class="pc-acts">
+				{#if onSchedule}<button
+						class="btn sm"
+						type="button"
+						data-testid="schedule-open"
+						onclick={onSchedule}>Set hours</button
+					>{/if}
+				{#if actions}{@render actions()}{/if}
+				{#if manageHref}<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
+					<a class="btn sm" href={manageHref} data-testid="printer-manage">Manage</a>{/if}
+			</span>
+		</div>
+	{:else if actions || manageHref}
+		<div class="ds-rules__row pc-row">
+			<span class="pc-acts">
+				{#if actions}{@render actions()}{/if}
+				{#if manageHref}<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
+					<a class="btn sm" href={manageHref} data-testid="printer-manage">Manage</a>{/if}
+			</span>
 		</div>
 	{/if}
-	{#if actions || manageHref}<footer>
-			{#if actions}{@render actions()}{/if}
-			<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
-			{#if manageHref}<a class="pc-manage" href={manageHref} data-testid="printer-manage">Manage</a
-				>{/if}
-		</footer>{/if}
 </article>
 
 <style>
-	.pc {
-		background: var(--card);
-		border: 1px solid var(--line);
-		border-left: 4px solid var(--line);
-		border-radius: var(--r-lg);
-		padding: var(--sp-7) var(--sp-8);
-		display: grid;
-		gap: var(--sp-5);
-		min-width: 0;
-	}
-	.pc[data-state='printing'] {
-		border-left-color: var(--accent);
-	}
-	.pc[data-state='paused'] {
-		border-left-color: var(--warn);
-	}
-	.pc[data-state='done'] {
-		border-left-color: var(--ok);
-	}
-	.pc[data-state='failed'],
-	.pc[data-state='error'] {
-		border-left-color: var(--bad);
-	}
-	header {
-		display: flex;
-		justify-content: space-between;
-		gap: var(--sp-5);
-		align-items: flex-start;
+	.pc-head {
+		padding-right: var(--sp-7);
+		column-gap: var(--sp-4);
 	}
 	h3 {
 		margin: 0;
 		font-size: var(--fs-lg);
 		overflow-wrap: anywhere;
 	}
-	.kind {
+	.pc-kind {
 		font-size: var(--fs-xs);
 		color: var(--muted);
+	}
+	.pc-head .ds-state {
+		margin-left: auto;
+	}
+	.pc-body {
+		display: grid;
+		gap: var(--sp-3);
+		padding: 0 var(--sp-7) var(--sp-5);
+		min-width: 0;
+	}
+	.pc-body:empty {
+		display: none;
 	}
 	.prog {
 		display: flex;
 		align-items: center;
-		gap: var(--sp-5);
+		gap: var(--sp-4);
 	}
 	.pc-bar {
 		flex: 1;
-		height: 10px;
+		height: 8px;
 		border-radius: var(--r-md);
 		background: var(--line);
 		overflow: hidden;
@@ -231,7 +236,22 @@
 			transition: none;
 		}
 	}
+	.pc-line {
+		display: flex;
+		align-items: baseline;
+		gap: var(--sp-5);
+		min-width: 0;
+		font-size: var(--fs-xs);
+		color: var(--muted);
+	}
+	.pc-el {
+		flex: none;
+		white-space: nowrap;
+		font-variant-numeric: tabular-nums;
+	}
 	.file {
+		flex: 0 1 auto;
+		min-width: 0;
 		font-family: var(--f-mono);
 		font-size: var(--fs-xs);
 		color: var(--muted);
@@ -239,12 +259,10 @@
 		text-overflow: ellipsis;
 		white-space: nowrap;
 	}
-	.facts,
-	.temps,
 	.slots {
 		display: flex;
 		flex-wrap: wrap;
-		gap: var(--sp-2) var(--sp-7);
+		gap: var(--sp-2) var(--sp-5);
 		font-size: var(--fs-sm);
 		color: var(--muted);
 	}
@@ -265,28 +283,21 @@
 		font-size: var(--fs-sm);
 		color: var(--muted);
 	}
-	.pc-manage {
-		display: inline-flex;
-		align-items: center;
-		min-height: 32px;
-		font-size: var(--fs-sm);
-		margin-left: auto;
-	}
-	@media (pointer: coarse) {
-		.pc-manage {
-			min-height: 44px;
-		}
+	.pc-row {
+		justify-content: space-between;
+		flex-wrap: wrap;
+		padding-right: var(--sp-4);
 	}
 	.pc-sched {
-		display: grid;
+		display: inline-flex;
+		align-items: center;
 		gap: var(--sp-3);
-		justify-items: start;
-		border-top: 1px solid var(--line);
-		padding-top: var(--sp-5);
+		min-width: 0;
 	}
-	footer {
-		display: flex;
-		gap: var(--sp-4);
+	.pc-acts {
+		display: inline-flex;
 		flex-wrap: wrap;
+		gap: var(--sp-3);
+		margin-left: auto;
 	}
 </style>

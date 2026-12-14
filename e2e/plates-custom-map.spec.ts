@@ -1,5 +1,5 @@
 import { expect, test } from './fixtures';
-import { keepPrintedVisible, ownerWithBuild } from './helpers';
+import { keepPrintedVisible, ownerWithBuild, plateBlock, setGroupBy } from './helpers';
 import { makeProjectThreeMf } from '../src/lib/server/threemf/fixtures';
 import type { Page } from '@playwright/test';
 
@@ -169,14 +169,12 @@ test('a plate of my file goes to my custom part at its file number', async ({ pa
 	});
 	expect(v.customPieces[0].plates).toEqual([2]);
 
-	// the Print tab's "Group by" is in the toolbar of a wider screen
 	await page.setViewportSize({ width: 1280, height: 900 });
 	await keepPrintedVisible(page, buildId);
 	await page.goto(`/builds/${buildId}/print`);
 	await page.waitForLoadState('networkidle');
-	await page.getByLabel('Group by').selectOption('plate');
-	const head = (n: number) =>
-		page.locator('.group-head', { has: page.getByText(new RegExp(`^Plate ${n} ·`)) });
+	await setGroupBy(page, 'plate');
+	const head = (n: number) => plateBlock(page, n);
 	await expect(head(1)).toBeVisible();
 	await expect(head(2)).toContainText('CUP HOLDER V2');
 	await expect(head(2)).toContainText('2.0 h');
@@ -184,7 +182,7 @@ test('a plate of my file goes to my custom part at its file number', async ({ pa
 	await expect(head(3)).toBeVisible();
 	// document order: 1, 2, 3
 	const order = await page
-		.locator('.group-head h2')
+		.locator('section[id^="plate-"] h2')
 		.evaluateAll((els) =>
 			els.map((e) => /^Plate (\d+)/.exec(e.textContent ?? '')?.[1]).filter(Boolean)
 		);

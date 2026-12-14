@@ -2,6 +2,7 @@
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import Swatch from '#lib/components/Swatch.svelte';
+	import InfoTip from '#lib/components/InfoTip.svelte';
 	import { filamentLabel, roleLabel, sortRoles } from '#lib/domain/labels.ts';
 	import type { PageProps } from './$types';
 
@@ -37,12 +38,13 @@
 		</p>
 	{/if}
 	<div class="ghead">
-		<div class="kicker">Color designs</div>
-		<h1>Designs</h1>
-		<p class="muted lead">
-			Color schemes other makers shared, and the ones you saved. Open one to start a new build from
-			it, or to copy its colors into a build or draft you already have.
-		</p>
+		<div class="dg-title">
+			<h1>Designs</h1>
+			<InfoTip label="About designs"
+				>Color schemes other makers shared, and the ones you saved. Open one to start a new build
+				from it, or to copy its colors into a build or draft you already have.</InfoTip
+			>
+		</div>
 	</div>
 	<div class="filters">
 		<div class="ds-seg" role="group" aria-label="Show">
@@ -120,12 +122,14 @@
 	p {
 		margin: 0;
 	}
+	.dg-title {
+		display: flex;
+		align-items: center;
+		gap: var(--sp-3);
+	}
 	.ghead {
 		display: grid;
 		gap: var(--sp-3);
-	}
-	.lead {
-		max-width: 62ch;
 	}
 	/* Not ".bar": app.css uses that name for the 10 px progress bar, which clipped this row. */
 	.filters {

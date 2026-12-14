@@ -2,6 +2,7 @@
 	import { BUILD_NAME_MAX } from '#lib/domain/limits.ts';
 	import { goto, invalidateAll } from '$app/navigation';
 	import { page } from '$app/state';
+	import InfoTip from '#lib/components/InfoTip.svelte';
 	import { resolve } from '$app/paths';
 	import {
 		applyDesign,
@@ -207,10 +208,9 @@
 	>
 	<div class="top">
 		<div class="titles">
-			<div class="kicker">{d.templateName}</div>
 			<h1>{d.name}</h1>
 			<p class="muted">
-				{d.authorName ? `By ${d.authorName}` : 'Included with the kit'} · {d.shared
+				{d.templateName} · {d.authorName ? `By ${d.authorName}` : 'Included with the kit'} · {d.shared
 					? 'in the gallery'
 					: 'private'}
 			</p>
@@ -295,11 +295,13 @@
 
 				{#if data.targets.builds.length}
 					<div class="opt">
-						<h3>Or copy it into a build or draft you have</h3>
-						<p class="muted small">
-							Replaces that build's filament names, materials, colors and every part's slot. Spools
-							stay. If the build has started printing you can apply the colors only.
-						</p>
+						<div class="ds-title">
+							<h3>Or copy it into a build or draft you have</h3>
+							<InfoTip label="About copying a design into a build"
+								>Replaces that build's filament names, materials, colors and every part's slot.
+								Spools stay. If the build has started printing you can apply the colors only.</InfoTip
+							>
+						</div>
 						<label class="field">
 							Build or draft
 							<select bind:value={target} bind:this={targetSelect}>
@@ -469,6 +471,11 @@
 	h3 {
 		font-size: var(--fs-base);
 	}
+	.ds-title {
+		display: flex;
+		align-items: center;
+		gap: var(--sp-3);
+	}
 	.top {
 		display: flex;
 		gap: var(--sp-6);
@@ -607,7 +614,6 @@
 			align-items: center;
 			border-bottom: 1px solid var(--line);
 		}
-		.top .kicker,
 		.top p {
 			display: none;
 		}

@@ -1,5 +1,5 @@
 import { expect, test } from './fixtures';
-import { ownerWithBuild } from './helpers';
+import { ownerWithBuild, rows, setGroupBy } from './helpers';
 
 test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
@@ -43,7 +43,7 @@ test('Overview and Print do not scroll sideways at 390px', async ({ page }) => {
 
 	await page.getByRole('link', { name: 'Print', exact: true }).click();
 	await expect(page).toHaveURL(/\/print$/);
-	await expect(page.locator('.row').first()).toBeVisible();
+	await expect(rows(page).first()).toBeVisible();
 	m = await overflow();
 	expect(m.scroll, 'print').toBeLessThanOrEqual(m.client);
 });
@@ -209,5 +209,31 @@ for (const width of [360, 390]) {
 		expect(Math.max(...tops.map((t) => t.top)) - Math.min(...tops.map((t) => t.top))).toBeLessThan(
 			30
 		);
+	});
+}
+
+for (const width of [390, 360]) {
+	test(`the Parts view does not scroll sideways at ${width}px and its row and "more" targets are 44 px`, async ({
+		page
+	}) => {
+		await page.setViewportSize({ width, height: 844 });
+		const { buildId } = await ownerWithBuild(page, `partsview${width}`);
+		await page.goto(`/builds/${buildId}/print`);
+		await setGroupBy(page, 'plate');
+		await expect(rows(page).first()).toBeVisible();
+		const m = await page.evaluate(() => ({
+			scroll: document.documentElement.scrollWidth,
+			client: document.documentElement.clientWidth
+		}));
+		expect(m.scroll, 'parts view').toBeLessThanOrEqual(m.client);
+		for (const id of ['print-part-row', 'plate-more']) {
+			const targets = page.getByTestId(id);
+			const count = Math.min(await targets.count(), 6);
+			expect(count, id).toBeGreaterThan(0);
+			for (let i = 0; i < count; i++) {
+				const h = (await targets.nth(i).boundingBox())!.height;
+				expect(h, `${id} #${i}`).toBeGreaterThanOrEqual(44);
+			}
+		}
 	});
 }

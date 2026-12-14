@@ -1,5 +1,6 @@
 import { expect, test } from './fixtures';
-import { ownerWithBuild } from './helpers';
+import { ownerWithBuild, rows } from './helpers';
+import { closeSheets, openSheetOf, partBadge } from './status-helpers';
 
 // r47 tracking UI: touch sizes on the Print tab (coarse pointer) and landing / Print tab shots with
 // and without a printer. Shots land in data/r47-shots-tracking/ (gitignored).
@@ -47,16 +48,24 @@ test('print tab touch targets are >= 44px and the start pair reads clearly', asy
 		// Touch sizes (coarse pointer) on the Print tab at 390.
 		await page.goto(`/builds/${buildId}/print`);
 		await page.waitForLoadState('networkidle');
-		const row = page.locator('.row').first();
+		const row = rows(page).first();
 		const heights = async () => ({
-			name: (await row.locator('.pbtn').boundingBox())!.height,
-			status: (await row.getByTestId('part-status').boundingBox())!.height,
-			more: (await row.locator('.more').boundingBox())!.height,
-			// The details toggle only exists while something is printing, reprinting or due: skip it here.
-			details:
-				(await page.getByTestId('header-details').count()) > 0
-					? (await page.getByTestId('header-details').boundingBox())!.height
-					: 99
+			name: (await row.getByTestId('print-part-row').boundingBox())!.height,
+			more: (await page.getByTestId('plate-more').first().boundingBox())!.height,
+			status: await (async () => {
+				const sheet = await openSheetOf(row);
+				const h = (await partBadge(sheet).boundingBox())!.height;
+				await closeSheets(page);
+				return h;
+			})(),
+			// The header's "About this build" tip button: a 20 px dot whose hit area is a 44 px pseudo-element
+			// on coarse pointers (InfoTip), so measure that, not the dot.
+			details: await page
+				.getByRole('button', { name: 'About this build', exact: true })
+				.evaluate((el) => {
+					const a = getComputedStyle(el, '::after');
+					return Math.min(parseFloat(a.width) || 0, parseFloat(a.height) || 0);
+				})
 		});
 		const h = await heights();
 		console.log('TOUCH', JSON.stringify(h));

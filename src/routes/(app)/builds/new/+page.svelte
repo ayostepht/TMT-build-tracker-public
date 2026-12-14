@@ -11,7 +11,6 @@
 <svelte:head><title>New build · TMT Build Tracker</title></svelte:head>
 
 <section class="stack narrow">
-	<div class="kicker">New build</div>
 	<h1>Start a new build</h1>
 	<p class="muted">Name it now. Next you choose the files, options, colors and printer.</p>
 	{#if !data.workspaces.length}

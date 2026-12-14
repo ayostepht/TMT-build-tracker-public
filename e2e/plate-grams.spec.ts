@@ -1,5 +1,5 @@
 import { expect, test } from './fixtures';
-import { keepPrintedVisible, ownerWithBuild } from './helpers';
+import { keepPrintedVisible, ownerWithBuild, plateBlock, setGroupBy } from './helpers';
 import type { Page } from '@playwright/test';
 
 async function openPrintByPlate(page: Page, buildId: string) {
@@ -8,10 +8,9 @@ async function openPrintByPlate(page: Page, buildId: string) {
 	await page.getByRole('link', { name: 'Print', exact: true }).click();
 	await expect(page).toHaveURL(/\/print$/);
 	await page.waitForLoadState('networkidle');
-	await page.getByLabel('Group by').selectOption('plate');
+	await setGroupBy(page, 'plate');
 }
-const head = (page: Page, n: number) =>
-	page.locator('.group-head', { has: page.getByText(new RegExp(`^Plate ${n} ·`)) });
+const head = (page: Page, n: number) => plateBlock(page, n);
 
 test('Plate header shows grams: estimate, flag with quick add, your entry', async ({ page }) => {
 	const { buildId } = await ownerWithBuild(page, 'pg');
@@ -48,7 +47,7 @@ test('Plate header shows grams: estimate, flag with quick add, your entry', asyn
 	expect(res.ok()).toBe(true);
 	await page.reload();
 	await page.waitForLoadState('networkidle');
-	await page.getByLabel('Group by').selectOption('plate');
+	await setGroupBy(page, 'plate');
 	await expect(head(page, 16).getByTestId('plate-grams')).toContainText('417 g');
 	await expect(head(page, 16).getByTestId('plate-grams')).toContainText('your entry');
 });

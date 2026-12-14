@@ -1,5 +1,6 @@
 import { test } from './fixtures';
-import { ownerWithBuild } from './helpers';
+import { ownerWithBuild, rows, setGroupBy } from './helpers';
+import { loggablePlates, plateMenu } from './status-helpers';
 
 // Visual guard for the Stage 4 third design-system wave (build state). Runs only with
 // STAGE4C_SHOTS=1; files land in the gitignored .playwright-mcp/stage4c-build-state/.
@@ -18,10 +19,7 @@ test('stage 4c build-state screenshots', async ({ page }) => {
 	const { buildId } = await ownerWithBuild(page, 's4cbs');
 	await page.goto(`/builds/${buildId}/print`);
 	await page.waitForLoadState('networkidle');
-	await page
-		.getByLabel('Group by')
-		.selectOption('plate')
-		.catch(() => {});
+	await setGroupBy(page, 'plate');
 
 	for (const scheme of ['light', 'dark'] as const) {
 		await page.emulateMedia({ colorScheme: scheme });
@@ -34,8 +32,7 @@ test('stage 4c build-state screenshots', async ({ page }) => {
 			await page.goto(`/builds/${buildId}/print`);
 			await page.waitForLoadState('networkidle');
 			await shot('print-tab');
-			await page
-				.locator('.row')
+			await rows(page)
 				.first()
 				.screenshot({
 					path: `${DIR}/partrow-status-${w}-${scheme}.png`
@@ -51,9 +48,9 @@ test('stage 4c build-state screenshots', async ({ page }) => {
 			}
 
 			// log sheet; then a toast raised while it is open
-			const log = page.getByRole('button', { name: /^Log a print on plate \d+$/ }).first();
-			if (await log.isVisible()) {
-				await log.click();
+			const plate = loggablePlates(page).first();
+			if (await plate.isVisible()) {
+				await plateMenu(plate, 'plate-log');
 				const sheet = page.getByRole('dialog');
 				await sheet.waitFor();
 				await shot('log-sheet');
@@ -66,9 +63,9 @@ test('stage 4c build-state screenshots', async ({ page }) => {
 					.getByText(/Logged plate/)
 					.waitFor();
 				// raise a second sheet while the toast is up
-				const next = page.getByRole('button', { name: /^Log a print on plate \d+$/ }).first();
+				const next = loggablePlates(page).first();
 				if (await next.isVisible()) {
-					await next.click();
+					await plateMenu(next, 'plate-log');
 					await page.getByRole('dialog').waitFor();
 					await shot('toast-over-sheet');
 					await page.keyboard.press('Escape');

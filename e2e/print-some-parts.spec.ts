@@ -4,7 +4,9 @@ import {
 	joinViaInvite,
 	keepPrintedVisible,
 	ownerWithBuild,
+	plateBlock,
 	row,
+	setGroupBy,
 	uniqueEmail
 } from './helpers';
 import { chooseExtra, chooseStatus, offers } from './status-helpers';
@@ -31,16 +33,11 @@ function splittable(v: ViewJson) {
 	return ok.sort((a, b) => b.parts.length - a.parts.length)[0];
 }
 
-const head = (page: Page, plate: number) =>
-	page.locator('.group-head').filter({
-		has: page.locator(`[data-testid="plate-status"][aria-label^="Plate ${plate} status"]`)
-	});
+const head = (page: Page, plate: number) => plateBlock(page, plate);
 
-/** On a phone the grouping control is behind the Filter button; the page already groups by plate. */
+/** The grouping control is behind the Filter button at every width. */
 async function groupByPlate(page: Page) {
-	const select = page.getByLabel('Group by');
-	if (await select.first().isVisible()) await select.first().selectOption('plate');
-	else await expect(page.getByText('by Plate', { exact: true })).toBeVisible();
+	await setGroupBy(page, 'plate');
 }
 
 /** Print tab grouped by plate (Printed parts stay visible); returns the plate's heading. */
@@ -55,7 +52,7 @@ async function openPrint(page: Page, buildId: string, plate: number) {
 }
 
 async function openPicker(h: Locator) {
-	await chooseExtra(h.getByTestId('plate-status'), 'plate-print-some');
+	await chooseExtra(h.getByTestId('plate-more'), 'plate-print-some');
 	const dlg = h.getByTestId('part-pick');
 	await expect(dlg).toBeVisible();
 	return dlg;
@@ -194,7 +191,7 @@ test('All ticked is the whole-plate Printing action', async ({ page }) => {
 	await expect(page.locator('.toasts')).toContainText(`Started plate ${plate.number}`);
 	await expectStatuses(page, plate.parts, 'Printing');
 	// Everything is on the printer, so there is nothing left to pick.
-	await expect.poll(() => offers(h.getByTestId('plate-status'), 'plate-print-some')).toBe(false);
+	await expect.poll(() => offers(h.getByTestId('plate-more'), 'plate-print-some')).toBe(false);
 
 	await page.getByRole('link', { name: 'Overview', exact: true }).click();
 	await expect(page.getByTestId('now-card')).toHaveCount(1);
@@ -254,8 +251,8 @@ test('Sequential: log the picked parts, then start and log the rest of the plate
 	await expect(row(page, last)).toHaveAttribute('data-s', 'To print');
 
 	// One part left: nothing to pick any more (the plate's own Printing action covers it).
-	await expect.poll(() => offers(h.getByTestId('plate-status'), 'plate-print-some')).toBe(false);
-	await chooseStatus(h.getByTestId('plate-status'), 'Printing');
+	await expect.poll(() => offers(h.getByTestId('plate-more'), 'plate-print-some')).toBe(false);
+	await chooseStatus(h.getByTestId('plate-more'), 'Printing');
 	await expect(row(page, last)).toHaveAttribute('data-s', 'Printing');
 	for (const s of first) expect(await statusOf(page, buildId, s)).toBe('Printed');
 
@@ -264,9 +261,9 @@ test('Sequential: log the picked parts, then start and log the rest of the plate
 	await expect(page).toHaveURL(new RegExp(`/builds/${buildId}$`));
 	const card = page.getByTestId('now-card');
 	await expect(card).toHaveCount(1);
-	await expect(card.locator('.now-part')).toHaveCount(1);
+	await expect(card.getByTestId('now-part')).toHaveCount(1);
 	await expect(card.getByTestId('now-subset')).toContainText(`1 of ${plate.parts.length} parts`);
-	await chooseStatus(card.getByTestId('plate-status'), 'Printed');
+	await card.getByTestId('plate-log-result').click();
 	const fin = page.getByRole('dialog');
 	await expect(fin).toBeVisible();
 	await fin.getByRole('button', { name: 'Save', exact: true }).click();
@@ -301,16 +298,16 @@ test('Sequential with two parts left: the rest card lists exactly the rest', asy
 	await expectStatuses(page, rest, 'To print');
 
 	// Start what is left from the plate control: only the rest.
-	await chooseStatus(h.getByTestId('plate-status'), 'Printing');
+	await chooseStatus(h.getByTestId('plate-more'), 'Printing');
 	await expectStatuses(page, rest, 'Printing');
 	await expectStatuses(page, [plate.parts[0]], 'Printed');
 	await page.getByRole('link', { name: 'Overview', exact: true }).click();
 	const card = page.getByTestId('now-card');
-	await expect(card.locator('.now-part')).toHaveCount(rest.length);
+	await expect(card.getByTestId('now-part')).toHaveCount(rest.length);
 	await expect(card.getByTestId('now-subset')).toContainText(
 		`${rest.length} of ${plate.parts.length} parts`
 	);
-	await chooseStatus(card.getByTestId('plate-status'), 'Printed');
+	await card.getByTestId('plate-log-result').click();
 	const fin = page.getByRole('dialog');
 	await fin.getByRole('button', { name: 'Save', exact: true }).click();
 	await expect(fin).toBeHidden();
@@ -335,11 +332,11 @@ test('The button is absent on a one-part-per-run plate, on a multi-run plate and
 	await openPrint(page, buildId, plate.number);
 	// The control shows on a normal plate (guards against a vacuous "absent" below).
 	await expect
-		.poll(() => offers(head(page, plate.number).getByTestId('plate-status'), 'plate-print-some'))
+		.poll(() => offers(head(page, plate.number).getByTestId('plate-more'), 'plate-print-some'))
 		.toBe(true);
 	await expect(head(page, perPart!.number)).toBeVisible();
 	await expect
-		.poll(() => offers(head(page, perPart!.number).getByTestId('plate-status'), 'plate-print-some'))
+		.poll(() => offers(head(page, perPart!.number).getByTestId('plate-more'), 'plate-print-some'))
 		.toBe(false);
 
 	// A plate that prints more than once (when the layout has one).
@@ -347,7 +344,7 @@ test('The button is absent on a one-part-per-run plate, on a multi-run plate and
 	if (multi) {
 		await expect(head(page, multi.number)).toBeVisible();
 		await expect
-			.poll(() => offers(head(page, multi.number).getByTestId('plate-status'), 'plate-print-some'))
+			.poll(() => offers(head(page, multi.number).getByTestId('plate-more'), 'plate-print-some'))
 			.toBe(false);
 	}
 
@@ -360,13 +357,10 @@ test('The button is absent on a one-part-per-run plate, on a multi-run plate and
 		await joiner.page.goto(`/builds/${buildId}/print`);
 		await joiner.page.waitForLoadState('networkidle');
 		await groupByPlate(joiner.page);
-		// A viewer's badge is a plain label: find the heading by its text.
-		await expect(
-			joiner.page.locator('.group-head').filter({ hasText: `Plate ${plate.number} ·` })
-		).toBeVisible();
-		await expect(
-			joiner.page.locator('[data-testid="plate-status"][aria-haspopup="menu"]')
-		).toHaveCount(0);
+		// A viewer's heading shows the state word and has no "more" menu.
+		await expect(plateBlock(joiner.page, plate.number)).toBeVisible();
+		await expect(plateBlock(joiner.page, plate.number).getByTestId('plate-status')).toBeVisible();
+		await expect(joiner.page.getByTestId('plate-more')).toHaveCount(0);
 		expect(await joiner.page.getByTestId('status-menu').count()).toBe(0);
 	} finally {
 		await joiner.context.close();

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Icon from './Icon.svelte';
 	import {
 		fmt,
 		fmtH,
@@ -96,8 +97,11 @@
 		<form class="prs" onsubmit={save} novalidate>
 			<header class="ds-modal__head prs-head">
 				<h2 id="{uid}-t">Number of prints for plate {plate.number}</h2>
-				<button class="prs-x" type="button" aria-label="Cancel" onclick={() => (open = false)}
-					>×</button
+				<button
+					class="prs-x ds-hit"
+					type="button"
+					aria-label="Cancel"
+					onclick={() => (open = false)}><Icon name="close" size={22} /></button
 				>
 			</header>
 			<div class="ds-modal__body prs-body">
@@ -155,6 +159,9 @@
 		font-size: var(--fs-xl);
 	}
 	.prs-x {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
 		border: 0;
 		background: transparent;
 		color: var(--muted);

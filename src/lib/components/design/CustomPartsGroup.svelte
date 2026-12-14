@@ -5,6 +5,7 @@
 	import { getBuildCtx } from '#lib/components/build-context.svelte.ts';
 	import { resolve } from '$app/paths';
 	import Swatch from '#lib/components/Swatch.svelte';
+	import InfoTip from '#lib/components/InfoTip.svelte';
 
 	/**
 	 * "Custom parts" under the kit's parts: the maker's own accessories, set in the build's colors
@@ -51,9 +52,15 @@
 
 {#if pieces.length || (canEdit && canAdd)}
 	<div class="pgroup cpg" data-testid="design-custom-parts">
-		<h3>Custom parts</h3>
+		<div class="cp-title">
+			<h3>Custom parts</h3>
+			{#if pieces.length}
+				<InfoTip label="About custom parts"
+					>Not shown on the chair. Their colors count toward the filament.</InfoTip
+				>
+			{/if}
+		</div>
 		{#if pieces.length}
-			<p class="muted cp-note">Not shown on the chair. Their colors count toward the filament.</p>
 			<ul>
 				{#each pieces as c (c.id)}
 					<li class="cp-row" data-testid="design-custom-part" data-piece={c.id}>
@@ -137,10 +144,10 @@
 		display: grid;
 		gap: var(--sp-1);
 	}
-	.cp-note {
-		margin: 0;
-		padding: 0 var(--sp-1);
-		font-size: var(--fs-xs);
+	.cp-title {
+		display: flex;
+		align-items: center;
+		gap: var(--sp-3);
 	}
 	.cp-row {
 		display: grid;

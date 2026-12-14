@@ -1,4 +1,6 @@
 <script lang="ts">
+	import Icon from './Icon.svelte';
+
 	/**
 	 * One status badge that is also the control: a button that opens a small menu of the statuses
 	 * valid from here (`options`, in order; the current one shows as checked). Used for a plate
@@ -12,6 +14,10 @@
 	 * some parts…"): listed below the statuses after a separator, plain menu items that never get the
 	 * check mark; picking one closes the menu, returns focus to the badge and runs its `run`. `onpick` runs after the menu has closed
 	 * and focus is back on the badge, so a dialog opened from it restores focus here.
+	 *
+	 * `more`: the trigger is a "more" icon button (the Print tab's plate heading) instead of the status
+	 * badge. The menu is the same (statuses under `optionsLabel`, then `extras`), the plate's state is
+	 * shown elsewhere as a `.ds-state` word; with nothing to offer it renders nothing.
 	 */
 	let {
 		label,
@@ -22,7 +28,9 @@
 		testid,
 		optionPrefix = 'status-option',
 		small = false,
-		extras = []
+		extras = [],
+		more = false,
+		optionsLabel = ''
 	}: {
 		/** What the badge is for, in the accessible name: "Plate 2", "Handle Right". */
 		label: string;
@@ -37,6 +45,10 @@
 		small?: boolean;
 		/** Actions listed below the statuses (optional): `testid` goes on the menu item. */
 		extras?: { label: string; testid: string; ariaLabel?: string; run: () => void }[];
+		/** The trigger is a "more" icon button, not the status badge. */
+		more?: boolean;
+		/** `more` only: a small heading above the statuses ("Change status"). */
+		optionsLabel?: string;
 	} = $props();
 
 	const uid = $props.id();
@@ -127,7 +139,88 @@
 
 <svelte:window onpointerdown={outside} onresize={() => close(false)} />
 
-{#if live}
+{#snippet optionItems()}
+	{#each options as o (o)}
+		<button
+			class="sb-item"
+			type="button"
+			role="menuitemradio"
+			aria-checked={o === status}
+			data-testid="{optionPrefix}-{o}"
+			onclick={() => pick(o)}
+		>
+			<span class="sb-mark" aria-hidden="true"
+				>{#if o === status}<Icon name="check" size={14} />{/if}</span
+			>{o}
+		</button>
+	{/each}
+{/snippet}
+
+{#snippet extraItems()}
+	{#each extras as x (x.testid)}
+		<button
+			class="sb-item sb-extra"
+			type="button"
+			role="menuitem"
+			aria-label={x.ariaLabel}
+			data-testid={x.testid}
+			onclick={() => act(x.run)}
+		>
+			<span class="sb-mark" aria-hidden="true"></span>{x.label}
+		</button>
+	{/each}
+{/snippet}
+
+{#snippet menu()}
+	{#if open}
+		<div
+			id="{uid}-menu"
+			class="sb-menu"
+			popover="manual"
+			role="menu"
+			aria-label={more ? `More for ${label}` : `${label} status`}
+			tabindex="-1"
+			data-testid="status-menu"
+			use:popup
+			onkeydown={onmenukey}
+		>
+			{#if more}
+				<!-- actions first, then the statuses under their own small heading -->
+				{@render extraItems()}
+				{#if extras.length && options.length}<div class="sb-sep" role="separator"></div>{/if}
+				{#if options.length && optionsLabel}<div class="sb-label" aria-hidden="true">
+						{optionsLabel}
+					</div>{/if}
+				{@render optionItems()}
+			{:else}
+				{@render optionItems()}
+				{#if extras.length}
+					{#if options.length}<div class="sb-sep" role="separator"></div>{/if}
+					{@render extraItems()}
+				{/if}
+			{/if}
+		</div>
+	{/if}
+{/snippet}
+
+{#if live && more}
+	<button
+		bind:this={btn}
+		class="btn sb-more"
+		type="button"
+		aria-haspopup="menu"
+		aria-expanded={open}
+		aria-controls={open ? `${uid}-menu` : undefined}
+		aria-label="More for {label}"
+		data-testid={testid}
+		data-status={status}
+		onclick={() => (open ? close(false) : (open = true))}
+		onkeydown={onbtnkey}><Icon name="more" size={18} /></button
+	>
+	{@render menu()}
+{:else if more}
+	<!-- nothing to offer: no button -->
+{:else if live}
 	<button
 		bind:this={btn}
 		class="ds-badge sb-badge {tone}"
@@ -141,49 +234,11 @@
 		data-status={status}
 		onclick={() => (open ? close(false) : (open = true))}
 		onkeydown={onbtnkey}
-		><span>{status}</span><span class="sb-caret" aria-hidden="true">▾</span></button
+		><span>{status}</span><span class="sb-caret" aria-hidden="true"
+			><Icon name="chevron-down" size={12} /></span
+		></button
 	>
-	{#if open}
-		<div
-			id="{uid}-menu"
-			class="sb-menu"
-			popover="manual"
-			role="menu"
-			aria-label="{label} status"
-			tabindex="-1"
-			data-testid="status-menu"
-			use:popup
-			onkeydown={onmenukey}
-		>
-			{#each options as o (o)}
-				<button
-					class="sb-item"
-					type="button"
-					role="menuitemradio"
-					aria-checked={o === status}
-					data-testid="{optionPrefix}-{o}"
-					onclick={() => pick(o)}
-				>
-					<span class="sb-mark" aria-hidden="true">{o === status ? '✓' : ''}</span>{o}
-				</button>
-			{/each}
-			{#if extras.length}
-				{#if options.length}<div class="sb-sep" role="separator"></div>{/if}
-				{#each extras as x (x.testid)}
-					<button
-						class="sb-item sb-extra"
-						type="button"
-						role="menuitem"
-						aria-label={x.ariaLabel}
-						data-testid={x.testid}
-						onclick={() => act(x.run)}
-					>
-						<span class="sb-mark" aria-hidden="true"></span>{x.label}
-					</button>
-				{/each}
-			{/if}
-		</div>
-	{/if}
+	{@render menu()}
 {:else}
 	<span
 		class="ds-badge sb-badge sb-static {tone}"
@@ -262,6 +317,30 @@
 		height: 1px;
 		margin: var(--sp-2) var(--sp-3);
 		background: var(--line);
+	}
+	.sb-label {
+		padding: var(--sp-3) var(--sp-6) var(--sp-1);
+		font: 600 var(--fs-xs) / 1.2 var(--f-body);
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
+		color: var(--muted);
+	}
+	.sb-more {
+		box-sizing: border-box;
+		padding: 0;
+		width: 36px;
+		min-height: 32px;
+		color: var(--muted);
+	}
+	.sb-more[aria-expanded='true'] {
+		background: var(--accent-soft);
+		color: var(--accent);
+	}
+	@media (pointer: coarse), (max-width: 760px) {
+		.sb-more {
+			width: 44px;
+			min-height: 44px;
+		}
 	}
 	.sb-mark {
 		display: inline-block;

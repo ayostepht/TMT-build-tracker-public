@@ -1,15 +1,18 @@
 <script lang="ts">
 	import { filamentLabel } from '#lib/domain/index.ts';
+	import type { Snippet } from 'svelte';
 	import { getBuildCtx } from './build-context.svelte.ts';
+	import Icon from './Icon.svelte';
 	import Swatch from './Swatch.svelte';
 
 	type By = 'role' | 'section' | 'plate';
 
 	/**
-	 * The Print tab's filter bar. Desktop: one compact inline row (filament chips, Hide printed,
-	 * Group by, build guide). Phone (<= 760 px): one short row with a Filter button that opens a
-	 * bottom sheet holding the same controls, so the bar costs ~50 px instead of ~300. Not sticky:
-	 * it scrolls away with the page and never covers plate headings.
+	 * The Print tab's toolbar, one row at every width and sticky under the build's tabs: the Parts/Plan
+	 * switch (`lead`) on the left; on the right a short summary of what narrows the list, the Filter
+	 * button and "Open build guide". The filters (filament, Hide printed, Printer, Group by) live in
+	 * one sheet behind the Filter button at every width, so the bar costs one line. The summary drops
+	 * out on phones; the button then carries the number of active filters.
 	 */
 	let {
 		role,
@@ -19,7 +22,8 @@
 		onrole,
 		onhide,
 		onby,
-		onprinter
+		onprinter,
+		lead
 	}: {
 		/** Filament role key shown, or 'all'. */
 		role: string;
@@ -31,6 +35,8 @@
 		/** Planned-printer filter: 'all', 'none' (unplanned) or a workspace printer id. */
 		printer?: string;
 		onprinter?: (v: string) => void;
+		/** The Parts/Plan switch (only on builds that offer the Plan view). */
+		lead?: Snippet;
 	} = $props();
 	const ctx = getBuildCtx();
 	const uid = $props.id();
@@ -128,19 +134,16 @@
 {/snippet}
 
 <div class="ptb" role="toolbar" aria-label="Filter parts">
-	<div class="ptb-inline">
-		{@render controls(`${uid}-i`)}
-	</div>
-	<div class="ptb-phone">
-		<button
-			class="btn sm"
-			type="button"
-			data-testid="print-filter-open"
-			aria-haspopup="dialog"
-			onclick={() => (open = true)}>Filter{active ? ` · ${active}` : ''}</button
-		>
-		<span class="ptb-sum">{summary}</span>
-	</div>
+	{#if lead}{@render lead()}{/if}
+	<span class="ptb-sp"></span>
+	<span class="ptb-sum" data-testid="print-filter-summary">{summary}</span>
+	<button
+		class="btn sm"
+		type="button"
+		data-testid="print-filter-open"
+		aria-haspopup="dialog"
+		onclick={() => (open = true)}>Filter{active ? ` · ${active}` : ''}</button
+	>
 	<button class="btn sm ptb-guide" type="button" onclick={() => ctx.openGuide(null)}
 		>Open build guide</button
 	>
@@ -157,8 +160,11 @@
 		<div class="ptb-body">
 			<header class="ptb-head">
 				<h2 id="{uid}-t">Filter parts</h2>
-				<button class="ptb-x" type="button" aria-label="Close" onclick={() => (open = false)}
-					>×</button
+				<button
+					class="btn ghost ptb-x"
+					type="button"
+					aria-label="Close"
+					onclick={() => (open = false)}><Icon name="close" size={18} /></button
 				>
 			</header>
 			{@render controls(`${uid}-s`)}
@@ -168,26 +174,35 @@
 </dialog>
 
 <style>
+	/* Sticky under the build's tab bar (desktop); on phones the tab bar is at the bottom, so the
+	   toolbar pins to the top edge. The page background keeps rows from showing through and a 1px
+	   hairline (always on, like the Design tab's strip) marks its lower edge. */
 	.ptb {
+		position: sticky;
+		top: 47px;
+		z-index: 5;
 		display: flex;
-		flex-wrap: wrap;
-		gap: var(--sp-4) var(--sp-8);
 		align-items: center;
+		gap: var(--sp-4) var(--sp-5);
 		padding: var(--sp-4) 0;
-		border-bottom: 1px solid var(--line);
-	}
-	.ptb-inline {
-		display: flex;
-		flex-wrap: wrap;
-		gap: var(--sp-4) var(--sp-8);
-		align-items: center;
+		background: var(--paper);
+		box-shadow: 0 1px 0 var(--line);
 		min-width: 0;
-		flex: 1 1 auto;
 	}
-	.ptb-chips {
-		display: flex;
-		flex-wrap: wrap;
-		gap: var(--sp-3);
+	.ptb-sp {
+		flex: 1 1 0;
+	}
+	.ptb-sum {
+		font-size: var(--fs-sm);
+		color: var(--muted);
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		min-width: 0;
+	}
+	.ptb .btn {
+		flex: none;
+		white-space: nowrap;
 	}
 	.ptb-tog {
 		display: flex;
@@ -203,24 +218,10 @@
 		background: var(--card);
 		color: var(--ink);
 	}
-	.ptb-phone {
-		display: none;
-		align-items: center;
-		gap: var(--sp-5);
-		min-width: 0;
-		flex: 1 1 0;
-	}
-	.ptb-phone .btn {
-		flex: none;
-		white-space: nowrap;
-	}
-	.ptb-sum {
-		font-size: var(--fs-sm);
-		color: var(--muted);
-		white-space: nowrap;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		min-width: 0;
+	.ptb-chips {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--sp-3);
 	}
 	.ptb-body {
 		display: grid;
@@ -238,13 +239,9 @@
 		font-size: var(--fs-xl);
 	}
 	.ptb-x {
-		border: 0;
-		background: transparent;
-		color: var(--muted);
-		font-size: var(--fs-xl);
-		line-height: 1;
-		padding: var(--sp-2) var(--sp-5);
-		cursor: pointer;
+		padding: 0;
+		width: 36px;
+		min-height: 36px;
 	}
 	.ptb-body .ptb-tog {
 		min-height: 40px;
@@ -260,20 +257,22 @@
 		height: 20px;
 	}
 	@media (max-width: 760px) {
-		.ptb-inline {
-			display: none;
-		}
-		.ptb-phone {
-			display: flex;
-		}
-		.ptb-guide {
-			flex: none;
-			white-space: nowrap;
+		:global(:root:has(nav.tabs[data-bottom])) .ptb {
+			top: 0;
 		}
 	}
-	@media (min-width: 761px) {
-		.ptb-guide {
-			margin-left: auto;
+	@media (max-width: 760px) {
+		.ptb-sum {
+			display: none;
+		}
+		.ptb-sp {
+			flex: 1 1 0;
+		}
+	}
+	@media (pointer: coarse) {
+		.ptb-x {
+			width: 44px;
+			min-height: 44px;
 		}
 	}
 </style>

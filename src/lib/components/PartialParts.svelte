@@ -77,23 +77,29 @@
 		padding: 0;
 		margin-bottom: var(--sp-2);
 	}
+	/* A ruled list: hairlines between the tick rows, no box around each row. */
 	.pp-list {
 		display: grid;
-		gap: var(--sp-2);
 		max-height: 14rem;
 		overflow-y: auto;
+		border-block: 1px solid var(--line);
 	}
 	.pp-row {
 		display: flex;
 		align-items: center;
 		gap: var(--sp-4);
-		min-height: 44px;
-		padding: 0 var(--sp-5);
-		border: 1px solid var(--field-line);
-		border-radius: var(--r-lg);
-		background: var(--paper);
+		min-height: 40px;
+		padding: 0 var(--sp-2);
 		cursor: pointer;
 		min-width: 0;
+	}
+	.pp-row + .pp-row {
+		border-top: 1px solid var(--line);
+	}
+	@media (pointer: coarse) {
+		.pp-row {
+			min-height: 44px;
+		}
 	}
 	.pp-row input {
 		width: 20px;

@@ -4,6 +4,7 @@
 	import { getBuildCtx, ago } from '#lib/components/build-context.svelte.ts';
 	import NowPrinting from '#lib/components/NowPrinting.svelte';
 	import FilamentTiles from '#lib/components/FilamentTiles.svelte';
+	import InfoTip from '#lib/components/InfoTip.svelte';
 	import PhaseSuggest from '#lib/components/PhaseSuggest.svelte';
 
 	const ctx = getBuildCtx();
@@ -31,7 +32,20 @@
 {/if}
 <PhaseSuggest />
 <NowPrinting />
-<FilamentTiles />
+<section class="ov-fil" aria-labelledby="fil-h">
+	<div class="ov-fil-head">
+		<h2 id="fil-h">Filament</h2>
+		<InfoTip label="About filament figures">
+			<p>
+				Estimates use each part's BOM weight until you enter slicer grams for a plate, then the
+				slicer grams (per run where a plate prints more than once). Filament used only counts
+				finished prints you log (failures included); a plate marked printed with no grams logged
+				counts at its estimate.
+			</p>
+		</InfoTip>
+	</div>
+	<FilamentTiles />
+</section>
 {#if last}
 	<p class="last" data-testid="last-change">
 		<span class="last-t">Last change: {lastText}</span>
@@ -41,13 +55,18 @@
 		>
 	</p>
 {/if}
-<p class="foot">
-	Estimates use each part's BOM weight until you enter slicer grams for a plate, then the slicer
-	grams (per run where a plate prints more than once). Filament used only counts finished prints you
-	log (failures included); a plate marked printed with no grams logged counts at its estimate.
-</p>
 
 <style>
+	.ov-fil {
+		display: grid;
+		gap: var(--sp-4);
+		min-width: 0;
+	}
+	.ov-fil-head {
+		display: flex;
+		align-items: center;
+		gap: var(--sp-4);
+	}
 	.last {
 		display: flex;
 		flex-wrap: wrap;

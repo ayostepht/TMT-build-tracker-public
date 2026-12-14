@@ -136,6 +136,11 @@
 		gap: var(--sp-3);
 		flex-wrap: wrap;
 	}
+	/* the gallery keeps its pre-refresh swatch edge (a --line border, not the refresh's inner ring) */
+	.gal-dots :global(.mini) {
+		border: 1px solid var(--line);
+		box-shadow: none;
+	}
 	@media (pointer: coarse) {
 		.gal-card h3 a {
 			display: inline-block;

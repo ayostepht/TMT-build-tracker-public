@@ -37,7 +37,6 @@
 <svelte:head><title>Account · TMT Build Tracker</title></svelte:head>
 
 <section class="stack narrow acct-page">
-	<div class="kicker">Account</div>
 	<h1>{data.name}</h1>
 	<p class="muted">{data.email}</p>
 	<p class="muted"><small>People in a team can see each other's name and email.</small></p>

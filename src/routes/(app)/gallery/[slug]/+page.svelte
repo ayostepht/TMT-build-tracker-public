@@ -224,6 +224,11 @@
 		gap: var(--sp-5);
 		align-items: flex-start;
 	}
+	/* the gallery keeps its pre-refresh swatch edge (a --line border, not the refresh's inner ring) */
+	.gd-slots :global(.sw) {
+		border: 2px solid var(--line);
+		box-shadow: none;
+	}
 	.gd-txt {
 		display: grid;
 		min-width: 0;

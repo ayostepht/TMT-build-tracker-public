@@ -10,7 +10,6 @@
 <!-- eslint-disable svelte/no-navigation-without-resolve -->
 <article class="about-page">
 	<header class="about-intro">
-		<div class="kicker">About</div>
 		<h1>TMT Build Tracker</h1>
 		<p class="muted">
 			Version <span data-testid="app-version">{version}</span>. A self-hosted, open-source app for

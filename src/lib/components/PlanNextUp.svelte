@@ -1,14 +1,16 @@
 <script lang="ts">
 	import { getBuildCtx } from './build-context.svelte.ts';
 	import type { PlanLive } from './plan-live.svelte.ts';
+	import InfoTip from './InfoTip.svelte';
 	import StartOnPrinter from './StartOnPrinter.svelte';
 	import { durLabel, startTarget, whenLabel } from './plan-view.ts';
 	import type { PlanRow } from '#lib/domain/planner.ts';
 
 	/**
-	 * "Next up" on the Print tab's Parts view: what the live plan says each printer prints next, so a maker
-	 * at the printer does not have to open the Plan view. One line per printer (at most two; the rest is
-	 * "+N more printers", which opens the Plan view). "Start…" only on a printer that is free now, for
+	 * "Next up" on the Print tab's Parts view, one plain line under the toolbar (no card): what the live
+	 * plan says each printer prints next, so a maker at the printer does not have to open the Plan view.
+	 * One line per printer (at most two; the rest is "+N more printers", which opens the Plan view); how
+	 * long it takes and when it is done sit behind the line's InfoTip. "Start…" only on a printer that is free now, for
 	 * editors and owners. Test ids: `next-up`, `next-up-row`, `next-up-plate`, `next-up-start`,
 	 * `next-up-more`. Nothing here ever sends anything to a printer.
 	 */
@@ -44,53 +46,59 @@
 
 {#if rows.length}
 	<section class="nu" data-testid="next-up" aria-label="Next up, from the plan">
-		<h2 class="nu-h">Next up</h2>
 		<ul class="nu-list">
 			{#each shown as c (c.lane.printerId)}
 				{@const r = c.lane.rows[0]}
 				<li class="nu-row" data-testid="next-up-row" data-printer={c.lane.printerId}>
 					<span class="nu-main">
-						<span class="nu-printer">{c.lane.name}</span>
-						<button
-							type="button"
+						<span class="nu-muted">Next up on {c.lane.name}:</span>
+						<span
+							role="button"
+							tabindex="0"
 							class="nu-plate"
 							data-testid="next-up-plate"
 							data-plate={r.plate}
-							onclick={() => onplate(r.plate)}>{plateText(r)}</button
+							onclick={() => onplate(r.plate)}
+							onkeydown={(e) => {
+								if (e.key === 'Enter' || e.key === ' ') {
+									e.preventDefault();
+									onplate(r.plate);
+								}
+							}}>{plateText(r)}</span
 						>
-						<span class="nu-muted">{durLabel(r.end - r.start)}{r.approx ? ' (about)' : ''}</span>
-					</span>
-					<span class="nu-when nu-muted">
-						{r.start <= live.tick + 60_000
-							? 'start now'
-							: `start ${whenLabel(r.start, live.tick, live.tz)}`} · done {whenLabel(
-							r.end,
-							live.tick,
-							live.tz
-						)}
+						<span class="nu-tail"
+							><span class="nu-muted"
+								>{r.start <= live.tick + 60_000
+									? 'start now'
+									: `start ${whenLabel(r.start, live.tick, live.tz)}`}</span
+							>
+							<InfoTip label="About next up on {c.lane.name}">
+								<p>
+									{durLabel(r.end - r.start)}{r.approx ? ' (about)' : ''}, done {whenLabel(
+										r.end,
+										live.tick,
+										live.tz
+									)}. This is the plan's next plate for the printer.
+								</p>
+							</InfoTip></span
+						>
 					</span>
 					{#if c.canStart && ctx.canEdit && ctx.view.build.kind === 'build'}
 						<button
-							class="btn go sm nu-go"
+							class="btn sm nu-go"
 							type="button"
 							data-testid="next-up-start"
-							onclick={() => start(r, c.lane.printerId)}
-							>Start… <span class="btn-arrow" aria-hidden="true">→</span></button
+							onclick={() => start(r, c.lane.printerId)}>Start…</button
 						>
 					{/if}
 				</li>
 			{/each}
 		</ul>
-		<div class="nu-foot">
-			{#if rest > 0}
-				<button
-					type="button"
-					class="btn sm ghost nu-more"
-					data-testid="next-up-more"
-					onclick={onmore}>+{rest} more printer{rest === 1 ? '' : 's'}</button
-				>
-			{/if}
-		</div>
+		{#if rest > 0}
+			<button type="button" class="nu-more" data-testid="next-up-more" onclick={onmore}
+				>+{rest} more printer{rest === 1 ? '' : 's'}</button
+			>
+		{/if}
 	</section>
 	{#if ctx.canEdit && startFor}
 		<StartOnPrinter
@@ -106,73 +114,69 @@
 <style>
 	.nu {
 		display: grid;
-		gap: var(--sp-3);
-		margin: 0 0 var(--sp-6);
-		padding: var(--sp-5) var(--sp-6);
-		border: 1px solid var(--line);
-		border-radius: var(--r-xl);
-		background: var(--card);
-	}
-	.nu-h {
-		margin: 0;
-		font-family: var(--f-display);
-		font-size: var(--fs-base);
-		text-transform: uppercase;
-		letter-spacing: 0.04em;
-		color: var(--muted);
+		gap: var(--sp-1);
+		margin: 0 0 var(--sp-4);
+		font-size: var(--fs-md);
 	}
 	.nu-list {
 		list-style: none;
 		margin: 0;
 		padding: 0;
 		display: grid;
-		gap: var(--sp-3);
+		gap: var(--sp-1);
 	}
 	.nu-row {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
-		gap: var(--sp-1) var(--sp-6);
-		font-size: var(--fs-sm);
+		gap: var(--sp-1) var(--sp-5);
 	}
+	/* Reads as one sentence that wraps like text; the InfoTip sits at its end. */
 	.nu-main {
-		display: inline-flex;
-		flex-wrap: wrap;
-		align-items: baseline;
-		gap: var(--sp-1) var(--sp-4);
+		display: block;
 		min-width: 0;
 	}
-	.nu-printer {
-		font-weight: 600;
+	.nu-tail {
+		white-space: nowrap;
 	}
 	.nu-plate {
+		font-weight: 600;
+		color: var(--ink);
+		text-align: left;
+		text-decoration: underline;
+		text-decoration-color: color-mix(in srgb, currentColor 35%, transparent);
+		text-underline-offset: 2px;
+		cursor: pointer;
+	}
+	@media (pointer: coarse) {
+		.nu-plate {
+			position: relative;
+		}
+		.nu-plate::after {
+			content: '';
+			position: absolute;
+			inset-inline: 0;
+			top: 50%;
+			height: 44px;
+			transform: translateY(-50%);
+		}
+	}
+	.nu-muted {
+		color: var(--muted);
+	}
+	.nu-more {
 		appearance: none;
 		background: none;
 		border: 0;
 		padding: 0;
 		font: inherit;
-		font-weight: 600;
-		color: var(--ink);
-		text-decoration: underline;
-		text-underline-offset: 2px;
+		color: var(--accent);
+		justify-self: start;
 		cursor: pointer;
 	}
-	.nu-muted {
-		color: var(--muted);
-	}
-	.nu-go {
-		margin-left: auto;
-	}
-	.nu-foot {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: var(--sp-2) var(--sp-8);
-	}
-	.nu-foot:empty {
-		display: none;
-	}
-	.nu-more {
-		justify-self: start;
+	@media (pointer: coarse) {
+		.nu-more {
+			min-height: 44px;
+		}
 	}
 </style>
