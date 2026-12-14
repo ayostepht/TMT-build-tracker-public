@@ -14,6 +14,7 @@
  * override replaces only the windows that START on its date, so a window that began the evening before
  * and crosses midnight into an away day still runs to its end.
  */
+import { validatePrefs, type PrinterPrefs } from './printer-prefs.ts';
 
 export interface ScheduleWindow {
 	/** Weekdays the window starts on, 0 = Sunday ... 6 = Saturday. */
@@ -51,10 +52,16 @@ export interface PrinterSchedule {
 	overrides?: ScheduleOverride[];
 	/** Filament slots the printer has (default: the catalog's). */
 	slots?: number;
-	/** The printer may print TPU. */
+	/**
+	 * The printer may print TPU. Three states: `true`, `false`, or absent = "not set" (a `tpu: null` in a save
+	 * removes the key). Not set falls back to the catalog default (`PlanInputPrinter.tpu`); with none either,
+	 * the planner still places TPU plates and adds the caveat "TPU not confirmed". Only `false` refuses them.
+	 */
 	tpu?: boolean;
 	/** Minutes between one print ending and the next starting (default 10). */
 	changeoverMin?: number;
+	/** Soft preferences ("prefer TPU on this one"); see `printer-prefs.ts`. Absent = none. */
+	prefer?: PrinterPrefs;
 }
 
 export const MAX_WINDOWS = 14;
@@ -207,6 +214,11 @@ export function validateSchedule(input: unknown, now: number = Date.now()): Sche
 		)
 			return bad('changeoverMin must be 0 to 240 minutes.');
 		out.changeoverMin = s.changeoverMin;
+	}
+	if (s.prefer != null) {
+		const c = validatePrefs(s.prefer);
+		if (!c.ok) return bad(c.error);
+		if (c.prefs) out.prefer = c.prefs;
 	}
 	return { ok: true, schedule: out };
 }

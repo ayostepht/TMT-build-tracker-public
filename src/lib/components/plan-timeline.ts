@@ -19,8 +19,8 @@ export const ZOOMS: { id: Zoom; label: string }[] = [
 ];
 /** Pixels per hour at the fixed zooms ("Whole build" fits the width instead). */
 export const PPH: Record<'day' | 'week', number> = { day: 44, week: 7 };
-/** Narrowest block drawn, so a short print stays clickable. */
-export const MIN_BLOCK_PX = 4;
+/** Narrowest block drawn, so a short print stays clickable and can be grabbed. */
+export const MIN_BLOCK_PX = 12;
 /** Idle gaps shorter than this are not shaded. */
 export const IDLE_MIN_MS = 15 * 60_000;
 
@@ -40,7 +40,12 @@ export interface TlBlock {
 	/** The plate's main filament colour; null for another build's block. */
 	hex: string | null;
 	tpu: boolean;
+	/** Held on its printer (a plain pin or a manual move). */
 	pinned: boolean;
+	/** Moved by hand: it has a place in the printer's queue. */
+	manual: boolean;
+	/** What of the printer's preferences the plate matches ("TPU"); empty = none. */
+	prefer: string[];
 	buildName?: string;
 	/** Running job: 0..100 when the printer reports it. */
 	progress?: number | null;
@@ -153,6 +158,8 @@ export function buildTimeline(input: TlInput): TlLane[] {
 				hex: run?.plate != null ? plateColour(view, run.plate).hex : null,
 				tpu: false,
 				pinned: false,
+				manual: false,
+				prefer: [],
 				progress: run?.progress ?? null
 			});
 		for (const r of lane?.rows ?? []) {
@@ -169,7 +176,10 @@ export function buildTimeline(input: TlInput): TlLane[] {
 				name: shortName(r.label),
 				hex: c.hex,
 				tpu: c.tpu,
-				pinned: own && input.pinned(r),
+				// `r.pinned` is not used: the stable re-plan (`planStable`) pins every unit to the printer already shown.
+				pinned: own && (!!r.manual || input.pinned(r)),
+				manual: own && !!r.manual,
+				prefer: own ? (r.preferred ?? []) : [],
 				buildName: r.buildName
 			});
 		}
@@ -297,7 +307,8 @@ export function blockAria(b: TlBlock, printerName: string, now: number, tz: stri
 				}`
 			: `${b.plate != null ? `Plate ${b.plate}` : ''}${b.name && b.name !== `Plate ${b.plate}` ? ` ${b.name}` : ''} on ${printerName}, ${whenLabel(b.start, now, tz)} to ${whenLabel(b.end, now, tz)}, ${durLabel(b.end - b.start)}`;
 	const tags = [
-		b.pinned ? 'pinned' : '',
+		b.manual ? 'moved by hand' : b.pinned ? 'pinned' : '',
+		b.prefer?.length ? `preferred here for ${b.prefer.join(', ')}` : '',
 		b.kind === 'other' ? `planned for ${b.buildName ?? 'another build'}` : ''
 	]
 		.filter(Boolean)
@@ -330,6 +341,8 @@ export interface DayLane {
 }
 export interface DayRow {
 	date: number;
+	/** The next day's start: the row's track runs from `date` to `end`. */
+	end: number;
 	label: string;
 	today: boolean;
 	/** Where "now" falls on this row (percent), only on today's row. */
@@ -388,6 +401,7 @@ export function dayRows(
 				.filter((x) => x.w > 0);
 		rows.push({
 			date: d,
+			end: e,
 			label: agendaLabel(d, now, tz),
 			today: d === today,
 			nowAt: d === today ? pct(now) : null,

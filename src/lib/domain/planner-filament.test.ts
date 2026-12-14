@@ -385,7 +385,14 @@ describe('from a build', () => {
 		const v = build('B1', [part('a', 'primary', 340)], [plate(1, ['a'])]);
 		const [u] = planInputs(v, [P1], OPTS).units;
 		expect(u.filaments).toEqual([
-			{ key: 'b:B1:primary', role: 'primary', name: 'Galaxy Black', grams: 340 }
+			{
+				key: 'b:B1:primary',
+				role: 'primary',
+				name: 'Galaxy Black',
+				material: 'PETG',
+				hex: '#034E89',
+				grams: 340
+			}
 		]);
 	});
 

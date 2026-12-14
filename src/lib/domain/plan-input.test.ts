@@ -417,6 +417,25 @@ describe('eligibility', () => {
 		expect(unknown.caveats?.p1).toContain('TPU not confirmed');
 	});
 
+	it('a schedule without tpu is "not set": the catalog default applies, else unknown (caveat, still placed)', () => {
+		const v = build([part('tire', 'tire')], [plate(1, ['tire'])]);
+		const sched = { tz: 'UTC', windows: [] }; // tpu absent
+		const unknown = planInputs(v, [{ ...P1, tpu: null, schedule: sched }], OPTS).units[0];
+		expect(unknown.secondsOn.p1).toBeDefined();
+		expect(unknown.ineligible.p1).toBeUndefined();
+		expect(unknown.caveats?.p1).toContain('TPU not confirmed');
+		const catalogYes = planInputs(v, [{ ...P1, tpu: true, schedule: sched }], OPTS).units[0];
+		expect(catalogYes.secondsOn.p1).toBeDefined();
+		expect(catalogYes.caveats?.p1).toBeUndefined();
+		const catalogNo = planInputs(v, [{ ...P1, tpu: false, schedule: sched }], OPTS).units[0];
+		expect(catalogNo.ineligibleKind?.p1).toBe('no-tpu');
+		// an explicit schedule value beats the catalog both ways
+		const yes = planInputs(v, [{ ...P1, tpu: false, schedule: { ...sched, tpu: true } }], OPTS);
+		expect(yes.units[0].secondsOn.p1).toBeDefined();
+		const no = planInputs(v, [{ ...P1, tpu: true, schedule: { ...sched, tpu: false } }], OPTS);
+		expect(no.units[0].ineligibleKind?.p1).toBe('no-tpu');
+	});
+
 	it('no time estimate: ineligible with a reason', () => {
 		const v = build([part('a', 'primary')], [plate(1, ['a'], { estSeconds: null })]);
 		const u = planInputs(v, [P1], OPTS).units[0];

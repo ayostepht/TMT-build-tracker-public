@@ -362,6 +362,35 @@ function describeKind(a: ActivityItem, view: Names): string {
 			const where = strList(p.printers);
 			return `${who} accepted the plan for ${n} plate${n === 1 ? '' : 's'}${where.length ? ` (${list(where)})` : ''}`;
 		}
+		case 'plan.move': {
+			const n = num(p.plate);
+			const label = n !== null ? plateRef(n) : 'a plate';
+			const printer = str(p.printer) ?? 'a printer';
+			const after = num(p.afterPlate);
+			const place =
+				p.next === true || after === null
+					? 'next'
+					: `after ${plateRef(after)}${str(p.afterBuild) ? ` of ${str(p.afterBuild)}` : ''}`;
+			return `${who} moved ${label} to ${printer}, ${place}`;
+		}
+		case 'plan.unpin': {
+			const nums = Array.isArray(p.plates)
+				? p.plates.filter((x): x is number => typeof x === 'number' && Number.isInteger(x))
+				: [];
+			const what = nums.length ? list(nums.map(plateRef)) : 'some plates';
+			return p.cleared === true
+				? `${who} cleared the pin and planned printer of ${what}`
+				: `${who} unpinned ${what}`;
+		}
+		case 'plan.swap': {
+			const n = num(p.plate);
+			const w = num(p.withPlate);
+			const mine = n !== null ? plateRef(n) : 'a plate';
+			const theirs =
+				(w !== null ? plateRef(w) : 'another plate') +
+				(str(p.withBuild) ? ` of ${str(p.withBuild)}` : '');
+			return `${who} swapped ${mine} (now on ${str(p.printer) ?? 'a printer'}) with ${theirs} (now on ${str(p.withPrinter) ?? 'a printer'})`;
+		}
 		case 'plan.time': {
 			const n = num(p.plate);
 			const label = n !== null ? plateRef(n) : 'a plate';

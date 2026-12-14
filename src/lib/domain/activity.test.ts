@@ -598,3 +598,40 @@ describe('plan.apply', () => {
 		);
 	});
 });
+
+describe('plan.move, plan.unpin and plan.swap', () => {
+	it('says where a plate went and what it prints after', () => {
+		expect(say('plan.move', { plate: 3, printer: 'Garage', next: true })).toBe(
+			'Steph moved plate 3 to Garage, next'
+		);
+		expect(say('plan.move', { plate: 3, printer: 'Bench', next: false, afterPlate: 5 })).toBe(
+			'Steph moved plate 3 to Bench, after plate 5'
+		);
+		expect(
+			say('plan.move', { plate: 3, printer: 'Bench', afterPlate: 5, afterBuild: 'Tiny\u0001 Tim' })
+		).toBe('Steph moved plate 3 to Bench, after plate 5 of Tiny Tim');
+	});
+	it('says what was unpinned', () => {
+		expect(say('plan.unpin', { plates: [3, 4], cleared: false })).toBe(
+			'Steph unpinned plate 3 and plate 4'
+		);
+		expect(say('plan.unpin', { plates: [2], cleared: true })).toBe(
+			'Steph cleared the pin and planned printer of plate 2'
+		);
+		expect(say('plan.unpin', {})).toBe('Steph unpinned some plates');
+	});
+	it('says who swapped with whom', () => {
+		expect(
+			say('plan.swap', { plate: 3, printer: 'Bench', withPlate: 7, withPrinter: 'Garage' })
+		).toBe('Steph swapped plate 3 (now on Bench) with plate 7 (now on Garage)');
+		expect(
+			say('plan.swap', {
+				plate: 3,
+				printer: 'Bench',
+				withPlate: 7,
+				withPrinter: 'Garage',
+				withBuild: 'Other'
+			})
+		).toBe('Steph swapped plate 3 (now on Bench) with plate 7 of Other (now on Garage)');
+	});
+});
