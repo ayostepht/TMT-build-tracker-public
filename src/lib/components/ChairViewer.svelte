@@ -9,6 +9,8 @@
 		colors?: Record<string, string>;
 		/** Slugs that are not rendered (for example parts of an inactive variant). */
 		hidden?: string[];
+		/** replaced slug → replacing slug: draws the replaced part's shape for a replacing part without a model (display only). */
+		standIns?: Record<string, string>;
 		selected?: string | null;
 		/** Fade every other part while one is selected. */
 		dimOthers?: boolean;
@@ -31,6 +33,7 @@
 		model,
 		colors = {},
 		hidden = [],
+		standIns = {},
 		selected = null,
 		dimOthers = false,
 		placements,
@@ -147,6 +150,9 @@
 		scene?.setHidden([...hidden]);
 	});
 	$effect(() => {
+		scene?.setStandIns($state.snapshot(standIns));
+	});
+	$effect(() => {
 		scene?.setSelection(selected ?? null, dimOthers);
 	});
 	$effect(() => {
@@ -172,6 +178,10 @@
 	/** Re-frame the whole chair. */
 	export function resetView() {
 		scene?.resetView();
+	}
+	/** New translation (mm) centring copy `copy` (0 = main matrix, n = instances[n-1]) of `slug` on the replaced parts, for its current rotation; null when not possible. */
+	export function suggestTranslation(slug: string, replaced: string[], copy = 0) {
+		return scene?.suggestTranslation(slug, replaced, copy) ?? null;
 	}
 	/** Fly the camera to one part. */
 	export function focus(slug: string) {

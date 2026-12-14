@@ -13,6 +13,7 @@
 		model,
 		colors,
 		hidden = [],
+		standIns = {},
 		selected = null,
 		dimOthers = false,
 		placements,
@@ -27,6 +28,8 @@
 		model: TemplateModelInfo | null;
 		colors: Record<string, string>;
 		hidden?: string[];
+		/** replaced slug → replacing slug (see ChairViewer). */
+		standIns?: Record<string, string>;
 		selected?: string | null;
 		dimOthers?: boolean;
 		placements?: PartPlacement[];
@@ -74,6 +77,7 @@
 				{model}
 				{colors}
 				{hidden}
+				{standIns}
 				{selected}
 				{dimOthers}
 				{placements}

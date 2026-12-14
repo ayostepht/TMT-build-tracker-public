@@ -1,5 +1,6 @@
 <script lang="ts">
 	import ChairViewer from './ChairViewer.svelte';
+	import { replacedByPart } from '#lib/domain/variants.ts';
 	import {
 		compose,
 		decompose,
@@ -12,16 +13,19 @@
 		type Vec3
 	} from '#lib/client/three/matrix.ts';
 	import { savePlacement } from '#lib/client/api.ts';
-	import type { PartPlacement, TemplateModelInfo } from '#lib/domain/types.ts';
+	import type { PartPlacement, TemplateModelInfo, VariantGroup } from '#lib/domain/types.ts';
 
 	let {
 		templateId,
 		model,
-		parts
+		parts,
+		variantGroups = []
 	}: {
 		templateId: string;
 		model: TemplateModelInfo;
 		parts: { slug: string; name: string; section: string }[];
+		/** The kit's option groups: a part of a non-default option can take its replaced parts' place. */
+		variantGroups?: VariantGroup[];
 	} = $props();
 
 	const clone = (p: PartPlacement): PartPlacement => ({
@@ -58,7 +62,30 @@
 	let ring = $state({ count: 16, axis: 'x' as 'x' | 'y' | 'z', cx: 208.3, cy: 145, cz: -300 });
 	let info = $state<{ rendered: string[]; unplaced: string[] }>({ rendered: [], unplaced: [] });
 
+	let viewer: ChairViewer | undefined = $state();
+	const replacedBy = $derived(replacedByPart(variantGroups));
 	const inGlb = $derived(new Set(model.slugs));
+	const nameOf = (slug: string) => parts.find((p) => p.slug === slug)?.name ?? slug;
+	/** Parts the selected one replaces, only when it has its own geometry. */
+	const replaces = $derived(
+		selected && inGlb.has(selected)
+			? (replacedBy.get(selected) ?? []).filter((s) => s !== selected)
+			: []
+	);
+	const replacesNames = $derived(replaces.map(nameOf).join(', '));
+	/** Why the suggestion is unavailable (null = available). */
+	const suggestBlock = $derived.by(() => {
+		if (!replaces.length) return null;
+		if (!replaces.some((s) => inGlb.has(s) && edit[s]?.placed)) {
+			const one = replaces.length === 1;
+			return `${replacesNames} ${one ? 'is' : 'are'} not placed yet, so there is nothing to match. Place ${one ? 'it' : 'them'} first.`;
+		}
+		return null;
+	});
+	const useNote = $derived(
+		suggestBlock ??
+			'Moves this copy so its centre sits on the centre of the parts it replaces. Only the position changes, not the rotation; nothing is saved until you press Save.'
+	);
 	const listed = $derived(
 		parts.filter((p) => {
 			const placed = edit[p.slug]?.placed && inGlb.has(p.slug);
@@ -106,6 +133,21 @@
 	function bump(group: 'pos' | 'rot', axis: 0 | 1 | 2, sign: 1 | -1) {
 		if (!trs) return;
 		setPart(group, axis, trs[group][axis] + sign * (group === 'pos' ? posStep : rotStep));
+	}
+	function usePosition() {
+		if (!selected || !matrix || suggestBlock) return;
+		const t = viewer?.suggestTranslation(selected, replaces, target);
+		if (!t) {
+			message = 'No suggestion: the replaced parts have no placed geometry yet';
+			return;
+		}
+		message = '';
+		// Translation entries only: rotation, mirror and scale stay exactly as they are.
+		const next = [...matrix] as Mat;
+		next[12] = t[0];
+		next[13] = t[1];
+		next[14] = t[2];
+		writeMatrix(next);
 	}
 	function mirror(on: boolean) {
 		if (matrix) writeMatrix(setMirrorX(matrix, on));
@@ -161,6 +203,7 @@
 <div class="pe">
 	<div class="pe-view">
 		<ChairViewer
+			bind:this={viewer}
 			{model}
 			colors={{}}
 			placements={placementList}
@@ -254,6 +297,20 @@
 				>
 			</div>
 
+			{#if replaces.length}
+				<div class="pe-row">
+					<button
+						type="button"
+						class="btn sm pe-use"
+						data-testid="pe-use-replaced"
+						title={useNote}
+						disabled={suggestBlock !== null}
+						onclick={usePosition}>Use the position of {replacesNames}</button
+					>
+					<p class="muted pe-note" data-testid="pe-use-replaced-note">{useNote}</p>
+				</div>
+			{/if}
+
 			<div class="pe-grid">
 				{#each [['pos', 'Position (mm)'], ['rot', 'Rotation (deg, XYZ)']] as [group, label] (group)}
 					<fieldset>
@@ -273,6 +330,7 @@
 									type="number"
 									step="any"
 									aria-label="{label} {axisName}"
+									data-testid="pe-{g}-{axisName.toLowerCase()}"
 									value={fmt(trs[g][ax])}
 									onchange={(e) => setPart(g, ax, e.currentTarget.valueAsNumber)}
 								/>
@@ -397,6 +455,18 @@
 		gap: 8px;
 		flex-wrap: wrap;
 		align-items: center;
+	}
+	.pe-use {
+		max-width: 100%;
+		height: auto;
+		white-space: normal;
+		text-align: left;
+	}
+	.pe-note {
+		margin: 0;
+		flex: 1 1 14em;
+		min-width: 0;
+		font-size: var(--fs-sm);
 	}
 	.pe-grid {
 		display: grid;
