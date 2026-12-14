@@ -10,7 +10,7 @@
 
 	let { data, form }: PageProps = $props();
 	const providerText = $derived(providerPhrase(data.signInProviders));
-	const back = $derived(encodeURIComponent(`/invite/${data.invitation.id}`));
+	const back = $derived(encodeURIComponent(`/invite/${encodeURIComponent(data.invitation.id)}`));
 	let leaving = $state(false);
 
 	/** Sign out, then come back to this invite (the sign-in page returns here). */
