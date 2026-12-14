@@ -65,7 +65,12 @@
 				reconverted.
 			</p>
 			{#key data.model.version + String(data.model.hardwareUrl)}
-				<PlacementEditor templateId={data.template.id} model={data.model} parts={data.parts} />
+				<PlacementEditor
+					templateId={data.template.id}
+					model={data.model}
+					parts={data.parts}
+					variantGroups={data.variantGroups}
+				/>
 			{/key}
 		{:else}
 			<p class="muted">The 3D chair is not installed yet, so there is nothing to place.</p>

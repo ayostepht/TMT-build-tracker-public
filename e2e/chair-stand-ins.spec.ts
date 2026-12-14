@@ -1,0 +1,411 @@
+import type { Page } from '@playwright/test';
+import { expect, test } from './fixtures';
+import { createBuild, createChapter, signUp, uniqueEmail } from './helpers';
+import { insertable, withE2eDb } from './db';
+
+// Stand-in parts in the 3D chair (display only). A variant option whose part has no 3D model (the
+// foaming bucket seat, instead of the two cushions) draws the replaced parts' shapes in place, in the
+// replacing part's colour, and a tap on them selects the replacing part. The e2e server has no MakeGood
+// kit, so this spec gives the build's template a synthetic model (boxes named by part slug, no MakeGood
+// data) the way share-picture.spec.ts does: a `template_models` row plus placements, the GLB served from
+// the browser side through `context.route`. The bucket seat is deliberately NOT in the model. The
+// template-level rows are restored in afterAll; every case uses a build of its own.
+
+const TABLES = ['template_models', 'template_part_placements'] as const;
+// Cushions (replaced by the bucket seat), the headrest parts (a group with a "none" option) and one part
+// no option touches. Not in the model: bucket-seat.
+const SLUGS = ['cushion-top', 'cushion-base', 'headrest-mount', 'soft-headrest', 'seat-center'];
+const snapshot: Record<string, unknown[]> = {};
+let templateId = '';
+
+/** A GLB with one box mesh per node, each node named by part slug. */
+function boxGlb(names: string[]): Buffer {
+	const v = [
+		[-1, -1, -1],
+		[1, -1, -1],
+		[1, 1, -1],
+		[-1, 1, -1],
+		[-1, -1, 1],
+		[1, -1, 1],
+		[1, 1, 1],
+		[-1, 1, 1]
+	].map((p) => p.map((x) => x * 40));
+	const idx = [
+		0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4, 2, 3, 7, 2, 7, 6, 1, 2, 6, 1, 6, 5, 3, 0,
+		4, 3, 4, 7
+	];
+	const pos = Buffer.alloc(v.length * 12);
+	v.forEach((p, i) => p.forEach((x, k) => pos.writeFloatLE(x, i * 12 + k * 4)));
+	const ind = Buffer.alloc(idx.length * 2);
+	idx.forEach((x, i) => ind.writeUInt16LE(x, i * 2));
+	const bin = Buffer.concat([pos, ind]);
+	const json = {
+		asset: { version: '2.0' },
+		scene: 0,
+		scenes: [{ nodes: names.map((_, i) => i) }],
+		nodes: names.map((name) => ({ name, mesh: 0 })),
+		meshes: [{ primitives: [{ attributes: { POSITION: 0 }, indices: 1 }] }],
+		buffers: [{ byteLength: bin.length }],
+		bufferViews: [
+			{ buffer: 0, byteOffset: 0, byteLength: pos.length, target: 34962 },
+			{ buffer: 0, byteOffset: pos.length, byteLength: ind.length, target: 34963 }
+		],
+		accessors: [
+			{
+				bufferView: 0,
+				componentType: 5126,
+				count: v.length,
+				type: 'VEC3',
+				min: [-40, -40, -40],
+				max: [40, 40, 40]
+			},
+			{ bufferView: 1, componentType: 5123, count: idx.length, type: 'SCALAR' }
+		]
+	};
+	let j = Buffer.from(JSON.stringify(json));
+	j = Buffer.concat([j, Buffer.alloc((4 - (j.length % 4)) % 4, 0x20)]);
+	const b = Buffer.concat([bin, Buffer.alloc((4 - (bin.length % 4)) % 4)]);
+	const head = Buffer.alloc(12);
+	head.write('glTF', 0, 'latin1');
+	head.writeUInt32LE(2, 4);
+	head.writeUInt32LE(12 + 8 + j.length + 8 + b.length, 8);
+	const ch = (len: number, type: string) => {
+		const h = Buffer.alloc(8);
+		h.writeUInt32LE(len, 0);
+		h.write(type, 4, 'latin1');
+		return h;
+	};
+	return Buffer.concat([head, ch(j.length, 'JSON'), j, ch(b.length, 'BIN\0'), b]);
+}
+const GLB = boxGlb(SLUGS);
+
+/** Gives the build's template a synthetic 3D model (once per run); boxes sit 160 mm apart along x. */
+async function seedModel(buildId: string) {
+	await withE2eDb(async (sql) => {
+		const [{ id }] = await sql<
+			{ id: string }[]
+		>`select template_id as id from builds where id = ${buildId}`;
+		if (templateId) return;
+		templateId = id;
+		for (const t of TABLES)
+			snapshot[t] = [...(await sql`select * from ${sql(t)} where template_id = ${id}`)];
+		for (const t of TABLES) await sql`delete from ${sql(t)} where template_id = ${id}`;
+		await sql`insert into template_models (template_id, glb_path, version, size, slugs, source_note)
+			values (${id}, 'e2e-synthetic.glb', 'e2e-standin', ${GLB.length}, ${sql.json(SLUGS)}, 'e2e')`;
+		for (const [i, slug] of SLUGS.entries()) {
+			const m = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, (i - 2) * 160, 0, 0, 1];
+			await sql`insert into template_part_placements (template_id, slug, matrix, instances, placed)
+				values (${id}, ${slug}, ${sql.json(m)}, ${sql.json([])}, true)`;
+		}
+	});
+}
+
+test.afterAll(async () => {
+	if (!templateId) return;
+	await withE2eDb(async (sql) => {
+		for (const t of TABLES) {
+			await sql`delete from ${sql(t)} where template_id = ${templateId}`;
+			for (const row of snapshot[t] ?? [])
+				await sql`insert into ${sql(t)} ${sql(insertable(sql, row as Record<string, unknown>))}`;
+		}
+	});
+});
+
+/* The viewer hands its scene object to the host element (a debug / test handle, see ChairViewer.svelte);
+ * only what these checks read is typed. */
+interface Mesh {
+	visible: boolean;
+	userData: { slug?: string };
+	material: { color: { getHexString(): string } };
+}
+interface Scene {
+	loaded: boolean;
+	standIns: Map<string, string>;
+	instances: Map<string, { meshes: Mesh[] }[]>;
+}
+type Host = { __scene?: Scene };
+
+/** True once the scene exists and the synthetic model's parts are in it. */
+const sceneLoaded = (page: Page) =>
+	page.evaluate(() => {
+		const s = (document.querySelector('.chair-viewer') as unknown as Host | null)?.__scene;
+		return !!s && s.loaded === true && s.instances.size > 0;
+	});
+
+/** The scene's replaced slug -> replacing slug map, as sorted pairs. */
+const standIns = (page: Page) =>
+	page.evaluate(() => {
+		const s = (document.querySelector('.chair-viewer') as unknown as Host).__scene!;
+		return [...s.standIns].sort((a, b) => a[0].localeCompare(b[0]));
+	});
+
+/** The first mesh of a part's first instance: the slug it answers to, visibility, sRGB colour. */
+const meshOf = (page: Page, part: string) =>
+	page.evaluate((slug) => {
+		const s = (document.querySelector('.chair-viewer') as unknown as Host).__scene!;
+		const m = s.instances.get(slug)?.[0]?.meshes[0];
+		return m
+			? {
+					slug: m.userData.slug ?? null,
+					visible: m.visible,
+					color: m.material.color.getHexString()
+				}
+			: null;
+	}, part);
+
+/** A fresh owner and build, with the synthetic model, opened on the Design tab with the model loaded. */
+async function openDesign(page: Page, label: string) {
+	await page
+		.context()
+		.route('**/api/templates/*/model.glb*', (route) =>
+			route.fulfill({ status: 200, contentType: 'model/gltf-binary', body: GLB })
+		);
+	await signUp(page, 'Olive Owner', uniqueEmail(label));
+	await createChapter(page, `Standin ${label} ${Date.now().toString(36)}`);
+	const buildId = await createBuild(page, 'Stand-in chair');
+	await seedModel(buildId);
+	await page.goto(`/builds/${buildId}/design`);
+	await page.waitForLoadState('networkidle');
+	await expect(page.locator('canvas').first()).toBeVisible();
+	await expect
+		.poll(() => sceneLoaded(page), { message: 'the synthetic model has loaded into the scene' })
+		.toBe(true);
+	return buildId;
+}
+
+async function chooseSeat(page: Page, option: RegExp) {
+	await page.getByRole('tab', { name: 'Options', exact: true }).click();
+	await page.getByTestId('design-options').getByRole('radio', { name: option }).check();
+}
+
+/** The part's row on the Parts tab (opens that tab first). */
+async function partRow(page: Page, slug: string) {
+	await page.getByRole('tab', { name: 'Parts', exact: true }).click();
+	return page.locator(`[data-testid="part-row"][data-slug="${slug}"]`);
+}
+
+/** sRGB hex (6 lowercase digits) of the slot swatch on a part row. */
+async function swatchHex(page: Page, slug: string) {
+	const row = await partRow(page, slug);
+	return row.locator('.mini').evaluate((el) => {
+		const m = getComputedStyle(el)
+			.backgroundColor.match(/\d+(\.\d+)?/g)!
+			.map(Number);
+		return m
+			.slice(0, 3)
+			.map((n) => Math.round(n).toString(16).padStart(2, '0'))
+			.join('');
+	});
+}
+
+/**
+ * A real pointer tap on the middle of a rendered mesh: the mesh's box centre is projected to the screen
+ * with the scene's own camera (three.js maths on the scene's objects) and the mouse clicks there.
+ */
+async function tapMesh(page: Page, part: string) {
+	const at = await page.evaluate((slug) => {
+		type V3 = {
+			applyMatrix4(m: unknown): V3;
+			project(c: unknown): { x: number; y: number };
+		};
+		type Geo = { boundingBox: { getCenter(v: V3): V3 } | null; computeBoundingBox(): void };
+		const s = (document.querySelector('.chair-viewer') as unknown as Host).__scene as unknown as {
+			canvas: HTMLCanvasElement;
+			camera: { position: { clone(): V3 & { set(...n: number[]): V3 } } };
+			instances: Map<string, { meshes: { geometry: Geo; matrixWorld: unknown }[] }[]>;
+		};
+		const mesh = s.instances.get(slug)![0].meshes[0];
+		if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
+		const centre = s.camera.position.clone().set(0, 0, 0);
+		mesh.geometry.boundingBox!.getCenter(centre);
+		centre.applyMatrix4(mesh.matrixWorld);
+		const n = centre.project(s.camera);
+		const r = s.canvas.getBoundingClientRect();
+		return { x: r.left + ((n.x + 1) / 2) * r.width, y: r.top + ((1 - n.y) / 2) * r.height };
+	}, part);
+	await page.mouse.click(at.x, at.y);
+}
+
+test.describe('stand-in parts, desktop', () => {
+	test.use({ viewport: { width: 1440, height: 900 } });
+
+	test('default cushions: no stand-in and no borrowed-shape line', async ({ page }) => {
+		await openDesign(page, 'si-default');
+		expect(await standIns(page)).toEqual([]);
+		for (const s of ['cushion-top', 'cushion-base'])
+			expect(await meshOf(page, s)).toMatchObject({ slug: s, visible: true });
+		// Selecting a cushion shows its sheet, with no "Preview uses ..." line.
+		await tapMesh(page, 'cushion-top');
+		await expect(page.getByTestId('part-sheet')).toBeVisible();
+		await expect(page.getByTestId('part-borrowed')).toHaveCount(0);
+	});
+
+	test('bucket seat: both cushion shapes stand in, take its colour and a tap selects it', async ({
+		page
+	}) => {
+		await openDesign(page, 'si-bucket');
+		await chooseSeat(page, /Foaming TPU bucket seat/);
+
+		await expect
+			.poll(() => standIns(page))
+			.toEqual([
+				['cushion-base', 'bucket-seat'],
+				['cushion-top', 'bucket-seat']
+			]);
+		for (const s of ['cushion-top', 'cushion-base'])
+			expect(await meshOf(page, s), `${s} is drawn for the bucket seat`).toMatchObject({
+				slug: 'bucket-seat',
+				visible: true
+			});
+		// A part no option touches keeps its own slug.
+		expect(await meshOf(page, 'seat-center')).toMatchObject({ slug: 'seat-center' });
+
+		// Colour: the bucket seat's slot colour, as the swatch on its part row shows it.
+		const hex = await swatchHex(page, 'bucket-seat');
+		for (const s of ['cushion-top', 'cushion-base'])
+			await expect.poll(async () => (await meshOf(page, s))?.color).toBe(hex);
+
+		// Moving the bucket seat to another slot recolours the stand-ins (and nothing else).
+		await (await partRow(page, 'bucket-seat')).click();
+		const sheet = page.getByTestId('part-sheet');
+		await expect(sheet).toBeVisible();
+		const other = sheet
+			.getByRole('group', { name: 'Move to a slot' })
+			.locator('button:not(.cur):enabled');
+		await expect(other.first()).toBeVisible();
+		const centre = (await meshOf(page, 'seat-center'))!.color;
+		await other.first().click();
+		await expect.poll(async () => (await meshOf(page, 'cushion-top'))?.color).not.toBe(hex);
+		expect((await meshOf(page, 'cushion-base'))!.color).toBe(
+			(await meshOf(page, 'cushion-top'))!.color
+		);
+		expect((await meshOf(page, 'seat-center'))!.color).toBe(centre);
+		await page.keyboard.press('Escape');
+		await expect(sheet).toBeHidden();
+
+		// A real tap on a cushion shape selects the bucket seat; its sheet names the borrowed shapes.
+		await tapMesh(page, 'cushion-base');
+		await expect(sheet).toBeVisible();
+		await expect(sheet).toContainText('Foaming TPU Bucket Seat');
+		await expect(sheet.getByTestId('part-borrowed')).toHaveText(
+			'Preview uses the shape of Cushion Top, Cushion Base'
+		);
+		// The "no 3D preview" note and tag are not shown for a part that has a stand-in.
+		await expect(sheet).not.toContainText('No 3D preview for this part');
+		await expect((await partRow(page, 'bucket-seat')).getByText('no 3D preview')).toHaveCount(0);
+
+		// Back to cushions: the stand-ins go.
+		await chooseSeat(page, /^Cushions/);
+		await expect.poll(() => standIns(page)).toEqual([]);
+		expect(await meshOf(page, 'cushion-top')).toMatchObject({ slug: 'cushion-top' });
+	});
+
+	test('an option with no parts leaves the gap', async ({ page }) => {
+		await openDesign(page, 'si-none');
+		expect(await meshOf(page, 'headrest-mount')).toMatchObject({ visible: true });
+		await page.getByRole('tab', { name: 'Options', exact: true }).click();
+		await page
+			.getByTestId('design-options')
+			.getByRole('radio', { name: /No headrest/ })
+			.check();
+		await expect.poll(async () => (await meshOf(page, 'headrest-mount'))?.visible).toBe(false);
+		expect((await meshOf(page, 'soft-headrest'))?.visible).toBe(false);
+		expect(await standIns(page)).toEqual([]);
+		expect(await meshOf(page, 'cushion-top')).toMatchObject({
+			slug: 'cushion-top',
+			visible: true
+		});
+	});
+
+	test('bucket seat set to not printing: the replaced shapes stay drawn', async ({ page }) => {
+		await openDesign(page, 'si-skip');
+		await chooseSeat(page, /Foaming TPU bucket seat/);
+		await expect.poll(async () => (await standIns(page)).length).toBe(2);
+		const pairs = [
+			['cushion-base', 'bucket-seat'],
+			['cushion-top', 'bucket-seat']
+		];
+		const before = {
+			top: (await meshOf(page, 'cushion-top'))!.color,
+			base: (await meshOf(page, 'cushion-base'))!.color
+		};
+
+		await (await partRow(page, 'bucket-seat')).click();
+		await page.getByTestId('part-sheet').getByTestId('part-not-printing').click();
+		const sheet = page.getByTestId('part-sheet');
+		// The replacing part has no model of its own, so the shapes it replaced stay in the chair.
+		await expect(sheet.getByTestId('part-bring-back')).toBeVisible();
+		expect(await standIns(page)).toEqual(pairs);
+		for (const s of ['cushion-top', 'cushion-base'])
+			expect(await meshOf(page, s), `${s} stays drawn`).toMatchObject({
+				slug: 'bucket-seat',
+				visible: true,
+				color: s === 'cushion-top' ? before.top : before.base
+			});
+		await expect(page.getByTestId('part-borrowed')).toHaveText(
+			'Preview uses the shape of Cushion Top, Cushion Base'
+		);
+
+		// A tap on a stand-in shape selects the replacing part while it is not printing.
+		await page.keyboard.press('Escape');
+		await expect(sheet).toBeHidden();
+		await tapMesh(page, 'cushion-base');
+		await expect(sheet).toBeVisible();
+		await expect(sheet).toContainText('Foaming TPU Bucket Seat');
+		await expect(sheet.getByTestId('part-bring-back')).toBeVisible();
+
+		// Contrast: a part with its own model that is not printing is hidden.
+		await page.keyboard.press('Escape');
+		await (await partRow(page, 'seat-center')).click();
+		await sheet.getByTestId('part-not-printing').click();
+		await expect.poll(async () => (await meshOf(page, 'seat-center'))?.visible).toBe(false);
+
+		// Bringing the bucket seat back keeps the stand-ins.
+		await page.keyboard.press('Escape');
+		await (await partRow(page, 'bucket-seat')).click();
+		await sheet.getByTestId('part-bring-back').click();
+		await expect.poll(async () => (await standIns(page)).length).toBe(2);
+		expect(await meshOf(page, 'cushion-top')).toMatchObject({
+			slug: 'bucket-seat',
+			visible: true
+		});
+	});
+});
+
+test.describe('stand-in parts, phone', () => {
+	test.use({ hasTouch: true, isMobile: true });
+
+	for (const [width, height] of [
+		[390, 844],
+		[360, 740]
+	]) {
+		test(`${width} px: the borrowed-shape line is visible and nothing overflows`, async ({
+			page
+		}) => {
+			await page.setViewportSize({ width, height });
+			await openDesign(page, `si-ph${width}`);
+			await chooseSeat(page, /Foaming TPU bucket seat/);
+			await expect.poll(async () => (await standIns(page)).length).toBe(2);
+			await (await partRow(page, 'bucket-seat')).click();
+			const line = page.getByTestId('part-borrowed');
+			await line.scrollIntoViewIfNeeded();
+			await expect(line).toBeVisible();
+			await expect(line).toHaveText('Preview uses the shape of Cushion Top, Cushion Base');
+			const m = await page.evaluate(() => {
+				const r = document.querySelector('[data-testid="part-borrowed"]')!.getBoundingClientRect();
+				const sheet = document.querySelector('[data-testid="part-sheet"]') as HTMLElement;
+				return {
+					page: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+					sheet: sheet.scrollWidth - sheet.clientWidth,
+					left: r.left,
+					right: r.right,
+					vw: window.innerWidth
+				};
+			});
+			expect(m.page, 'page scrolls sideways').toBeLessThanOrEqual(0);
+			expect(m.sheet, 'part sheet content wider than the sheet').toBeLessThanOrEqual(0);
+			expect(m.left).toBeGreaterThanOrEqual(0);
+			expect(m.right).toBeLessThanOrEqual(m.vw);
+		});
+	}
+});

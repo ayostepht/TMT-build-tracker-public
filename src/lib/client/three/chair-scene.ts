@@ -22,6 +22,7 @@ import { keepBodiesIndex, PART_CLIPS } from '#lib/domain/part-clips.ts';
 import { fitDistance, fitDistanceBox } from './fit.ts';
 import { isTap, resolvePick } from './picking.ts';
 import { buildBuckle, buildCaster, buildRibbon } from './standins.ts';
+import { centreTranslation, effectiveSlug, isMeshHidden, sameStandIns } from './stand-in.ts';
 
 export interface Libs {
 	THREE: typeof T;
@@ -117,6 +118,8 @@ export class ChairScene {
 
 	private colors: Record<string, string> = {};
 	private hidden = new Set<string>();
+	/** replaced slug -> replacing slug: the replaced part's shape is shown for a replacing part without a model. */
+	private standIns = new Map<string, string>();
 	private selected: string | null = null;
 	private dim = false;
 	private placements: PartPlacement[] = [];
@@ -406,7 +409,7 @@ export class ChairScene {
 					const mesh = new THREE.Mesh(prim.geometry, material);
 					mesh.matrixAutoUpdate = false;
 					mesh.matrix.multiplyMatrices(place, prim.base);
-					mesh.userData.slug = p.slug;
+					mesh.userData.slug = effectiveSlug(this.standIns, p.slug);
 					mesh.matrixWorldNeedsUpdate = true;
 					this.parts.add(mesh);
 					return mesh;
@@ -431,12 +434,13 @@ export class ChairScene {
 	private applyLook() {
 		const pick: T.Mesh[] = [];
 		for (const [slug, list] of this.instances) {
-			const hidden = this.hidden.has(slug);
-			const isSel = this.selected === slug;
+			const eff = effectiveSlug(this.standIns, slug);
+			const hidden = isMeshHidden(this.standIns, this.hidden, slug);
+			const isSel = this.selected === eff;
 			const dimmed = this.dim && this.selected !== null && !isSel;
 			for (const inst of list) {
 				const mat = inst.material;
-				mat.color.set(this.colors[slug] || NEUTRAL);
+				mat.color.set(this.colors[eff] || NEUTRAL);
 				mat.emissive.set(isSel ? HIGHLIGHT : 0x000000);
 				mat.emissiveIntensity = isSel ? 0.35 : 0;
 				// A shader rebuild is only needed when the material switches between opaque and blended.
@@ -647,6 +651,57 @@ export class ChairScene {
 		this.placements = p.map((x) => ({ ...x }));
 		this.rebuild();
 	}
+	/**
+	 * Parts without a model of their own are drawn as the shape of the parts they replace (display only,
+	 * placements untouched). Map: replaced slug -> replacing slug; the shape then takes the replacing
+	 * part's colour, selection and pick result.
+	 */
+	setStandIns(map: Record<string, string>) {
+		const next = new Map(Object.entries(map));
+		if (sameStandIns(next, this.standIns)) return;
+		this.standIns = next;
+		for (const [slug, list] of this.instances)
+			for (const inst of list)
+				for (const m of inst.meshes) m.userData.slug = effectiveSlug(next, slug);
+		this.applyLook();
+	}
+	/**
+	 * For the kit admin placement editor: the new translation [x, y, z] (mm, the matrix's position part) that
+	 * puts the bounding-box centre of one copy of `slug` on the centre of the union box of `replaced` as
+	 * currently placed. `copy` is 0 for the main matrix, n for `instances[n - 1]` (the editor's `target`). The
+	 * box is taken from the copy's current matrix, so the result is valid for its present rotation, mirror and
+	 * scale, which are never touched (translation only). Null when the part has no geometry, the copy has no
+	 * matrix, or none of the replaced parts is placed.
+	 */
+	suggestTranslation(slug: string, replaced: string[], copy = 0): [number, number, number] | null {
+		if (!this.loaded) return null;
+		const THREE = this.THREE;
+		const prims = this.prims.get(slug);
+		const p = this.placements.find((x) => x.slug === slug);
+		const m = p ? (copy === 0 ? p.matrix : p.instances[copy - 1]) : undefined;
+		if (!prims?.length || !m || m.length !== 16) return null;
+		const place = new THREE.Matrix4().fromArray(m);
+		const box = new THREE.Box3();
+		for (const prim of prims) {
+			const mesh = new THREE.Mesh(prim.geometry);
+			mesh.matrixAutoUpdate = false;
+			mesh.matrix.multiplyMatrices(place, prim.base);
+			mesh.updateMatrixWorld(true);
+			box.expandByObject(mesh, true);
+		}
+		if (box.isEmpty()) return null;
+		this.parts.updateMatrixWorld(true);
+		// The part's own placed copies are not "replaced" parts.
+		const boxes = replaced.flatMap((s) => (s === slug ? [] : this.instanceBoxes(s, true)));
+		return centreTranslation(
+			m,
+			{
+				min: box.min.toArray() as [number, number, number],
+				max: box.max.toArray() as [number, number, number]
+			},
+			boxes
+		);
+	}
 	setColors(c: Record<string, string>) {
 		this.colors = { ...c };
 		this.applyLook();
@@ -684,8 +739,9 @@ export class ChairScene {
 		const box = new THREE.Box3();
 		this.parts.updateMatrixWorld(true);
 		for (const [s, list] of this.instances) {
-			if (slug && s !== slug) continue;
-			if (!slug && this.hidden.has(s)) continue;
+			const eff = effectiveSlug(this.standIns, s);
+			if (slug && eff !== slug) continue;
+			if (!slug && isMeshHidden(this.standIns, this.hidden, s)) continue;
 			for (const inst of list) for (const m of inst.meshes) box.expandByObject(m);
 		}
 		if (box.isEmpty() && !slug) box.setFromObject(this.hardware);

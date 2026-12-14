@@ -11,6 +11,7 @@
 		roleBlockedReason
 	} from '#lib/domain/design.ts';
 	import { swatchColors } from '#lib/domain/share-picture.ts';
+	import { standInMap } from '#lib/domain/variants.ts';
 	import type { BuildView } from '#lib/domain/types.ts';
 	import { getArrangement, setBuildDesign, setVariant, updateFilament } from '#lib/client/api.ts';
 	import { createCoalescer } from '#lib/client/coalesce.ts';
@@ -154,13 +155,44 @@
 		return out;
 	});
 	const hidden = $derived(hiddenSlugs(live));
+	/**
+	 * Chosen variant parts without a 3D model of their own are previewed as the parts they replace
+	 * (display only). replaced slug → replacing slug; empty for default options and "none" options.
+	 */
+	const standIns = $derived.by((): Record<string, string> => {
+		const model = ctx.view.model;
+		if (!model) return {};
+		const placed = new Set(model.placements.filter((p) => p.placed).map((p) => p.slug));
+		const inGlb = new Set(model.slugs);
+		return Object.fromEntries(
+			standInMap(
+				ctx.view.variantGroups,
+				ctx.view.variantChoices,
+				(s) => inGlb.has(s) && placed.has(s)
+			)
+		);
+	});
+	/** replacing slug → names of the parts whose shape it borrows, for the part sheet line. */
+	const borrowed = $derived.by((): Record<string, string[]> => {
+		const out: Record<string, string[]> = {};
+		for (const [replaced, owner] of Object.entries(standIns)) {
+			const name = ctx.view.allParts.find((p) => p.slug === replaced)?.name;
+			if (name) (out[owner] ??= []).push(name);
+		}
+		return out;
+	});
 	/** Distinct colors of the visible parts, most used first: the swatches of "Share a picture". */
 	const pictureSwatches = $derived(swatchColors(live, colors));
 	const stats = $derived(filamentStats(live));
 	const part = $derived(live.allParts.find((p) => p.slug === selected) ?? null);
-	/** A part set to "Not printing" is not drawn: selecting it must not dim the whole chair. */
+	/**
+	 * A part set to "Not printing" is not drawn: selecting it must not dim the whole chair. One that
+	 * stands in for other parts' shapes is still drawn (as those shapes), so it highlights as usual.
+	 */
 	const stageSelected = $derived(
-		selected !== null && ctx.view.skipped.some((s) => s.slug === selected) ? null : selected
+		selected !== null && ctx.view.skipped.some((s) => s.slug === selected) && !borrowed[selected]
+			? null
+			: selected
 	);
 
 	// Parts without a visible 3D counterpart, so the list can say so.
@@ -168,7 +200,7 @@
 		if (!ctx.view.model || !ready) return [];
 		const shown = ready.rendered;
 		return designParts(ctx.view)
-			.filter((p) => !shown.includes(p.slug))
+			.filter((p) => !shown.includes(p.slug) && !borrowed[p.slug])
 			.map((p) => p.slug);
 	});
 
@@ -377,6 +409,7 @@
 				model={ctx.view.model}
 				{colors}
 				{hidden}
+				{standIns}
 				selected={stageSelected}
 				dimOthers={stageSelected !== null}
 				onpick={(s) => pick(s, 'canvas')}
@@ -392,6 +425,7 @@
 						{part}
 						bind:bothSides
 						noPreview={noPreview.includes(part.slug)}
+						borrowedFrom={borrowed[part.slug] ?? []}
 						onmove={move}
 						onlock={lock}
 						onskip={skipPart}
