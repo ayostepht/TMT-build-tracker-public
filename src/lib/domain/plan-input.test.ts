@@ -256,6 +256,91 @@ describe('busy plates', () => {
 	});
 });
 
+describe('a plate with only some pieces on the printer', () => {
+	const tires = (extra: Partial<PartState> = {}, plates?: Plate[]) => {
+		const comps = Array.from({ length: 8 }, (_, i) => ({ name: `Copy ${i + 1}`, settings: '' }));
+		const tire = part('tire', 'tire', { components: comps, copies: 8 });
+		const v = build([tire], plates ?? [plate(5, ['tire'], { estSeconds: 4 * H })]);
+		v.state.tire = { ...v.state.tire, ...extra };
+		return v;
+	};
+	const printing = (comps: Record<string, boolean>, on: number[]): Partial<PartState> => ({
+		status: 'Printing',
+		startedAt: iso(NOW - 3600_000),
+		runEstSeconds: 4 * H,
+		comps,
+		printingComps: on
+	});
+
+	it('2 of 8 tires printing: the other 6 are one more run after it', () => {
+		const v = tires(printing({}, [0, 1]));
+		const out = planInputs(v, [CTR], {
+			...OPTS,
+			jobs: [{ printerId: 'ctr', plate: 5, remainingSec: 3 * H }]
+		});
+		expect(out.units).toHaveLength(1);
+		const u = out.units[0];
+		expect(u.key).toBe('5:1');
+		expect(u.secondsOn.ctr.seconds).toBe(3 * H); // 6/8 of 4 h
+		expect(u.secondsOn.ctr.approx).toBe(true);
+		expect(u.notBefore).toBe(NOW + 3 * H * 1000);
+		expect(u.mutex).toContain('plate:5');
+		expect(out.printers[0].busyUntil).toBe(NOW + 3 * H * 1000);
+		const plan = planPrints(out.units, out.printers, OPTS);
+		expect(plan.lanes[0].rows[0].start).toBeGreaterThanOrEqual(NOW + 3 * H * 1000);
+	});
+
+	it('the same with a manual start: printing somewhere, the rest still planned', () => {
+		const out = planInputs(tires(printing({}, [0, 1])), [CTR], OPTS);
+		expect(out.printingSomewhere).toEqual([{ plate: 5, until: NOW + 3 * H * 1000 }]);
+		expect(out.units.map((u) => u.secondsOn.ctr.seconds)).toEqual([3 * H]);
+		expect(out.units[0].notBefore).toBe(NOW + 3 * H * 1000);
+	});
+
+	it('2 printed and 2 printing: 4 of 8 left', () => {
+		const out = planInputs(tires(printing({ '4': true, '5': true }, [0, 1])), [CTR], OPTS);
+		expect(out.units.map((u) => u.secondsOn.ctr.seconds)).toEqual([2 * H]);
+	});
+
+	it('2 printed, none printing: 6 of 8 left (already worked)', () => {
+		const out = planInputs(tires({ comps: { '0': true, '1': true } }), [CTR], OPTS);
+		expect(out.units.map((u) => u.secondsOn.ctr.seconds)).toEqual([3 * H]);
+	});
+
+	it('all pieces printed, or ticked plus printing: nothing more to plan', () => {
+		const all = Object.fromEntries([0, 1, 2, 3, 4, 5, 6, 7].map((i) => [String(i), true]));
+		expect(planInputs(tires({ status: 'Printed', comps: all }), [CTR], OPTS).units).toEqual([]);
+		const rest = Object.fromEntries([2, 3, 4, 5, 6, 7].map((i) => [String(i), true]));
+		const out = planInputs(tires(printing(rest, [0, 1])), [CTR], OPTS);
+		expect(out.units).toEqual([]);
+		expect(out.printingSomewhere).toHaveLength(1);
+	});
+
+	it('the whole part printing (no piece list) keeps the plate busy whole', () => {
+		const v = tires({ status: 'Printing', startedAt: iso(NOW - 3600_000), runEstSeconds: 4 * H });
+		expect(planInputs(v, [CTR], OPTS).units).toEqual([]);
+	});
+
+	it('a plate of several parts with one part printing stays busy whole', () => {
+		const v = build([part('a', 'primary'), part('b', 'primary')], [plate(1, ['a', 'b'])]);
+		v.state.a.status = 'Printing';
+		v.state.a.startedAt = iso(NOW - 3600_000);
+		v.state.a.runEstSeconds = 2 * H;
+		expect(planInputs(v, [P1], OPTS).units).toEqual([]);
+	});
+
+	it('a perPartRuns plate is unchanged: only the printing part is held', () => {
+		const v = build(
+			[part('a', 'primary'), part('b', 'primary')],
+			[plate(1, ['a', 'b'], { perPartRuns: true })]
+		);
+		v.state.a.status = 'Printing';
+		v.state.a.startedAt = iso(NOW - 3600_000);
+		v.state.a.runEstSeconds = 2 * H;
+		expect(keys(v)).toEqual(['1:b:1']);
+	});
+});
+
 describe('mutex groups', () => {
 	it('plate, copies and split groups', () => {
 		const comps = Array.from({ length: 2 }, (_, i) => ({ name: `Piece ${i}`, settings: '' }));

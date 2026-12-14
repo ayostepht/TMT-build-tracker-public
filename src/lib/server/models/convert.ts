@@ -16,10 +16,33 @@ export type { ConvertResult };
 /** Hard stop for a runaway conversion. */
 const TIMEOUT_MS = 20 * 60 * 1000;
 
+/**
+ * Finds the built worker next to the running server: walks up from the directory of this
+ * module (a bundled chunk lives in `<build>/server/chunks`, the worker in
+ * `<build>/worker`), so a private copy of the build (the e2e server, preview) uses its own
+ * worker. Falls back to `<cwd>/build/worker` (Docker: WORKDIR /app, `node build`).
+ */
+export function findBuiltWorker(
+	moduleUrl: string,
+	cwd: string,
+	exists: (path: string) => boolean = existsSync
+): string | null {
+	let dir = dirname(fileURLToPath(moduleUrl));
+	for (let i = 0; i < 4; i++) {
+		const candidate = join(dir, 'worker', 'convert-worker.js');
+		if (exists(candidate)) return candidate;
+		const up = dirname(dir);
+		if (up === dir) break;
+		dir = up;
+	}
+	const fromCwd = join(cwd, 'build', 'worker', 'convert-worker.js');
+	return exists(fromCwd) ? fromCwd : null;
+}
+
 function workerEntry(): { file: string; execArgv: string[] } {
 	const heap = '--max-old-space-size=768';
-	const built = join(process.cwd(), 'build', 'worker', 'convert-worker.js');
-	if (existsSync(built)) return { file: built, execArgv: [heap] };
+	const built = findBuiltWorker(import.meta.url, process.cwd());
+	if (built) return { file: built, execArgv: [heap] };
 	// Dev / tests: run the TypeScript source directly (Node 22 strips the types).
 	return {
 		file: join(dirname(fileURLToPath(import.meta.url)), 'worker.ts'),

@@ -40,6 +40,7 @@ import {
 import { repointBuildsOffTemplates } from './builds/repoint';
 import { loadBuildView } from './builds/view';
 import { removeSnapshot } from './designs/files';
+import { noteWorkspaceChange } from './events';
 import { removeTemplateFiles } from './templates/files';
 import { parseMetadata } from './teams';
 
@@ -491,6 +492,8 @@ export async function deleteAccount(
 				throw new Error('team would be left without an owner');
 	});
 
+	// Builds were deleted without a build event: drop the workspace Stats cache.
+	noteWorkspaceChange();
 	await removePlannedFiles(plan);
 	for (const d of designIds) await removeSnapshot(d);
 	return result;

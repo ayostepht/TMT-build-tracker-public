@@ -8,6 +8,7 @@ import { enableTestSignIn, signInTestUser } from '../auth-test-helpers';
 import { requireNotDemoId } from '../access';
 import { siteBlock } from '../account';
 import { createBuild } from '../builds/create';
+import { buildEventGeneration } from '../events';
 import { first, type Db } from '../db';
 import { createTestDb, dropTestDb } from '../db/testing';
 import {
@@ -350,5 +351,17 @@ describe('demo start limits', () => {
 		for (let i = 0; i < 3; i++) expect(takeDemoStart(`198.51.100.${i}`, 5, now, 3)).toBe(0);
 		expect(takeDemoStart('198.51.100.99', 5, now, 3)).toBeGreaterThan(0);
 		expect(takeDemoStart('198.51.100.99', 5, now + 61_000, 3)).toBe(0);
+	});
+});
+
+describe('workspace Stats cache invalidation', () => {
+	it('starting a demo and its expiry each move the build event generation', async () => {
+		let g = buildEventGeneration();
+		await start();
+		expect(buildEventGeneration()).toBeGreaterThan(g);
+		g = buildEventGeneration();
+		const later = new Date(Date.now() + 24 * 3600_000 + 1000);
+		expect(await cleanupExpiredDemos(db, later)).toBe(1);
+		expect(buildEventGeneration()).toBeGreaterThan(g);
 	});
 });
