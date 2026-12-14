@@ -16,7 +16,7 @@
 />
 
 <!-- eslint-disable svelte/no-navigation-without-resolve -->
-<LegalPage title="Privacy" updated="2026-11-24" signedIn={data.signedIn} other="terms">
+<LegalPage title="Privacy" updated="2026-12-14" signedIn={data.signedIn} other="terms">
 	<p>
 		This page says what TMT Build Tracker stores about you and where it goes. It describes what the
 		software does. You are using the public instance, which the TMT Build Tracker project runs (the
@@ -131,8 +131,11 @@
 		The print planner stores a few more things for your team: for each printer, when someone can be
 		at it (weekdays and hours, a time zone, days away, filament slots, and minutes between prints);
 		which printer each plate is planned for, with its time and grams on that printer; and whether a
-		filament is not on hand, with an optional date it is back. Everyone in the team can see them,
-		and editors and owners change them. They are deleted with the team.
+		filament is not on hand, with an optional date it is back. It also stores each printer's
+		preferences (the materials, colors, color slots and parts it should favor) and, for a plate
+		moved by hand, the printer and place in the queue it was moved to, with who moved it and when;
+		taking the pin off removes that. Everyone in the team can see them, and editors and owners
+		change them. They are deleted with the team.
 	</p>
 
 	<h2>What leaves the server</h2>
