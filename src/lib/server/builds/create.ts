@@ -8,6 +8,7 @@ import { arrangeForPrinter } from './plates';
 import { loadBuildView } from './view';
 import { applyLibraryPieceTx, defaultLibraryRows, lockLibraryRow } from '../custom-library';
 import { first, one, type Db } from '../db';
+import { noteWorkspaceChange } from '../events';
 import { BUILD_HOSPITAL_MAX, BUILD_NAME_MAX, BUILD_RECIPIENT_MAX } from './limits';
 import { assertUnder, countBuilds, countDrafts } from '../quota';
 import {
@@ -265,6 +266,8 @@ export async function createBuild(
 		});
 		return id;
 	});
+	// No build event is emitted for a new build: drop the workspace Stats cache.
+	noteWorkspaceChange();
 	// A printer without an explicit layout: plan the plates for it right away.
 	if (input.printer && !input.plateLayout) await arrangeForPrinter(db, newId, userId);
 	return newId;

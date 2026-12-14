@@ -74,6 +74,62 @@ describe('camera streams and shutdown', () => {
 		expect(getEventListeners(shutdownSignal(), 'abort').length).toBe(before);
 	});
 
+	it('a watch whose state callback ends the stream at once is released exactly once', async () => {
+		const { streamResponse } = await import('./camera');
+		const s = fakeSession();
+		let releases = 0;
+		s.watch = ((_f: unknown, onState?: () => void) => {
+			s.watches++;
+			s.status = 'error';
+			onState?.(); // ends the stream before the handle is returned
+			let done = false;
+			return () => {
+				if (!done) {
+					done = true;
+					releases++;
+					s.watches--;
+				}
+			};
+		}) as never;
+		const ctl = new AbortController();
+		const res = streamResponse(s as never, ctl.signal);
+		const reader = res.body!.getReader();
+		expect((await reader.read()).done).toBe(true);
+		expect(s.watches).toBe(0);
+		expect(releases).toBe(1);
+		ctl.abort();
+		await reader.cancel();
+		expect(releases).toBe(1);
+		expect(getEventListeners(ctl.signal, 'abort').length).toBe(0);
+	});
+
+	it('a request aborted while the watch is being set up releases it once and sends nothing', async () => {
+		const { streamResponse } = await import('./camera');
+		const s = fakeSession();
+		const ctl = new AbortController();
+		let releases = 0;
+		s.watch = ((onFrame: (f: unknown) => void) => {
+			s.watches++;
+			ctl.abort(); // the client leaves before the handle is stored
+			onFrame(s.latest); // a late frame must not be queued
+			let done = false;
+			return () => {
+				if (!done) {
+					done = true;
+					releases++;
+					s.watches--;
+				}
+			};
+		}) as never;
+		const res = streamResponse(s as never, ctl.signal);
+		const reader = res.body!.getReader();
+		expect((await reader.read()).done).toBe(true);
+		await reader.cancel();
+		expect(s.watches).toBe(0);
+		expect(releases).toBe(1);
+		expect(getEventListeners(ctl.signal, 'abort').length).toBe(0);
+	});
+
 	it('a stream ends when shutdown begins, and a new one after shutdown ends at once', async () => {
 		const { streamResponse } = await import('./camera');
 		const { installShutdown } = await import('../shutdown');

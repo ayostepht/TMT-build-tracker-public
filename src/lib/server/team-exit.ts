@@ -51,6 +51,7 @@ import {
 	session,
 	user
 } from './db/schema';
+import { noteWorkspaceChange } from './events';
 import { isPersonalMetadata } from './teams';
 
 export class TeamExitError extends ApiError {
@@ -264,6 +265,8 @@ export async function leaveTeam(
 		plan = await detachMember(tx, orgId, userId, me.id, heir!);
 		await assertOwnerRemains(tx, orgId);
 	});
+	// Builds changed hands and drafts went without a build event: drop the workspace Stats cache.
+	noteWorkspaceChange();
 	await removePlannedFiles(plan);
 	return { newOwnerId };
 }
@@ -298,6 +301,8 @@ export async function removeTeamMember(
 		plan = await detachMember(tx, orgId, target.userId, target.id, heir);
 		await assertOwnerRemains(tx, orgId);
 	});
+	// Builds changed hands and drafts went without a build event: drop the workspace Stats cache.
+	noteWorkspaceChange();
 	await removePlannedFiles(plan);
 }
 
@@ -364,5 +369,7 @@ export async function deleteTeam(
 			.where(eq(session.activeOrganizationId, orgId));
 		plan = await deleteWorkspaceRows(tx, [orgId]);
 	});
+	// Builds changed hands and drafts went without a build event: drop the workspace Stats cache.
+	noteWorkspaceChange();
 	await removePlannedFiles(plan);
 }

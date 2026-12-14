@@ -16,9 +16,9 @@ import { buildEventGeneration } from '../events';
  * A short memo of the per-build summaries (the expensive part: one full view per build) per workspace and
  * user. An entry is reused only while no build event has been emitted in this process since its load
  * started (`buildEventGeneration`: every `mutateBuild`, printer job link and template change emits one)
- * AND it is younger than STATS_TTL_MS. The TTL covers writers that emit nothing (a new or deleted build,
- * Spoolman stock, a renamed user): those show within the TTL, everything a person does to a build shows
- * at once. Keyed by user as well, because `loadBuildView` is per user. The membership check runs before
+ * AND it is younger than STATS_TTL_MS. Writers that emit no build event call `noteWorkspaceChange()` (a
+ * new build, a renamed user, account deletion, the demo sandbox, leaving a team); the TTL is the backstop
+ * for any that don't. A deleted build emits `build.delete`. Keyed by user as well, because `loadBuildView` is per user. The membership check runs before
  * every lookup, so a warm entry never reaches a non-member. Bounded: STATS_CACHE_MAX entries, oldest
  * dropped first. Hosted runs one container with in-process events, so a per-process memo is correct.
  */
