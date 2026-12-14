@@ -57,8 +57,97 @@ describe('safeRedirect', () => {
 		expect(safeRedirect(v)).toBeNull();
 	});
 
-	it('accepts U+0020 and U+0080 range neighbours of the rejected set', () => {
-		expect(safeRedirect('/a b')).toBe('/a b');
-		expect(safeRedirect('/a\u0080b')).toBe('/a\u0080b');
+	it('returns space and non-ASCII characters percent-encoded', () => {
+		expect(safeRedirect('/a b')).toBe('/a%20b');
+		expect(safeRedirect('/a\u0080b')).toBe('/a%C2%80b');
+		expect(safeRedirect('/\u00e9?q=\u00e9#\u00e9')).toBe('/%C3%A9?q=%C3%A9#%C3%A9');
+	});
+
+	it.each(['/\u4e2d\u6587', '/b/\u{1F600}?x=\u{1F600}#\u4e2d', '/a b?c d#e f'])(
+		'returns printable ASCII only for %j',
+		(v) => {
+			expect(safeRedirect(v)).toMatch(/^\/(?!\/)[\x21-\x7e]*$/);
+		}
+	);
+
+	it.each([
+		['/a/../b', '/b'],
+		['/a/./b', '/a/b'],
+		['/a/b/..', '/a/'],
+		['/a/%2e%2e/b', '/b'],
+		['/a/%2E/b', '/a/b'],
+		['/a/.%2e/b?x=1#h', '/b?x=1#h'],
+		['/../a', '/a']
+	])('normalises dot segments in %j to %j', (v, expected) => {
+		expect(safeRedirect(v)).toBe(expected);
+	});
+
+	it.each(['/..//x', '/a/..//x', '/.//x', '/%2e%2e//x', '/a/%2e%2e//x', '/.%2e//x'])(
+		'returns null when the normalised form of %j would start with two slashes',
+		(v) => {
+			expect(safeRedirect(v)).toBeNull();
+		}
+	);
+
+	it('does not throw on lone surrogates', () => {
+		expect(() => safeRedirect('/\ud800')).not.toThrow();
+		expect(() => safeRedirect('/a?x=\udc00#\ud800')).not.toThrow();
+		expect(safeRedirect('/\ud800')).toMatch(/^\/[\x21-\x7e]*$/);
+	});
+
+	const odd = [
+		'/',
+		'/?',
+		'/#',
+		'/?#',
+		'/%',
+		'/%zz',
+		'/%00',
+		'/%5c',
+		'/%2f/x',
+		'/a%2f%2fb',
+		'/ ',
+		'/\u00a0',
+		'/\u2028',
+		'/\ufeff',
+		'/\uffff',
+		'/\u{10ffff}',
+		'/\ud800',
+		'/\udc00x',
+		'/:',
+		'/a:b',
+		'/@x',
+		'/..',
+		'/.',
+		'/...',
+		'/a/../..',
+		'/%2e%2e',
+		'/%2e%2e/%2e%2e//x',
+		'/?redirect=/x',
+		'/?a=%',
+		'/#%',
+		'/\u4e2d?\u6587#\u{1F600}',
+		'/' + 'a'.repeat(5000),
+		'/' + '%2e%2e/'.repeat(500) + '/x'
+	];
+
+	const named = [...odd, '/a b', '/a/../b', '/a%20b?x=1#h', '/\u4e2d'].map(
+		(v) => [v.slice(0, 40), v] as const
+	);
+
+	it.each(named)('never throws and gives null or a header-safe path for %j', (_n, v) => {
+		let r: string | null = null;
+		expect(() => {
+			r = safeRedirect(v);
+		}).not.toThrow();
+		if (r !== null) {
+			expect(r).toMatch(/^\/(?!\/)[\x21-\x7e]*$/);
+			expect(r).not.toContain('\\');
+		}
+	});
+
+	it.each(named)('is stable when applied twice to %j', (_n, v) => {
+		const once = safeRedirect(v);
+		expect(safeRedirect(once)).toBe(once);
 	});
 });
