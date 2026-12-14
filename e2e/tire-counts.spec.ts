@@ -174,6 +174,8 @@ test.describe('Tires: how many pieces in this print', () => {
 		await expect(dlg).toBeHidden();
 		await expect(tires(page)).toHaveAttribute('data-s', 'Printing');
 		await expect(tag(page)).toHaveText(`0/${N} pieces · 2 printing`);
+		// the heading leaves a zero count out, so the "2 printing" count is asserted on the row's tag here and
+		// on the heading once a count is done (next test); the heading's state word says Printing
 		await expect(head(page, TIRE_PLATE).getByTestId('plate-status')).toHaveAttribute(
 			'data-status',
 			'Printing'
@@ -277,6 +279,33 @@ test.describe('Tires: how many pieces in this print', () => {
 		expect((await view(page, buildId)).state[TIRES].printingComps).toEqual([0, 1, 2]);
 	});
 
+	test('The plate heading shows the piece count and the "n printing" count once a count is done', async ({
+		page
+	}) => {
+		const { buildId } = await ownerWithBuild(page, 'tirehead');
+		await openPrint(page, buildId, TIRE_PLATE);
+		// 2 tires printed and logged: the heading now carries the count.
+		let dlg = await openCount(page);
+		await enter(dlg, '2');
+		await dlg.getByTestId('piece-pick-confirm').click();
+		await expect(dlg).toBeHidden();
+		await finish(page, 'Success');
+		await expect(tag(page)).toHaveText(`2/${N} pieces`);
+		await expect(headMeta(page, TIRE_PLATE)).toContainText(`2/${N} pieces`);
+		// 3 more are printing: the row's tag and the plate heading both say so.
+		dlg = await openCount(page);
+		await enter(dlg, '3');
+		await dlg.getByTestId('piece-pick-confirm').click();
+		await expect(dlg).toBeHidden();
+		await expect(tires(page)).toHaveAttribute('data-s', 'Printing');
+		await expect(tag(page)).toHaveText(`2/${N} pieces · 3 printing`);
+		await expect(headMeta(page, TIRE_PLATE)).toContainText(`2/${N} pieces · 3 printing`);
+		await expect(head(page, TIRE_PLATE).getByTestId('plate-status')).toHaveAttribute(
+			'data-status',
+			'Printing'
+		);
+	});
+
 	test('A failed 2-piece print ticks nothing and flags Reprint', async ({ page }) => {
 		const { buildId } = await ownerWithBuild(page, 'tirefail');
 		await openPrint(page, buildId, TIRE_PLATE);
@@ -303,16 +332,12 @@ test.describe('Tires: how many pieces in this print', () => {
 	}) => {
 		const { buildId } = await ownerWithBuild(page, 'tireplatelog');
 		const h = await openPrint(page, buildId, TIRE_PLATE);
-		const button = h.getByRole('button', {
-			name: `Log a print on plate ${TIRE_PLATE}`,
-			exact: true
-		});
-		await expect(async () => {
-			await button.click();
-			await expect(page.locator('dialog[open]')).toBeVisible({ timeout: 1500 });
-		}).toPass({ timeout: 15_000 });
+		// "Log a print…" sits in the plate heading's menu.
 		const ask = page.locator('dialog[open][data-testid="copies-pick-log"]');
-		await expect(ask).toBeVisible();
+		await expect(async () => {
+			await plateMenu(h, 'plate-log');
+			await expect(ask).toBeVisible({ timeout: 1500 });
+		}).toPass({ timeout: 15_000 });
 		await expect(ask).toContainText('How many tires in this print?');
 		await expect(ask).toContainText(`of ${N} left`);
 		await expect(ask.getByTestId('copies-pick-log-count')).toHaveValue(String(N));

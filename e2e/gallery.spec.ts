@@ -136,6 +136,8 @@ test('a site admin hides a design, the author sees why, and the admin allows sha
 	await expect(admin.getByRole('heading', { level: 1, name })).toBeVisible();
 	await admin.getByTestId('hide-from-gallery').click();
 	await admin.getByTestId('unshare-dialog').getByRole('button', { name: 'Hide it' }).click();
+	// Hidden once the admin is back on the gallery (the page leaves only after the server answered).
+	await expect(admin).toHaveURL(/\/gallery$/);
 
 	// The author sees the notice and no Share button.
 	await page.goto(designUrl);

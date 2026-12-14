@@ -977,15 +977,25 @@
 		height: 3.6rem;
 		overflow: hidden;
 	}
+	/* One line of notes. The notes are flex items that shrink, so the line truncates inside the card
+	   (later notes give way first, like one ellipsis at the end of the line) instead of running past it
+	   under the clip. */
 	.extras {
-		display: block;
+		display: flex;
+		align-items: baseline;
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
 		min-height: 1.25em;
 	}
+	.extras > span {
+		min-width: 0;
+	}
+	.extras > span + span {
+		flex-shrink: 1000;
+	}
 	.extras > span + span::before {
-		content: ' · ';
+		content: '\a0· ';
 	}
 	.otherswrap {
 		position: relative;
