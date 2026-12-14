@@ -1,35 +1,43 @@
 <script lang="ts">
 	import { putPrinterSchedule } from '#lib/client/api.ts';
 	import { DEFAULT_CHANGEOVER_MIN, validateSchedule } from '#lib/domain/schedule-windows.ts';
+	import { describePrefs } from '#lib/domain/printer-prefs.ts';
 	import type { PrinterPublic } from '#lib/printers/status.ts';
+	import PrinterPrefsEditor from './PrinterPrefsEditor.svelte';
+	import TpuSwitch, { tpuChoiceOf, tpuValueOf, type TpuChoice } from './TpuSwitch.svelte';
+	import type { PrefOptions } from './plan-prefs.ts';
 
 	/**
 	 * The plan's per-printer settings in one compact list: filament slots, "prints TPU" and the changeover
 	 * minutes. Editors change them inline and save one printer at a time with the whole-schedule PUT,
-	 * keeping its weekly windows and date overrides. Viewers read the list.
+	 * keeping its weekly windows and date overrides, and (folded under "Preferences") what the printer
+	 * prefers, which `PrinterPrefsEditor` saves by itself. Viewers read the list.
 	 */
 	let {
 		printers,
 		canEdit,
 		viewerTz,
 		printersHref,
+		prefOptions,
 		onsaved
 	}: {
 		printers: PrinterPublic[];
 		canEdit: boolean;
 		viewerTz: string;
 		printersHref: string | null;
+		/** What the preferences can be picked from (colors of the workspace's builds, color slots, parts). */
+		prefOptions: PrefOptions;
 		onsaved?: () => void;
 	} = $props();
 
 	interface Draft {
 		slots: string;
-		tpu: boolean;
+		tpu: TpuChoice;
 		changeover: string;
 	}
 	const baseOf = (p: PrinterPublic): Draft => ({
 		slots: String(p.planner.schedule?.slots ?? p.planner.defaults.slots),
-		tpu: p.planner.schedule?.tpu ?? p.planner.defaults.tpuDefault ?? false,
+		tpu: tpuChoiceOf(p.planner.schedule?.tpu),
 		changeover: String(p.planner.schedule?.changeoverMin ?? DEFAULT_CHANGEOVER_MIN)
 	});
 	// Typed values per printer id; a printer without a draft shows what is saved.
@@ -37,6 +45,8 @@
 	let saving = $state<string | null>(null);
 	let errors = $state<Record<string, string | undefined>>({});
 	let done = $state<string | null>(null);
+	/** Which printers' preferences are folded open: the saved state decides only until the user toggles it. */
+	let prefsOpen = $state<Record<string, boolean>>({});
 
 	const draft = (p: PrinterPublic): Draft => drafts[p.id] ?? baseOf(p);
 	function edit(p: PrinterPublic, patch: Partial<Draft>) {
@@ -57,7 +67,7 @@
 			tz: base?.tz ?? viewerTz,
 			windows: base?.windows ?? [],
 			slots: d.slots.trim() === '' ? undefined : Number(d.slots),
-			tpu: d.tpu,
+			tpu: tpuValueOf(d.tpu),
 			changeoverMin: d.changeover.trim() === '' ? undefined : Number(d.changeover)
 		});
 		if (!r.ok) {
@@ -115,15 +125,11 @@
 								oninput={(e) => edit(p, { changeover: e.currentTarget.value })}
 							/>
 						</label>
-						<label class="ppr-check">
-							<input
-								type="checkbox"
-								data-testid="printer-tpu"
-								checked={d.tpu}
-								onchange={(e) => edit(p, { tpu: e.currentTarget.checked })}
-							/>
-							<span>Prints TPU</span>
-						</label>
+						<TpuSwitch
+							value={d.tpu}
+							modelDefaultYes={p.planner.defaults.tpuDefault === true}
+							onchange={(v) => edit(p, { tpu: v })}
+						/>
 						<button
 							class="btn sm"
 							type="button"
@@ -134,11 +140,41 @@
 					</div>
 					{#if errors[p.id]}<p class="ppr-bad" role="alert">{errors[p.id]}</p>{/if}
 					{#if done === p.id}<p class="ppr-ok" role="status">Saved.</p>{/if}
+					<details
+						class="ppr-prefs"
+						open={prefsOpen[p.id] ?? !!p.planner.schedule?.prefer}
+						ontoggle={(e) => (prefsOpen[p.id] = e.currentTarget.open)}
+					>
+						<summary
+							data-testid="prefs-open"
+							aria-expanded={prefsOpen[p.id] ?? !!p.planner.schedule?.prefer}
+							>Preferences{#if p.planner.schedule?.prefer}
+								<span class="ppr-sum">
+									· {describePrefs(p.planner.schedule.prefer)}</span
+								>{/if}</summary
+						>
+						<PrinterPrefsEditor
+							printerId={p.id}
+							printerName={p.name}
+							prefer={p.planner.schedule?.prefer}
+							options={prefOptions}
+							tz={viewerTz}
+							tpu={d.tpu === 'no' ? false : d.tpu === 'yes' ? true : null}
+							{canEdit}
+							{onsaved}
+						/>
+					</details>
 				{:else}
 					<p class="ppr-read">
-						{d.slots} filament {d.slots === '1' ? 'slot' : 'slots'} · {d.tpu
+						{d.slots} filament {d.slots === '1' ? 'slot' : 'slots'} · {d.tpu === 'yes'
 							? 'prints TPU'
-							: 'no TPU'} · {d.changeover} min changeover
+							: d.tpu === 'no'
+								? 'no TPU'
+								: p.planner.defaults.tpuDefault
+									? 'TPU not set (model default: yes)'
+									: 'TPU not set'} · {d.changeover} min changeover{p.planner.schedule?.prefer
+							? ` · prefers ${describePrefs(p.planner.schedule.prefer)}`
+							: ''}
 					</p>
 				{/if}
 			</li>
@@ -208,17 +244,43 @@
 		box-sizing: border-box;
 		max-width: 100%;
 	}
-	.ppr-check {
-		display: flex !important;
-		align-items: center;
-		gap: var(--sp-3);
-		min-height: 44px;
+	.ppr-prefs > summary::before {
+		content: '';
+		flex: none;
+		width: 7px;
+		height: 7px;
+		margin: 0 var(--sp-5) 2px var(--sp-2);
+		border-right: 2px solid currentColor;
+		border-bottom: 2px solid currentColor;
+		transform: rotate(-45deg);
+		transition: transform 0.15s;
 	}
-	.ppr-check input {
-		width: 20px;
-		height: 20px;
-		margin: 0;
-		accent-color: var(--accent);
+	.ppr-prefs[open] > summary::before {
+		transform: rotate(45deg);
+		margin-bottom: 4px;
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.ppr-prefs > summary::before {
+			transition: none;
+		}
+	}
+	.ppr-prefs > summary {
+		list-style: none;
+		cursor: pointer;
+		min-height: 32px;
+		display: flex;
+		align-items: center;
+		font-size: var(--fs-sm);
+		font-weight: 600;
+	}
+	.ppr-prefs[open] > summary {
+		margin-bottom: var(--sp-4);
+	}
+	.ppr-sum {
+		font-weight: 400;
+		color: var(--muted);
+		margin-left: var(--sp-2);
+		overflow-wrap: anywhere;
 	}
 	.ppr-bad {
 		margin: 0;

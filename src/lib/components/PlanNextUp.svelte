@@ -82,11 +82,6 @@
 			{/each}
 		</ul>
 		<div class="nu-foot">
-			{#if live.changes.length}
-				<button type="button" class="nu-changed" data-testid="next-up-changed" onclick={onmore}
-					>Plan changed: review</button
-				>
-			{/if}
 			{#if rest > 0}
 				<button
 					type="button"
@@ -167,20 +162,6 @@
 	}
 	.nu-go {
 		margin-left: auto;
-	}
-	.nu-changed {
-		appearance: none;
-		background: none;
-		border: 0;
-		padding: 0;
-		justify-self: start;
-		font: inherit;
-		font-size: var(--fs-sm);
-		font-weight: 600;
-		color: var(--ink);
-		text-decoration: underline;
-		text-underline-offset: 2px;
-		cursor: pointer;
 	}
 	.nu-foot {
 		display: flex;
