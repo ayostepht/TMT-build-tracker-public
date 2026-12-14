@@ -75,6 +75,7 @@ The hosted edition starts from the self-hosted 0.9.2 release and turns it into a
 - The signed-in start page moved to `/workspace`; `/` is the public home page.
 - Kit admin and print-geometry import are for site admins only.
 - The client address used for rate limits comes from Cloudflare (`TRUST_CLOUDFLARE=1`) or from a header your own proxy sets; the server refuses to start in production without one.
+- Stricter validation of the post-sign-in redirect path: only a path inside the app is accepted, it is normalised before use (unusual values fall back to the default destination), and invitation links encode the invitation id.
 
 ### Fixed
 
