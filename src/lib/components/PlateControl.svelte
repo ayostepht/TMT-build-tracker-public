@@ -21,6 +21,7 @@
 	import PlatePiecesSheet from './PlatePiecesSheet.svelte';
 	import PlateRunsSheet from './PlateRunsSheet.svelte';
 	import PlanSheet from './PlanSheet.svelte';
+	import { plateStatusWord } from './plate-state.ts';
 
 	/**
 	 * THE status / start / finish / log control for a plate, used on the Print tab (plate headings and
@@ -42,6 +43,13 @@
 	 * perPartRuns plate); `size` 'sm' (default, plate headings) or 'md' (card footers);
 	 * `alwaysLog` keeps "Log a print…" when every part is already printed (Files tab); `pieces` (default
 	 * true) adds "Print some pieces…" when the plate's only startable part has several pieces.
+	 *
+	 * `head` (the Print tab's plate heading, see PlateHead): the status is shown by the heading as a
+	 * word, so this renders only the actions: ONE primary button that fits the state ("Start", "Start
+	 * reprint", or "Log result" as the primary button while a part is on the printer; each runs the same
+	 * path as the matching menu pick) and a "more" menu (`plate-more`) holding "Log a print…", the plate's
+	 * other actions, `menuExtras` from the heading (print history) and the statuses under "Change status".
+	 * `planOpen` is bindable so the heading's planned-printer chip opens the same sheet.
 	 */
 	let {
 		plate,
@@ -51,7 +59,10 @@
 		pieces = true,
 		badge = true,
 		bare = false,
-		plan = false
+		plan = false,
+		head = false,
+		planOpen = $bindable(false),
+		menuExtras = []
 	}: {
 		plate: Plate;
 		only?: string | null;
@@ -65,6 +76,12 @@
 		bare?: boolean;
 		/** Offer "Plan for printer…" and show the planned printer chip (plate headings on Print and Files only). */
 		plan?: boolean;
+		/** The Print tab's plate heading: primary action + "more" menu instead of the badge and the Log link. */
+		head?: boolean;
+		/** Bindable: the "Plan for printer…" sheet is open. */
+		planOpen?: boolean;
+		/** `head` only: more items for the "more" menu (the heading's print history). */
+		menuExtras?: { label: string; testid: string; ariaLabel: string; run: () => void }[];
 	} = $props();
 	const ctx = getBuildCtx();
 	const store = printerStoreFor(ctx, ctx.view.build.organizationId, ctx.view.build.id);
@@ -149,14 +166,7 @@
 	const canLog = $derived(logSlugs.length > 0 || alwaysLog);
 
 	// The plate's status in one word. Printing wins; Reprint shows while a part awaits one.
-	const plateStatus = $derived.by(() => {
-		const sts = scope.map((s) => status(s) ?? 'To print');
-		if (!sts.length) return 'To print';
-		if (on.length) return 'Printing';
-		if (sts.every((x) => x === 'Printed')) return 'Printed';
-		if (sts.includes('Reprint')) return 'Reprint';
-		return sts.includes('Printed') || between.length ? 'Partly printed' : 'To print';
-	});
+	const plateStatus = $derived(plateStatusWord(ctx.view, plate, scope));
 	// Statuses valid from here, in menu order. Starting needs a part that is not on the printer yet.
 	const options = $derived.by(() => {
 		const out: string[] = [];
@@ -223,7 +233,6 @@
 		ctx.canEdit && badge && !bare && !only && !plateRunsBlocker(ctx.view, plate)
 	);
 	// Planned printer: a label for the team ("→ P1S"). Workspaces without printers have nothing to pick.
-	let planOpen = $state(false);
 	const canPlan = $derived(
 		plan &&
 			ctx.canEdit &&
@@ -299,6 +308,37 @@
 			});
 		return out;
 	});
+	// `head`: the one primary action for the state, and the "more" menu's items.
+	const primary = $derived.by(() => {
+		if (!head || !ctx.canEdit) return null;
+		if (on.length)
+			return {
+				label: 'Log result',
+				tone: 'primary',
+				testid: 'plate-log-result',
+				aria: `Finish and log plate ${plate.number}`,
+				run: startLog
+			};
+		if (!idle.length) return null;
+		return {
+			label: plateStatus === 'Reprint' ? 'Start reprint' : 'Start',
+			tone: '',
+			testid: 'plate-start',
+			aria: `${plateStatus === 'Reprint' ? 'Start reprint of' : 'Start'} ${startLabel}`,
+			run: () => choose('Printing')
+		};
+	});
+	const headExtras = $derived.by(() => {
+		const out = [...extras];
+		if (ctx.canEdit && !on.length && canLog && !bare)
+			out.unshift({
+				label: 'Log a print…',
+				testid: 'plate-log',
+				ariaLabel: `Log a print on plate ${plate.number}`,
+				run: startLog
+			});
+		return [...out, ...menuExtras];
+	});
 	// Some parts: one start for exactly them. All of what is left is the plate's own Printing action,
 	// unless parts of the plate are already Printed or on the printer: then the job is still only for
 	// the parts being started, so it takes the same path as a pick.
@@ -351,31 +391,54 @@
 	}
 </script>
 
-<span class="plate-control" class:bare>
-	{#if badge && !bare}<StatusBadge
-			label={only ? `${name(only)}, plate ${plate.number}` : `Plate ${plate.number}`}
-			status={plateStatus}
-			{options}
-			interactive={ctx.canEdit}
-			onpick={choose}
-			{extras}
-			testid="plate-status"
-		/>{/if}
-	{#if plan && !bare && !only && plannedName}
-		{#if canPlan}
+<span class="plate-control" class:bare class:plc-head={head}>
+	{#if head}
+		{#if primary}
 			<button
-				class="pill-link plc-plan"
+				class="btn {primary.tone} plc-primary"
 				type="button"
-				data-testid="plate-planned"
-				aria-label="Planned for {plannedName}. Change the planned printer of plate {plate.number}"
-				onclick={() => (planOpen = true)}>→ {plannedName}</button
+				data-testid={primary.testid}
+				aria-label={primary.aria}
+				onclick={primary.run}>{primary.label}</button
 			>
-		{:else}
-			<span class="pill-link plc-plan" data-testid="plate-planned">→ {plannedName}</span>
+		{/if}
+		<StatusBadge
+			more
+			label="plate {plate.number}"
+			status={plateStatus}
+			options={ctx.canEdit ? options : []}
+			optionsLabel="Change status"
+			interactive
+			onpick={choose}
+			extras={headExtras}
+			testid="plate-more"
+		/>
+	{:else}
+		{#if badge && !bare}<StatusBadge
+				label={only ? `${name(only)}, plate ${plate.number}` : `Plate ${plate.number}`}
+				status={plateStatus}
+				{options}
+				interactive={ctx.canEdit}
+				onpick={choose}
+				{extras}
+				testid="plate-status"
+			/>{/if}
+		{#if plan && !bare && !only && plannedName}
+			{#if canPlan}
+				<button
+					class="pill-link plc-plan"
+					type="button"
+					data-testid="plate-planned"
+					aria-label="Planned for {plannedName}. Change the planned printer of plate {plate.number}"
+					onclick={() => (planOpen = true)}>→ {plannedName}</button
+				>
+			{:else}
+				<span class="pill-link plc-plan" data-testid="plate-planned">→ {plannedName}</span>
+			{/if}
 		{/if}
 	{/if}
 	{#if ctx.canEdit}
-		{#if !on.length && canLog && !bare}
+		{#if !head && !on.length && canLog && !bare}
 			<button
 				class="{cls} ghost plc-text"
 				type="button"
@@ -467,6 +530,14 @@
 		gap: var(--sp-4);
 		align-items: center;
 		min-width: 0;
+	}
+	/* The Print tab heading: the primary button and the "more" button stay on one line. */
+	.plate-control.plc-head {
+		flex-wrap: nowrap;
+		gap: var(--sp-3);
+	}
+	.plate-control :global(.plc-primary) {
+		white-space: nowrap;
 	}
 	/* One height for every action in the row (filled, outlined and text-style, StartOnPrinter
 	   included); 44px where a thumb taps. */

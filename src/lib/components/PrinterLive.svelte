@@ -1,9 +1,10 @@
 <script lang="ts">
 	import { jobAction } from '#lib/client/api.ts';
 	import type { PrinterStore } from '#lib/client/printer-store.svelte.ts';
-	import { fmtRemaining, type PrinterJobView } from '#lib/printers/status.ts';
+	import type { PrinterJobView } from '#lib/printers/status.ts';
 	import { getBuildCtx } from './build-context.svelte.ts';
 	import CameraTile from './CameraTile.svelte';
+	import PrinterStats from './PrinterStats.svelte';
 	import { runInfo } from '#lib/domain/index.ts';
 	import { partColor, runChoices, runOptionLabel } from './run-label.ts';
 
@@ -14,6 +15,26 @@
 	const live = $derived(st && st.fileName === job.fileName ? st : null);
 	const pct = $derived(live?.progress ?? job.progress);
 	let busy = $state(false);
+	const stateLabel = $derived(
+		live?.state === 'offline'
+			? 'Offline'
+			: live?.state === 'error'
+				? 'Error'
+				: job.status === 'paused'
+					? 'Paused'
+					: live?.state === 'idle'
+						? 'Idle'
+						: 'Printing'
+	);
+	const stateTone = $derived(
+		stateLabel === 'Offline' || stateLabel === 'Error'
+			? 'ds-state--bad'
+			: stateLabel === 'Paused'
+				? 'ds-state--warn'
+				: stateLabel === 'Idle'
+					? 'ds-state--ok'
+					: 'ds-state--run'
+	);
 	/** perPartRuns plate: which part (color) this print is. */
 	const choices = $derived(job.plateNumber != null ? runChoices(ctx.view, job.plateNumber) : []);
 	const slug = $derived(job.partSlugs?.length === 1 ? job.partSlugs[0] : null);
@@ -48,13 +69,13 @@
 <div class="live" data-testid="printer-live">
 	<div class="live-head">
 		<span class="live-name">{job.printerName}</span>
-		<span class="live-state" role="status" aria-live="polite"
-			>{job.status === 'paused'
-				? 'Paused'
-				: live?.state === 'offline'
-					? 'Printer offline'
-					: 'Printing'}</span
-		>
+		<span class="ds-state {stateTone}" role="status" aria-live="polite">{stateLabel}</span>
+		{#if ctx.canEdit}<button
+				class="btn ghost sm live-unlink"
+				type="button"
+				disabled={busy}
+				onclick={unlink}>Not this plate</button
+			>{/if}
 	</div>
 	<div class="prog">
 		<div
@@ -90,32 +111,25 @@
 			{/if}
 		</div>
 	{/if}
-	<div class="facts">
-		{#if live?.layer !== undefined && live.totalLayers}<span data-testid="live-layer"
-				>Layer {live.layer} / {live.totalLayers}</span
-			>{:else if live?.totalLayers}<span data-testid="live-layer">{live.totalLayers} layers</span
-			>{/if}
-		{#if live?.remainingSec !== undefined}<span data-testid="live-left"
-				>{fmtRemaining(live.remainingSec)} left</span
-			>{/if}
-		{#if live?.nozzleC !== undefined}<span>Nozzle {Math.round(live.nozzleC)}°</span>{/if}
-		{#if live?.bedC !== undefined}<span>Bed {Math.round(live.bedC)}°</span>{/if}
-		{#if live?.chamberC !== undefined}<span data-testid="live-chamber"
-				>Chamber {Math.round(live.chamberC)}°</span
-			>{/if}
-		{#if ctx.canEdit}<button class="btn ghost sm" type="button" disabled={busy} onclick={unlink}
-				>Not this plate</button
-			>{/if}
-	</div>
+	{#if live}
+		<PrinterStats
+			layer={live.layer}
+			totalLayers={live.totalLayers}
+			remainingSec={live.remainingSec}
+			nozzleC={live.nozzleC}
+			bedC={live.bedC}
+			chamberC={live.chamberC}
+			idLayer="live-layer"
+			idLeft="live-left"
+			idNozzle="live-nozzle"
+			idChamber="live-chamber"
+		/>
+	{/if}
 	<CameraTile printerId={job.printerId} name={job.printerName} />
 </div>
 
 <style>
 	.live {
-		border: 1px solid var(--line);
-		background: var(--accent-soft);
-		border-radius: var(--r-lg);
-		padding: var(--sp-5) var(--sp-6);
 		display: grid;
 		gap: var(--sp-3);
 		min-width: 0;
@@ -123,24 +137,34 @@
 	}
 	.live-head {
 		display: flex;
-		justify-content: space-between;
-		gap: var(--sp-4);
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--sp-1) var(--sp-5);
 		font-size: var(--fs-sm);
 	}
 	.live-name {
 		font-weight: 600;
 	}
-	.live-state {
-		color: var(--accent);
+	/* The ghost button keeps its full touch height but does not stretch the line: it overlaps the
+	   (non-interactive) gaps above and below. */
+	.live-unlink {
+		margin-left: auto;
+		margin-block: -6px;
+	}
+	@media (pointer: coarse) {
+		.live-unlink {
+			margin-block: -12px;
+		}
 	}
 	.prog {
 		display: flex;
 		align-items: center;
-		gap: var(--sp-5);
+		gap: var(--sp-4);
+		line-height: 1.1;
 	}
 	.pl-bar {
 		flex: 1;
-		height: 10px;
+		height: 8px;
 		border-radius: var(--r-md);
 		background: var(--line);
 		overflow: hidden;
@@ -184,13 +208,5 @@
 	.which > span {
 		min-width: 0;
 		overflow-wrap: anywhere;
-	}
-	.facts {
-		display: flex;
-		flex-wrap: wrap;
-		gap: var(--sp-1) var(--sp-7);
-		font-size: var(--fs-sm);
-		color: var(--muted);
-		align-items: center;
 	}
 </style>

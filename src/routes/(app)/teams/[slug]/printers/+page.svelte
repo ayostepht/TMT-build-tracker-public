@@ -3,6 +3,7 @@
 	import { resolve } from '$app/paths';
 	import { jobAction } from '#lib/client/api.ts';
 	import { PrinterStore } from '#lib/client/printer-store.svelte.ts';
+	import InfoTip from '#lib/components/InfoTip.svelte';
 	import PrinterCard from '#lib/components/PrinterCard.svelte';
 	import PrinterScheduleSheet from '#lib/components/PrinterScheduleSheet.svelte';
 	import UnloggedNotice from '#lib/components/UnloggedNotice.svelte';
@@ -33,15 +34,17 @@
 <section class="pr-page">
 	<div class="pr-head">
 		<h2>Printers</h2>
+		<InfoTip label="About printers">
+			Live progress of the printers your team prints on, and the prints they ran. Status is
+			read-only: this app never starts, stops or moves a printer. Printers are set up on the
+			Integrations page.
+		</InfoTip>
 		{#if data.canEdit && store.printers.length}
-			<a class="btn" href={integrationsHref} data-testid="printers-manage">Add or manage printers</a
+			<a class="btn pr-manage" href={integrationsHref} data-testid="printers-manage"
+				>Add or manage printers</a
 			>
 		{/if}
 	</div>
-	<p class="muted">
-		Live progress of the printers your team prints on, and the prints they ran. Status is read-only:
-		this app never starts, stops or moves a printer. Printers are set up on the Integrations page.
-	</p>
 	{#if store.error}<div class="error" role="alert">{store.error}</div>{/if}
 
 	{#if store.loaded && !store.printers.length}
@@ -87,50 +90,49 @@
 	{/if}
 
 	{#snippet jobRow(j: PrinterJobView, older: boolean)}
-		<li class="ds-card ds-card--compact jobrow">
-			<div>
-				<b>{j.fileName || 'Unnamed print'}</b>
-				<div class="muted small">
-					{j.printerName} · {j.status}{j.progress != null ? ` · ${Math.round(j.progress)}%` : ''} · {when(
-						j.startedAt
-					)}
-				</div>
-				<div class="small">
-					{#if j.buildId && j.plateNumber != null}
-						<a class="pill-link" href={resolve('/(app)/builds/[id]', { id: j.buildId })}
-							>Plate {j.plateNumber}</a
-						>
-						{#if j.runId && j.runId !== 'dismissed'}<span class="muted">
-								· logged</span
-							>{:else if j.pendingConfirm}<span class="muted">
-								· waiting for your print log</span
-							>{/if}
-						{#if data.canEdit && (j.status === 'printing' || j.status === 'paused')}
-							<UnloggedNotice
-								jobs={store.jobs}
-								buildId={j.buildId}
-								plateNumber={j.plateNumber}
-								partSlugs={j.partSlugs}
-								exceptJobId={j.id}
-								testid="linked-unlogged"
-								linked
-							/>
-							<button class="btn ghost sm" type="button" onclick={() => unlink(j.id)}>Unlink</button
-							>
-						{/if}
-					{:else}
-						<span class="muted">Not linked to a plate</span>
-						{#if data.canEdit && (older || j.status === 'printing' || j.status === 'paused')}
-							<PrinterJobLink
-								job={j}
-								builds={store.builds}
-								exp={store.expected.find((e) => e.jobId === j.id)}
-								jobs={store.jobs}
-								onlinked={() => store.load()}
-							/>
-						{/if}
+		{@const canLink = data.canEdit && (older || j.status === 'printing' || j.status === 'paused')}
+		<li class="ds-rules__row pr-job">
+			<div class="pr-job-main">
+				<span class="pr-file">{j.fileName || 'Unnamed print'}</span>
+				<span class="ds-facts"
+					><span>{j.printerName}</span><span>{j.status}</span>{#if j.progress != null}<span
+							>{Math.round(j.progress)}%</span
+						>{/if}<span>{when(j.startedAt)}</span></span
+				>
+				{#if j.buildId && j.plateNumber != null && data.canEdit && (j.status === 'printing' || j.status === 'paused')}
+					<UnloggedNotice
+						jobs={store.jobs}
+						buildId={j.buildId}
+						plateNumber={j.plateNumber}
+						partSlugs={j.partSlugs}
+						exceptJobId={j.id}
+						testid="linked-unlogged"
+						linked
+					/>
+				{/if}
+				{#if !(j.buildId && j.plateNumber != null) && canLink}
+					<PrinterJobLink
+						job={j}
+						builds={store.builds}
+						exp={store.expected.find((e) => e.jobId === j.id)}
+						jobs={store.jobs}
+						onlinked={() => store.load()}
+					/>
+				{/if}
+			</div>
+			<div class="pr-job-acts">
+				{#if j.buildId && j.plateNumber != null}
+					<a class="btn sm" href={resolve('/(app)/builds/[id]', { id: j.buildId })}
+						>Plate {j.plateNumber}</a
+					>
+					{#if j.runId && j.runId !== 'dismissed'}<span class="pr-note">logged</span
+						>{:else if j.pendingConfirm}<span class="pr-note">waiting for your print log</span>{/if}
+					{#if data.canEdit && (j.status === 'printing' || j.status === 'paused')}
+						<button class="btn ghost sm" type="button" onclick={() => unlink(j.id)}>Unlink</button>
 					{/if}
-				</div>
+				{:else}
+					<span class="pr-note">Not linked to a plate</span>
+				{/if}
 			</div>
 		</li>
 	{/snippet}
@@ -138,7 +140,7 @@
 	{#if split.shown.length || split.other.length}
 		<h2>Recent prints</h2>
 		{#if split.shown.length}
-			<ul class="tpl-list" data-testid="job-list">
+			<ul class="ds-rules pr-list" data-testid="job-list">
 				{#each split.shown as j (j.id)}
 					{@render jobRow(j, false)}
 				{/each}
@@ -149,7 +151,7 @@
 		{#if split.other.length}
 			<details class="pr-other" data-testid="other-jobs">
 				<summary>Other prints on this printer ({split.other.length})</summary>
-				<ul class="tpl-list" data-testid="other-job-list">
+				<ul class="ds-rules pr-list" data-testid="other-job-list">
 					{#each split.other as j (j.id)}
 						{@render jobRow(j, true)}
 					{/each}
@@ -163,11 +165,11 @@
 	/* The page's vertical rhythm: sections and the printer list never touch. */
 	.pr-page {
 		display: grid;
-		gap: var(--sp-8);
+		gap: var(--sp-6);
 		align-content: start;
 	}
 	.pr-page > h2:not(:first-child) {
-		margin-top: var(--sp-6);
+		margin-top: var(--sp-4);
 	}
 	.pr-page > p {
 		margin: 0;
@@ -179,17 +181,19 @@
 		padding: var(--sp-3) 0;
 	}
 	.pr-other ul {
-		margin-top: var(--sp-4);
+		margin-top: var(--sp-3);
 	}
 	.pr-head {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
-		justify-content: space-between;
-		gap: var(--sp-4);
+		gap: var(--sp-3);
 	}
 	.pr-head h2 {
 		margin: 0;
+	}
+	.pr-manage {
+		margin-left: auto;
 	}
 	.pr-empty {
 		display: grid;
@@ -202,10 +206,39 @@
 	.grid {
 		display: grid;
 		grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr));
-		gap: var(--sp-6);
+		gap: var(--sp-5);
 	}
-	.small {
+	.pr-list {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+	}
+	.pr-job {
+		justify-content: space-between;
+		flex-wrap: wrap;
+		padding-block: var(--sp-3);
+	}
+	.pr-job-main {
+		display: grid;
+		gap: 2px;
+		min-width: 0;
+		flex: 1 1 14rem;
+	}
+	.pr-file {
+		font-family: var(--f-mono);
 		font-size: var(--fs-sm);
+		overflow-wrap: anywhere;
+	}
+	.pr-job-acts {
+		display: inline-flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--sp-3);
+		margin-left: auto;
+	}
+	.pr-note {
+		font-size: var(--fs-sm);
+		color: var(--muted);
 	}
 	.error {
 		white-space: normal;

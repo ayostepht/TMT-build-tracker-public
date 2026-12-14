@@ -60,8 +60,8 @@
 	</div>
 
 	<header class="sh">
-		<div class="kicker">{b.templateName} · build summary</div>
 		<h2 class="sh-name">{b.name}</h2>
+		<p class="muted">{b.templateName} · build summary</p>
 		<dl class="facts">
 			{#if recipient}<div>
 					<dt>Recipient</dt>

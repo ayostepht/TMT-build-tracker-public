@@ -164,7 +164,7 @@
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
-		font: 600 var(--fs-md) / 1.25 var(--f-head);
+		font: 600 var(--fs-md) / 1.25 var(--f-display);
 		color: var(--ink);
 		text-decoration: underline;
 		text-decoration-color: var(--line);

@@ -45,8 +45,8 @@
 
 <section class="stack">
 	{#if notice}<div class="card" role="status" data-testid="team-notice">{notice}</div>{/if}
-	<div class="kicker">{data.team.personal ? 'Just you' : `Team (${data.role})`}</div>
 	<h1>{data.team.name}</h1>
+	<p class="muted">{data.team.personal ? 'Just you' : `Team (${data.role})`}</p>
 	<nav
 		class="tabs team-tabs"
 		class:fade-start={fadeStart}

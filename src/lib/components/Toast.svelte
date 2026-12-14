@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Icon from './Icon.svelte';
 	import { toasts } from './toast.svelte.ts';
 
 	let busy = $state<number | null>(null);
@@ -62,10 +63,10 @@
 				>
 			{/if}
 			<button
-				class="toast-x"
+				class="toast-x ds-hit"
 				type="button"
 				aria-label="Dismiss"
-				onclick={() => toasts.dismiss(t.id)}>×</button
+				onclick={() => toasts.dismiss(t.id)}><Icon name="close" size={18} /></button
 			>
 		</div>
 	{/each}
@@ -154,6 +155,9 @@
 		background: color-mix(in srgb, currentColor 18%, transparent);
 	}
 	.toast-x {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
 		border: 0;
 		background: transparent;
 		color: inherit;

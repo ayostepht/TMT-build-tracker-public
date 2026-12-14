@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Icon from './Icon.svelte';
 	import type { PrintRun } from '#lib/domain/types.ts';
 
 	let {
@@ -56,7 +57,7 @@
 								>
 							{/if}
 							<button class="x" type="button" aria-label="Delete entry" onclick={() => ondelete(r)}
-								>×</button
+								><Icon name="close" size={16} /></button
 							>
 						{/if}
 					</td>

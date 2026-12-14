@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Icon from '#lib/components/Icon.svelte';
 	import type { Snippet } from 'svelte';
 
 	/**
@@ -69,7 +70,9 @@
 >
 	<header class="ds-modal__head dlg-head">
 		<h2 id="{uid}-title">{title}</h2>
-		<button type="button" class="x" aria-label="Close" onclick={onclose}>×</button>
+		<button type="button" class="x ds-hit" aria-label="Close" onclick={onclose}
+			><Icon name="close" size={24} /></button
+		>
 	</header>
 	<div class="ds-modal__body dlg-body">{@render children()}</div>
 </dialog>
@@ -91,6 +94,9 @@
 		font-size: var(--fs-lg);
 	}
 	.x {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
 		border: 0;
 		background: transparent;
 		color: inherit;

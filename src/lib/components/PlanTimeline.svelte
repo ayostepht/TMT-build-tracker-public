@@ -1,4 +1,6 @@
 <script lang="ts">
+	import type { Snippet } from 'svelte';
+	import InfoTip from './InfoTip.svelte';
 	import type { PlanRow } from '#lib/domain/planner.ts';
 	import { getBuildCtx } from './build-context.svelte.ts';
 	import type { PlanLive } from './plan-live.svelte.ts';
@@ -33,7 +35,8 @@
 		pinnedHere,
 		onstart,
 		onpin,
-		onlist
+		onlist,
+		lead
 	}: {
 		live: PlanLive;
 		/** The viewer may start, pin and move this build's plates. */
@@ -44,6 +47,8 @@
 		onpin: (row: PlanRow, printerId: string, on: boolean) => void;
 		/** Open the printer list (the phone's "+N more printers"). */
 		onlist: () => void;
+		/** Shown at the left of the header row (the projected finish). */
+		lead?: Snippet;
 	} = $props();
 	const ctx = getBuildCtx();
 	// `live` is created once by the Plan view and never swapped.
@@ -121,20 +126,32 @@
 
 <section class="ptl" data-testid="plan-timeline" aria-labelledby="ptl-t">
 	<header class="ptl-bar">
-		<h3 id="ptl-t">Timeline</h3>
-		{#if wide}
-			<div class="ptl-zoom" role="group" aria-label="Zoom">
-				{#each ZOOMS as z (z.id)}
-					<button
-						type="button"
-						class="ptl-z"
-						aria-pressed={zoom === z.id}
-						data-testid="plan-tl-zoom-{z.id}"
-						onclick={() => (picked = z.id)}>{z.label}</button
-					>
-				{/each}
-			</div>
-		{/if}
+		<h3 id="ptl-t" class="ptl-sr-h">Timeline</h3>
+		{@render lead?.()}
+		<span class="ptl-bar-end">
+			<InfoTip label="Timeline key">
+				<ul class="ptl-key">
+					<li>Color is the plate's main filament</li>
+					<li><i class="ptl-k ptl-k-band"></i>someone can be there</li>
+					<li><i class="ptl-k ptl-k-idle"></i>printer free, waiting for you</li>
+					<li><i class="ptl-k ptl-k-out"></i>day out</li>
+					{#if multi}<li><i class="ptl-k ptl-k-other"></i>another build</li>{/if}
+					{#if canMove}<li>Drag one of this build's blocks to move it, or open it for more</li>{/if}
+				</ul>
+			</InfoTip>
+			{#if wide}
+				<div class="ds-seg ds-seg--sm" role="group" aria-label="Zoom">
+					{#each ZOOMS as z (z.id)}
+						<button
+							type="button"
+							aria-pressed={zoom === z.id}
+							data-testid="plan-tl-zoom-{z.id}"
+							onclick={() => (picked = z.id)}>{z.label}</button
+						>
+					{/each}
+				</div>
+			{/if}
+		</span>
 	</header>
 
 	{#if flow.notice}
@@ -189,15 +206,6 @@
 		/>
 	{/if}
 
-	<p class="ptl-key" aria-hidden="true">
-		<span><i class="ptl-k ptl-k-band"></i>someone can be there</span>
-		<span><i class="ptl-k ptl-k-idle"></i>printer free, waiting for you</span>
-		<span><i class="ptl-k ptl-k-out"></i>day out</span>
-		<span>Color is the plate's main filament</span>
-		{#if canMove}<span>Drag one of this build's blocks to move it, or open it for more</span>{/if}
-		{#if multi}<span><i class="ptl-k ptl-k-other"></i>another build</span>{/if}
-	</p>
-
 	<ul class="ptl-sr" data-testid="plan-tl-list" aria-label="Timeline as a list">
 		{#each sorted as { b, name } (b.id)}
 			<li>{blockAria(b, name, now, tz)}</li>
@@ -233,38 +241,21 @@
 		justify-content: space-between;
 		gap: var(--sp-4);
 	}
-	.ptl-bar h3 {
-		margin: 0;
-		font-family: var(--f-display);
-		font-size: var(--fs-xl);
-	}
-	.ptl-zoom {
-		display: flex;
-		gap: var(--sp-2);
-		padding: var(--sp-2);
-		border-radius: var(--r-md);
-		background: var(--accent-soft);
-	}
-	.ptl-z {
-		min-height: 36px;
-		padding: 0 var(--sp-5);
-		border: 0;
-		border-radius: var(--r-sm);
-		background: transparent;
-		color: var(--ink);
-		font: inherit;
-		font-weight: 600;
+	.ptl-sr-h {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		margin: -1px;
+		padding: 0;
+		overflow: hidden;
+		clip-path: inset(50%);
 		white-space: nowrap;
-		cursor: pointer;
 	}
-	.ptl-z[aria-pressed='true'] {
-		background: var(--card);
-		color: var(--accent);
-		box-shadow: inset 0 0 0 1px var(--accent);
-	}
-	.ptl-z:focus-visible {
-		outline: 2px solid var(--accent);
-		outline-offset: 2px;
+	.ptl-bar-end {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--sp-3);
+		margin-left: auto;
 	}
 	.ptl-empty {
 		margin: 0;
@@ -288,20 +279,20 @@
 		border-left-color: var(--bad);
 	}
 	.ptl-key {
-		display: flex;
-		flex-wrap: wrap;
-		gap: var(--sp-2) var(--sp-6);
+		list-style: none;
 		margin: 0;
-		font-size: var(--fs-xs);
-		color: var(--muted);
-	}
-	.ptl-key span {
-		display: inline-flex;
-		align-items: center;
+		padding: 0;
+		display: grid;
 		gap: var(--sp-2);
+	}
+	.ptl-key li {
+		display: flex;
+		align-items: center;
+		gap: var(--sp-3);
 	}
 	.ptl-k {
 		display: inline-block;
+		flex: none;
 		width: 14px;
 		height: 10px;
 		border: 1px solid var(--line);

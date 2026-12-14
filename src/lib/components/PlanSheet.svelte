@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Icon from './Icon.svelte';
 	import type { Plate } from '#lib/domain/types.ts';
 	import { assignPlanned } from '#lib/client/api.ts';
 	import { getBuildCtx } from './build-context.svelte.ts';
@@ -64,8 +65,11 @@
 		<div class="pls">
 			<header class="ds-modal__head pls-head">
 				<h2 id="{uid}-t">Pin plate {plate.number} to a printer</h2>
-				<button class="pls-x" type="button" aria-label="Cancel" onclick={() => (open = false)}
-					>×</button
+				<button
+					class="pls-x ds-hit"
+					type="button"
+					aria-label="Cancel"
+					onclick={() => (open = false)}><Icon name="close" size={22} /></button
 				>
 			</header>
 			<div class="ds-modal__body pls-body">
@@ -122,6 +126,9 @@
 		font-size: var(--fs-xl);
 	}
 	.pls-x {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
 		border: 0;
 		background: transparent;
 		color: var(--muted);

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Icon from './Icon.svelte';
 	import { putPrinterSchedule } from '#lib/client/api.ts';
 	import { DAY_ORDER, DAY_SHORT } from '#lib/domain/schedule-summary.ts';
 	import {
@@ -152,8 +153,11 @@
 		<div class="psh">
 			<header class="ds-modal__head psh-head">
 				<h2 id="{uid}-t">When can someone be here?</h2>
-				<button class="psh-x" type="button" aria-label="Cancel" onclick={() => (open = false)}
-					>×</button
+				<button
+					class="psh-x ds-hit"
+					type="button"
+					aria-label="Cancel"
+					onclick={() => (open = false)}><Icon name="close" size={22} /></button
 				>
 			</header>
 			<div class="ds-modal__body psh-body">
@@ -311,6 +315,9 @@
 		font-size: var(--fs-xl);
 	}
 	.psh-x {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
 		border: 0;
 		background: transparent;
 		color: var(--muted);

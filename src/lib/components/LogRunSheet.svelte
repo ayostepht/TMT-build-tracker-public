@@ -35,6 +35,7 @@
 	import { deleteRun, logRun, undoRun, updateRun, type PartialSplitBody } from '#lib/client/api.ts';
 	import { focusIn } from '#lib/client/focus.ts';
 	import { printerStoreFor } from '#lib/client/printer-store.svelte.ts';
+	import Icon from './Icon.svelte';
 	import PartialParts from './PartialParts.svelte';
 	import { getBuildCtx, filLabel } from './build-context.svelte.ts';
 	import { toasts } from './toast.svelte.ts';
@@ -571,14 +572,15 @@
 		<form onsubmit={save} novalidate>
 			<header class="ds-modal__head lrs-head">
 				<h2 id="{uid}-t">{title}</h2>
-				<button class="x" type="button" aria-label="Cancel" onclick={() => (open = false)}>×</button
+				<button class="x" type="button" aria-label="Cancel" onclick={() => (open = false)}
+					><Icon name="close" size={18} /></button
 				>
 			</header>
 
 			<div class="ds-modal__body lrs-body">
 				<fieldset class="res">
 					<legend>Result</legend>
-					<div class="ds-seg ds-seg--fill lrs-seg" role="group" aria-label="Result">
+					<div class="ds-seg ds-seg--fill" role="group" aria-label="Result">
 						{#each resultOptions as r (r)}
 							<button
 								type="button"
@@ -871,13 +873,19 @@
 		font-size: var(--fs-xl);
 	}
 	.x {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
 		border: 0;
 		background: transparent;
 		color: var(--muted);
-		font-size: var(--fs-xl);
 		line-height: 1;
 		padding: var(--sp-2) var(--sp-5);
+		min-height: 36px;
 		cursor: pointer;
+	}
+	.x:hover {
+		color: var(--ink);
 	}
 	@media (pointer: coarse), (max-width: 760px) {
 		.x {
@@ -930,12 +938,6 @@
 		display: flex;
 		gap: var(--sp-4);
 		align-items: center;
-	}
-	/* The chosen result is not shown by colour alone: the raised option also gets an underline. */
-	.lrs-seg button[aria-pressed='true'] {
-		box-shadow:
-			var(--shadow-1),
-			inset 0 -3px 0 currentColor;
 	}
 	small {
 		color: var(--muted);

@@ -12,7 +12,11 @@
 	 * rims: each part row says "Print 1 of 2"). `variant="change"` (the Files tab's plate card, which
 	 * has its own "Print N times" label) renders only the small button that opens the sheet.
 	 */
-	let { plate, variant = 'heading' }: { plate: Plate; variant?: 'heading' | 'change' } = $props();
+	let {
+		plate,
+		variant = 'heading',
+		plain = false
+	}: { plate: Plate; variant?: 'heading' | 'change'; plain?: boolean } = $props();
 	const ctx = getBuildCtx();
 	let open = $state(false);
 
@@ -39,7 +43,7 @@
 		{/if}
 	{:else if ctx.canEdit && !blocker}
 		<button
-			class="pill-link plate-runs-pill"
+			class={plain ? 'plate-runs-plain' : 'pill-link plate-runs-pill'}
 			type="button"
 			data-testid="plate-runs"
 			title="Change the number of prints for plate {plate.number}"
@@ -57,5 +61,31 @@
 <style>
 	.plate-runs-text {
 		font-weight: 600;
+	}
+	.plate-runs-plain {
+		appearance: none;
+		background: none;
+		border: 0;
+		padding: 0;
+		font: inherit;
+		font-weight: 600;
+		color: var(--ink);
+		text-decoration: underline;
+		text-decoration-color: color-mix(in srgb, currentColor 35%, transparent);
+		text-underline-offset: 2px;
+		cursor: pointer;
+	}
+	@media (pointer: coarse) {
+		.plate-runs-plain {
+			position: relative;
+		}
+		.plate-runs-plain::after {
+			content: '';
+			position: absolute;
+			inset-inline: 0;
+			top: 50%;
+			height: 44px;
+			transform: translateY(-50%);
+		}
 	}
 </style>

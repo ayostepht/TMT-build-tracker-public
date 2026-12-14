@@ -1,8 +1,7 @@
 <script lang="ts">
+	import { colorOrToken } from '#lib/printers/safe-color.ts';
 	import {
 		fmt,
-		fmtH,
-		fmtDur,
 		fmtHM,
 		paceOf,
 		parseDur,
@@ -13,10 +12,13 @@
 	} from '#lib/domain/index.ts';
 	import { resolve } from '$app/paths';
 	import { jobAction, printing, updatePlate } from '#lib/client/api.ts';
-	import { getBuildCtx } from './build-context.svelte.ts';
+	import { getBuildCtx, filLabel } from './build-context.svelte.ts';
 	import type { Plate } from '#lib/domain/types.ts';
 	import CopiesCountSheet from './CopiesCountSheet.svelte';
-	import RoleChip from './RoleChip.svelte';
+	import InfoTip from './InfoTip.svelte';
+	import Swatch from './Swatch.svelte';
+	import { plateStatusWord, stateTone } from './plate-state.ts';
+	import { runLineItems } from './now-run-line.ts';
 	import PlateControl from './PlateControl.svelte';
 	import PlateTime from './PlateTime.svelte';
 	import PlateGrams from './PlateGrams.svelte';
@@ -93,24 +95,38 @@
 			? `${item.gramsSource === 'bom' ? 'BOM ' : item.gramsUnknown.length ? '≥ ' : ''}~${fmt(item.gramsPerRun)}`
 			: 'g'
 	);
-	const elapsedMs = $derived(item.startedAt ? ctx.now - Date.parse(item.startedAt) : 0);
 	// Pace-adjusted when the time is the slicer's, learned or an estimate and no printer reports its own.
 	const pace = $derived(
 		!liveJobs.length && ['manual', 'slicer', 'learned', 'estimate'].includes(item.estSource ?? '')
 			? paceOf(ctx.view)
 			: null
 	);
-	const estMs = $derived((item.estSeconds ?? 0) * 1000 * (pace?.ratio ?? 1));
-	const leftMs = $derived(estMs - elapsedMs);
-	const etaTxt = $derived.by(() => {
-		if (!item.startedAt || !estMs) return '';
-		const eta = new Date(Date.parse(item.startedAt) + estMs);
-		const same = eta.toDateString() === new Date(ctx.now).toDateString();
-		return (
-			eta.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) +
-			(same ? '' : ' ' + eta.toLocaleDateString([], { weekday: 'short' }))
-		);
-	});
+	const runLine = $derived(
+		runLineItems({
+			startedAt: item.startedAt,
+			now: ctx.now,
+			estSeconds: item.estSeconds,
+			estSource: item.estSource,
+			paceRatio: pace?.ratio ?? 1,
+			paced: !!pace,
+			slicerGrams: item.slicerGrams,
+			gramsPerRun: item.gramsPerRun,
+			gramsSource: item.gramsSource,
+			gramsApprox: item.gramsApprox,
+			gramsUnknown: item.gramsUnknown.length,
+			subset: item.subset
+		})
+	);
+	let editing = $state(false);
+	const status = $derived(plate ? plateStatusWord(ctx.view, plate) : 'Printing');
+	// "Plate 12 · Connectors"; a plate with no name of its own is just "Plate 12".
+	const named = $derived(item.name !== `Plate ${item.plate}`);
+	const filaments = $derived(
+		item.roles.map((r) => {
+			const f = ctx.filament(r);
+			return { key: r, hex: colorOrToken(f?.hex), tpu: !!f?.tpu, label: filLabel(f, r) };
+		})
+	);
 	function setStart(v: string) {
 		if (!v) return;
 		const when = new Date(v);
@@ -139,262 +155,386 @@
 	}
 </script>
 
-<article
-	class="ds-card nc-card"
-	data-testid="now-card"
-	style="border-left-color:{ctx.filament(item.roles[0])?.hex ?? 'var(--accent)'}"
->
-	<div class="now-head">
-		<div>
-			<div class="now-plate">
-				Plate {item.plate}{#if item.run}<span class="ds-badge ds-badge--sm ds-badge--warn nc-run"
-						>Run {item.run.run} of {item.run.of}</span
-					>{/if}
-			</div>
-			<h3>{item.name}</h3>
-		</div>
-		<div class="now-meta">
-			{#each item.roles as r (r)}<RoleChip filament={ctx.filament(r)} role={r} />{/each}
+<article class="ds-rules nc" data-testid="now-card">
+	<header class="ds-rules__head nc-head">
+		<h3 class="nc-title">
+			{#if named}<span class="nc-no">Plate {item.plate} ·</span> {item.name}{:else}Plate {item.plate}{/if}
+		</h3>
+		<div class="ds-facts nc-facts">
+			{#if plate && !liveJobs.length && !item.jobOnly}
+				<span class="ds-state {stateTone(status)}" data-testid="now-state">{status}</span>
+			{/if}
+			{#if item.run}<span class="num">Run {item.run.run} of {item.run.of}</span>{/if}
 			{#if plate}
 				{#if item.subset}
-					<span class="meta num" data-testid="now-subset"
+					<span class="num" data-testid="now-subset"
 						>{item.gramsPerRun
 							? `${item.gramsApprox || item.gramsUnknown.length ? '~' : ''}${fmt(item.gramsPerRun)} g · `
 							: ''}{item.pieces.length
 							? item.pieces.map((x) => `${x.picked.length} of ${x.of} pieces`).join(' · ')
 							: `${item.parts.length} of ${plate.parts.length} parts`}</span
 					>
-				{:else}<PlateGrams {plate} />{/if}<PlateTime plate={headPlate(plate)} />
+				{:else}<PlateGrams {plate} plain />{/if}<PlateTime plate={headPlate(plate)} />
 			{/if}
 		</div>
-	</div>
-	<div class="now-parts">
-		{#each item.parts as p (p.slug)}
-			<button
-				class="now-part"
-				type="button"
-				title="Open in the build guide"
-				onclick={() => ctx.openGuide(p.slug)}
-				>{p.name}{p.qty && p.qty > 1 ? ` ×${p.qty}` : ''}</button
-			>
-		{/each}
-	</div>
-	{#if copies}
-		<p class="nc-pieces" data-testid="now-pieces">
-			<strong>{copiesOn} of {copies.of} pieces</strong>
-			{#if ctx.canEdit}
-				<button
-					class="btn sm ghost"
-					type="button"
-					data-testid="now-copies-change"
-					onclick={() => (changeOpen = true)}>Change…</button
-				>
-			{/if}
+		<p class="nc-sub">
+			{#each filaments as f (f.key)}<span class="nc-fil"
+					><Swatch hex={f.hex} tpu={f.tpu} size="mini" />{f.label}</span
+				>{/each}
+			<span class="nc-parts">
+				{#each item.parts as p, i (p.slug)}{i ? ', ' : ''}<button
+						class="nc-part"
+						type="button"
+						data-testid="now-part"
+						title="Open in the build guide"
+						onclick={() => ctx.openGuide(p.slug)}
+						>{p.name}{p.qty && p.qty > 1 ? ` ×${p.qty}` : ''}</button
+					>{/each}
+			</span>
 		</p>
-		{#if ctx.canEdit}
-			<CopiesCountSheet
-				bind:open={changeOpen}
-				testid="copies-pick-change"
-				view={ctx.view}
-				plateNumber={item.plate}
-				initial={copiesOn}
-				confirmText={(n, of, noun) => `Change to ${n} of ${of} ${noun}`}
-				onpick={(count) => void changeCount(count)}
-			/>
+		{#if copies}
+			<p class="nc-sub nc-pieces" data-testid="now-pieces">
+				<strong>{copiesOn} of {copies.of} pieces</strong>
+				{#if ctx.canEdit}
+					<button
+						class="btn sm ghost"
+						type="button"
+						data-testid="now-copies-change"
+						onclick={() => (changeOpen = true)}>Change…</button
+					>
+				{/if}
+			</p>
 		{/if}
+		{#each copies ? [] : item.pieces as x (x.slug)}
+			<p class="nc-sub nc-pieces" data-testid="now-pieces">
+				<strong>{x.picked.length} of {x.of} pieces:</strong>
+				{x.picked.join(', ')}
+			</p>
+		{/each}
+	</header>
+	{#if copies && ctx.canEdit}
+		<CopiesCountSheet
+			bind:open={changeOpen}
+			testid="copies-pick-change"
+			view={ctx.view}
+			plateNumber={item.plate}
+			initial={copiesOn}
+			confirmText={(n, of, noun) => `Change to ${n} of ${of} ${noun}`}
+			onpick={(count) => void changeCount(count)}
+		/>
 	{/if}
-	{#each copies ? [] : item.pieces as x (x.slug)}
-		<p class="nc-pieces" data-testid="now-pieces">
-			<strong>{x.picked.length} of {x.of} pieces:</strong>
-			{x.picked.join(', ')}
-		</p>
-	{/each}
 
-	{#each liveJobs as j (j.id)}<PrinterLive job={j} store={pstore} />{/each}
-	{#if pstore.error}
-		<p class="muted" role="status" data-testid="printer-status-error">
-			Printer status unavailable ·
-			<button type="button" class="btn sm" onclick={() => void pstore.load()}>Retry</button>
-		</p>
+	{#if liveJobs.length || pstore.error}
+		<div class="nc-row nc-live">
+			{#each liveJobs as j (j.id)}<PrinterLive job={j} store={pstore} />{/each}
+			{#if pstore.error}
+				<p class="nc-note" role="status" data-testid="printer-status-error">
+					Printer status unavailable ·
+					<button type="button" class="btn sm" onclick={() => void pstore.load()}>Retry</button>
+				</p>
+			{/if}
+		</div>
 	{/if}
 
 	{#if item.jobOnly}
-		<p class="nc-jobonly" data-testid="now-job-only">
+		<p class="nc-row nc-note" data-testid="now-job-only">
 			The printer is still running this plate, but none of its parts is marked Printing here (a
 			print was logged or taken off while it ran). Its progress is shown above; nothing needs
 			starting or finishing.
 		</p>
 	{/if}
 
-	{#if !compact && !item.jobOnly}
-		<div class="now-step">
-			<div class="now-step-title">1 · Sent to printer</div>
-			<div class="now-grid">
-				<label for="{fid}-st"
-					>Started
-					<input
-						type="datetime-local"
-						id="{fid}-st"
-						value={item.startedAt ? toLocalInput(new Date(item.startedAt)) : ''}
-						disabled={!ctx.canEdit}
-						onchange={(e) => setStart(e.currentTarget.value)}
-					/>
-				</label>
-				{#if !item.subset}
-					<label for="{fid}-sg"
-						>Slicer grams
-						<input
-							type="number"
-							id="{fid}-sg"
-							min="0"
-							step="1"
-							value={slicerShown ?? ''}
-							placeholder={gramsHint}
-							disabled={!ctx.canEdit}
-							onchange={(e) => {
-								const raw = e.currentTarget.value;
-								saveSlicer(raw === '' ? null : Math.max(0, Number(raw)));
-							}}
-						/>
-					</label>
+	{#if !item.jobOnly || (compact && plate)}
+		<div class="nc-row nc-ra">
+			{#if !item.jobOnly}
+				<p class="nc-line num" data-testid="now-run-line">
+					{#each runLine as it, i (i)}{i ? ' · ' : ''}{#each it as s, j (j)}{#if s.b}<b>{s.t}</b
+								>{:else}{s.t}{/if}{/each}{/each}
+					{#if !compact && ctx.canEdit}
+						<button
+							class="btn ghost nc-editbtn"
+							type="button"
+							aria-expanded={editing}
+							aria-controls="{fid}-edit"
+							onclick={() => (editing = !editing)}>{editing ? 'Done' : 'Edit'}</button
+						>
+						{#if !item.startedAt}
+							<button
+								class="btn ghost nc-editbtn"
+								type="button"
+								onclick={() => setStart(toLocalInput(new Date()))}>Started just now</button
+							>
+						{/if}
+					{/if}
+				</p>
+				{#if !compact}
+					<!-- Always in the page (hidden while closed) so the fields keep their typed value and name. -->
+					<div class="nc-edit" id="{fid}-edit" hidden={!editing}>
+						<label for="{fid}-st"
+							>Started
+							<input
+								type="datetime-local"
+								id="{fid}-st"
+								value={item.startedAt ? toLocalInput(new Date(item.startedAt)) : ''}
+								disabled={!ctx.canEdit}
+								onchange={(e) => setStart(e.currentTarget.value)}
+							/>
+						</label>
+						{#if !item.subset}
+							<label for="{fid}-sg"
+								>Slicer grams
+								<input
+									type="number"
+									id="{fid}-sg"
+									min="0"
+									step="1"
+									value={slicerShown ?? ''}
+									placeholder={gramsHint}
+									disabled={!ctx.canEdit}
+									onchange={(e) => {
+										const raw = e.currentTarget.value;
+										saveSlicer(raw === '' ? null : Math.max(0, Number(raw)));
+									}}
+								/>
+							</label>
+						{/if}
+						<label for="{fid}-se"
+							>Slicer time
+							<input
+								type="text"
+								id="{fid}-se"
+								inputmode="text"
+								value={item.estSource === 'slicer' && item.estSeconds ? fmtHM(item.estSeconds) : ''}
+								placeholder={item.estSeconds ? `e.g. ${fmtHM(item.estSeconds)}` : 'e.g. 12h 30m'}
+								disabled={!ctx.canEdit}
+								onchange={(e) => setEstimate(e.currentTarget.value)}
+							/>
+						</label>
+					</div>
 				{/if}
-				<label for="{fid}-se"
-					>Slicer time
-					<input
-						type="text"
-						id="{fid}-se"
-						inputmode="text"
-						value={item.estSource === 'slicer' && item.estSeconds ? fmtHM(item.estSeconds) : ''}
-						placeholder={item.estSeconds ? `e.g. ${fmtHM(item.estSeconds)}` : 'e.g. 12h 30m'}
-						disabled={!ctx.canEdit}
-						onchange={(e) => setEstimate(e.currentTarget.value)}
-					/>
-				</label>
-			</div>
-			{#if !item.startedAt && ctx.canEdit}
-				<button
-					class="btn ghost sm"
-					type="button"
-					onclick={() => setStart(toLocalInput(new Date()))}>Started just now</button
-				>
 			{/if}
+			{#if plate}<div class="nc-acts">
+					{#if !item.jobOnly}
+						{#if compact}<PlateControl {plate} size="md" />{:else}<PlateControl {plate} head />{/if}
+					{/if}
+					{#if compact}
+						<a
+							class="btn ghost nc-text"
+							href={resolve('/(app)/builds/[id]/print', { id: ctx.id })}
+							data-testid="now-details">Details</a
+						>
+					{:else if !item.jobOnly}
+						<InfoTip label="About logging a result">
+							{#if item.pieces.length}
+								Only these pieces are on the printer; grams and time are their share by piece count,
+								so they are approximate. A success ticks just these pieces and the rest of the part
+								stays to print; a failure flags the part for reprint.
+							{:else}
+								{item.subset
+									? `Only these ${item.parts.length} parts of the plate are on the printer. `
+									: ''}A success marks these printed{item.run ? ' once all runs are in' : ''}; a
+								failure flags them for reprint.
+							{/if}
+						</InfoTip>
+					{/if}
+				</div>{/if}
 		</div>
 	{/if}
-
-	{#if !item.jobOnly}
-		<div class="now-timer">
-			{#if item.startedAt}
-				<span class="now-elapsed">{fmtDur(elapsedMs)}</span> elapsed ·
-				{#if estMs}
-					{#if leftMs > 0}~{fmtDur(leftMs)} left{pace ? ' at your pace' : ''}, done around {etaTxt}{:else}past
-						the ~{fmtH(estMs / 1000)} estimate{/if}
-				{/if}
-			{:else}
-				Estimate {item.estSource === 'manual'
-					? 'you entered'
-					: item.estSource === 'slicer'
-						? 'from your slicer'
-						: item.estSource === 'learned'
-							? 'from your slice'
-							: "from the template's profile"}: ~{fmtH(estMs / 1000)}. Set the start time to see a
-				countdown.
-			{/if}
-		</div>
-	{/if}
-
-	<div class="now-foot" class:nc-empty={item.jobOnly && !compact}>
-		{#if !compact && !item.jobOnly}
-			{#if item.pieces.length}
-				<span
-					>Only these pieces are on the printer; grams and time are their share by piece count, so
-					they are approximate. A success ticks just these pieces and the rest of the part stays to
-					print; a failure flags the part for reprint.</span
-				>
-			{:else}
-				<span
-					>{item.subset
-						? `Only these ${item.parts.length} parts of the plate are on the printer. `
-						: ''}A success marks these printed{item.run ? ' once all runs are in' : ''}; a failure
-					flags them for reprint.</span
-				>
-			{/if}
-		{/if}
-		{#if plate}
-			<div class="now-actions">
-				{#if !item.jobOnly}<PlateControl {plate} size="md" />{/if}
-				{#if compact}
-					<a
-						class="btn ghost nc-text"
-						href={resolve('/(app)/builds/[id]/print', { id: ctx.id })}
-						data-testid="now-details">Details</a
-					>
-				{/if}
-			</div>
-		{/if}
-	</div>
 </article>
 
 <style>
-	/* ds-card plus what is specific to a running plate: the filament-coloured left edge and halo. */
-	.nc-card {
-		background: var(--card);
-		border: 1px solid var(--line);
-		border-left: 6px solid var(--accent);
-		border-radius: var(--r-lg);
-		display: grid;
-		min-width: 0;
-		box-shadow: 0 0 0 3px var(--run-soft);
-		padding: var(--sp-7);
-		gap: var(--sp-5);
-		/* One shrinkable column: a grid's implicit auto column would grow to the min-content of
-		   the widest child (a long <select> option, an iOS datetime-local) and spill past the card. */
-		grid-template-columns: minmax(0, 1fr);
+	/* ds-rules gives the one flat surface; the rows below are hairline-separated lines, not boxes. */
+	.nc {
+		display: block;
 	}
-	.nc-card > :global(*) {
-		min-width: 0;
-		max-width: 100%;
+	.nc-head {
+		display: flex;
+		align-items: baseline;
+		gap: var(--sp-1) var(--sp-6);
 	}
-	.nc-run {
-		background: var(--warn-soft);
-		color: var(--warn);
-		padding: var(--sp-2) var(--sp-4);
-		border-radius: var(--r-pill);
-		letter-spacing: 0.02em;
-		text-transform: none;
+	.nc-title {
+		font-size: var(--fs-lg);
+		line-height: 1.2;
+		overflow-wrap: anywhere;
 	}
-	.nc-empty {
-		display: none;
-	}
-	.nc-jobonly {
-		margin: 0;
-		font-size: var(--fs-sm);
+	.nc-no {
 		color: var(--muted);
+		font-weight: 500;
 	}
-	.nc-pieces {
+	.nc-facts {
+		align-items: center;
+	}
+	.nc-sub {
+		flex: 1 1 100%;
 		margin: 0;
-		font-size: var(--fs-sm);
 		color: var(--muted);
+		font-size: var(--fs-sm);
+		overflow-wrap: anywhere;
+	}
+	.nc-fil {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--sp-2);
+		margin-inline-end: var(--sp-3);
+		white-space: nowrap;
+	}
+	/* Parts are text; where they open the build guide they are quiet inline buttons. */
+	.nc-part {
+		appearance: none;
+		background: none;
+		border: 0;
+		padding: 0;
+		font: inherit;
+		color: inherit;
+		cursor: pointer;
+		text-decoration: underline;
+		text-decoration-style: dotted;
+		text-decoration-color: color-mix(in srgb, currentColor 55%, transparent);
+		text-underline-offset: 2px;
+	}
+	.nc-part:hover {
+		color: var(--accent);
+		text-decoration-color: var(--accent);
+	}
+	@media (pointer: coarse) {
+		.nc-part {
+			padding-block: 12px;
+			margin-block: -12px;
+		}
 	}
 	.nc-pieces strong {
 		color: var(--ink);
 	}
-	.now-actions {
+	.nc-row {
+		margin: 0;
+		border-top: 1px solid var(--line);
+		padding: var(--sp-4) var(--sp-4) var(--sp-4) var(--sp-7);
+		min-width: 0;
+	}
+	/* PrinterLive draws its own status; this is only a plain place for it. */
+	.nc-live {
+		display: grid;
+		gap: var(--sp-4);
+	}
+	.nc-note {
+		margin: 0;
+		font-size: var(--fs-sm);
+		color: var(--muted);
+	}
+	/* The sentence, its (hidden) fields and the actions: one row on desktop, stacked on a phone. */
+	.nc-ra {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto;
+		grid-template-areas: 'line acts' 'edit edit';
+		align-items: center;
+		gap: var(--sp-4) var(--sp-6);
+	}
+	.nc-line {
+		grid-area: line;
+	}
+	.nc-edit {
+		grid-area: edit;
+	}
+	.nc-line {
+		margin: 0;
+		font-size: var(--fs-sm);
+		color: var(--muted);
+	}
+	.nc-line b {
+		color: var(--ink);
+		font-weight: 600;
+	}
+	.nc-editbtn {
+		position: relative;
+		min-height: 0;
+		padding: 0 var(--sp-3);
+		font: inherit;
+		font-weight: 600;
+		vertical-align: baseline;
+	}
+	/* a thumb-sized hit area without the height */
+	.nc-editbtn::after {
+		content: '';
+		position: absolute;
+		inset: -12px -6px;
+	}
+	.nc-edit {
+		display: grid;
+		grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr);
+		gap: var(--sp-4);
+	}
+	.nc-edit[hidden] {
+		display: none;
+	}
+	.nc-edit label {
+		min-width: 0;
+		display: grid;
+		gap: var(--sp-2);
+		font-size: var(--fs-xs);
+		color: var(--muted);
+	}
+	.nc-edit input {
+		width: 100%;
+		max-width: 100%;
+		min-width: 0;
+		box-sizing: border-box;
+		padding: var(--sp-3) var(--sp-4);
+		border: 1px solid var(--field-line);
+		border-radius: var(--r-md);
+		background: var(--card);
+		font-size: var(--fs-md);
+		font-variant-numeric: tabular-nums;
+	}
+	/* iOS Safari gives datetime-local its own intrinsic width and centres the text; let the grid size it. */
+	.nc-edit input[type='datetime-local'] {
+		-webkit-appearance: none;
+		appearance: none;
+		min-height: 34px;
+		text-align: left;
+	}
+	.nc-edit input[type='datetime-local']::-webkit-date-and-time-value {
+		text-align: left;
+		min-width: 0;
+	}
+	@media (pointer: coarse) {
+		.nc-edit input {
+			font-size: 16px;
+		}
+	}
+	@media (max-width: 760px) {
+		.nc-edit {
+			grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+		}
+		.nc-edit label:first-child {
+			grid-column: 1 / -1;
+		}
+		.nc-ra {
+			grid-template-columns: minmax(0, 1fr);
+			grid-template-areas: 'line' 'edit' 'acts';
+		}
+	}
+	.nc-acts {
+		grid-area: acts;
+		justify-self: end;
 		display: flex;
+		flex-wrap: wrap;
 		gap: var(--sp-4);
 		align-items: center;
-		flex-wrap: wrap;
 	}
 	@media (pointer: coarse), (max-width: 760px) {
-		.now-actions :global(.btn) {
+		.nc-acts :global(.btn) {
 			box-sizing: border-box;
 			min-height: 44px;
 		}
 	}
+	@media (max-width: 760px) {
+		.nc-acts {
+			justify-self: start;
+		}
+	}
 	/* Text-style link in the action row: no inline padding, so it lines up like the other text actions. */
-	.now-actions :global(.btn.nc-text) {
+	.nc-acts :global(.btn.nc-text) {
 		padding-inline: 0;
-		/* with the row gap: 16px between a text action and whatever follows it */
-		margin-inline-end: var(--sp-4);
 		min-width: 44px;
 		justify-content: flex-start;
 	}

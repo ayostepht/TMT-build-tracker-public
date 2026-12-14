@@ -209,13 +209,15 @@
 				</div>
 				<div class="cambar">
 					<button
-						class="btn sm"
+						class="btn sm ghost"
 						type="button"
 						aria-pressed={live}
 						onclick={() => setLive(!live)}
 						data-testid="camera-live">{live ? 'Live: on' : 'Live'}</button
 					>
-					<span class="muted">{live ? 'Streaming' : 'Updates every 5 s'}</span>
+					<span class="ds-state {live ? 'ds-state--run' : 'ds-state--todo'}"
+						>{live ? 'Streaming' : 'Updates every 5 s'}</span
+					>
 				</div>
 			{/if}
 		</div>
@@ -250,7 +252,7 @@
 		display: flex;
 		align-items: center;
 		gap: var(--sp-3);
-		min-height: 40px;
+		min-height: 32px;
 		width: 100%;
 		padding: 0 2px;
 		border: 0;
@@ -320,9 +322,6 @@
 		gap: var(--sp-5);
 		font-size: var(--fs-xs);
 	}
-	.muted {
-		color: var(--muted);
-	}
 	.camdlg {
 		width: min(960px, calc(100vw - 32px));
 	}
@@ -349,6 +348,9 @@
 		border-radius: var(--r-md);
 	}
 	@media (pointer: coarse) {
+		.camhead {
+			min-height: 44px;
+		}
 		.camdlg-close {
 			min-height: 44px;
 			min-width: 44px;

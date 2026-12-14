@@ -44,7 +44,6 @@
 	<SiteHeader signedIn={false} />
 	<main id="main" tabindex="-1" class="login-main">
 		<section class="login-card" aria-labelledby="login-h">
-			<p class="login-kicker">TMT Build Tracker</p>
 			<h1 id="login-h">Sign in</h1>
 			<p class="login-lede">
 				Keep one chair's build in one place: every part, every plate, from printed to assembled to
@@ -142,12 +141,6 @@
 	}
 	.login-card p {
 		margin: 0;
-	}
-	.login-kicker {
-		font: 500 var(--fs-xs) / 1.3 var(--f-mono);
-		letter-spacing: 0.07em;
-		text-transform: uppercase;
-		color: var(--muted);
 	}
 	.login-lede {
 		font-size: var(--fs-lg);

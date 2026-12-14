@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Icon from './Icon.svelte';
 	import { setPartPiecesApi } from '#lib/client/api.ts';
 	import { currentPieceAssignment, validateViewPieces } from '#lib/domain/index.ts';
 	import { getBuildCtx } from './build-context.svelte.ts';
@@ -107,8 +108,11 @@
 		<div class="ppx">
 			<header class="ds-modal__head ppx-head">
 				<h2 id="{uid}-t">Pieces of {part.name} per plate</h2>
-				<button class="ppx-x" type="button" aria-label="Cancel" onclick={() => (open = false)}
-					>×</button
+				<button
+					class="ppx-x ds-hit"
+					type="button"
+					aria-label="Cancel"
+					onclick={() => (open = false)}><Icon name="close" size={22} /></button
 				>
 			</header>
 			<div class="ds-modal__body ppx-body">
@@ -187,6 +191,9 @@
 		font-size: var(--fs-xl);
 	}
 	.ppx-x {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
 		border: 0;
 		background: transparent;
 		color: var(--muted);
@@ -232,7 +239,7 @@
 	}
 	.ppx-err {
 		margin: var(--sp-3) 0 0;
-		color: var(--danger, #b3261e);
+		color: var(--bad);
 		font-weight: 600;
 	}
 	.ppx-foot {

@@ -10,6 +10,7 @@
 	import type { ConnectionOptionView } from '#lib/printers/connection-options.ts';
 	import { hasConnectedPrinter } from '#lib/printers/integrations-view.ts';
 	import IntegrationPrinters from './IntegrationPrinters.svelte';
+	import InfoTip from './InfoTip.svelte';
 
 	/**
 	 * Workspace Integrations: Printers (add, edit, remove) and automatic print logging. The printer
@@ -65,7 +66,16 @@
 	<IntegrationPrinters {orgId} {store} {options} canEdit={store.canEdit || canEdit} />
 
 	<section class="card ti-sec" data-testid="autolog-section" aria-labelledby="ti-autolog-h">
-		<h2 id="ti-autolog-h">Automatic print logging</h2>
+		<div class="ti-head">
+			<span class="ti-title">
+				<h2 id="ti-autolog-h">Automatic print logging</h2>
+				<InfoTip label="About automatic print logging">
+					When a connected printer finishes a print that is linked to a plate, log it with the
+					plate's slicer grams and the printer's print time. Off: you get a "Confirm print log"
+					prompt instead.
+				</InfoTip>
+			</span>
+		</div>
 		{#if store.loaded && !hasConnectedPrinter(store.printers)}
 			<p class="muted" data-testid="autolog-hint">
 				This appears once a printer is connected: a printer that is not connected cannot tell the
@@ -82,11 +92,6 @@
 				/>
 				Log finished prints automatically
 			</label>
-			<p class="muted">
-				When a connected printer finishes a print that is linked to a plate, log it with the plate's
-				slicer grams and the printer's print time. Off: you get a "Confirm print log" prompt
-				instead.
-			</p>
 			{#if !canEdit}<p class="muted">Only team owners and editors can change this.</p>{/if}
 		{/if}
 		<div role="status" class="ti-msg">{msg}</div>
@@ -109,6 +114,18 @@
 	}
 	.ti-sec p {
 		margin: 0;
+	}
+	.ti-head {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--sp-4);
+	}
+	.ti-title {
+		display: flex;
+		align-items: center;
+		gap: var(--sp-2);
 	}
 	.ti-chk {
 		display: flex;

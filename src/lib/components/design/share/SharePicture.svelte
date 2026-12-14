@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
+	import InfoTip from '#lib/components/InfoTip.svelte';
 	import {
 		VARIANTS,
 		VARIANT_IDS,
@@ -203,41 +204,47 @@
 </script>
 
 <div class="sp" data-testid="share-picture">
-	<div class="ds-seg ds-seg--fill sp-seg" role="group" aria-label="Layout">
-		{#each VARIANT_IDS as v (v)}
-			<button
-				type="button"
-				data-testid="share-picture-variant-{v}"
-				aria-pressed={variant === v}
-				onclick={() => {
-					variant = v;
-					note = null;
-				}}>{VARIANTS[v].label}</button
-			>
-		{/each}
-	</div>
-	<p class="muted sp-hint">{spec.hint}</p>
-	{#if variant === 'social'}
-		<div class="ds-seg ds-seg--fill ds-seg--sm sp-size" role="group" aria-label="Size">
-			{#each SOCIAL_SIZE_IDS as z (z)}
+	<div class="sp-row">
+		<div class="ds-seg ds-seg--fill sp-seg" role="group" aria-label="Layout">
+			{#each VARIANT_IDS as v (v)}
 				<button
 					type="button"
-					data-testid="share-picture-size-{z}"
-					aria-pressed={size === z}
-					onclick={() => (size = z)}
-					><span class="sp-size-label"
-						><span class="sp-size-name">{SOCIAL_SIZES[z].label}</span><span class="sp-size-hint"
-							>{SOCIAL_SIZES[z].hint}</span
-						></span
-					></button
+					data-testid="share-picture-variant-{v}"
+					aria-pressed={variant === v}
+					onclick={() => {
+						variant = v;
+						note = null;
+					}}>{VARIANTS[v].label}</button
 				>
 			{/each}
 		</div>
-		<p class="muted sp-hint" data-testid="share-picture-size-info">
-			{SOCIAL_SIZES[size].width} × {SOCIAL_SIZES[size].height} px.
-			{#if size === 'story'}Text and colors stay clear of the top and bottom, where the app covers a
-				story.{/if}
-		</p>
+		<InfoTip label="About this layout">{spec.hint}</InfoTip>
+	</div>
+	{#if variant === 'social'}
+		<div class="sp-row">
+			<div class="ds-seg ds-seg--fill ds-seg--sm sp-size" role="group" aria-label="Size">
+				{#each SOCIAL_SIZE_IDS as z (z)}
+					<button
+						type="button"
+						data-testid="share-picture-size-{z}"
+						aria-pressed={size === z}
+						onclick={() => (size = z)}
+						><span class="sp-size-label"
+							><span class="sp-size-name">{SOCIAL_SIZES[z].label}</span><span class="sp-size-hint"
+								>{SOCIAL_SIZES[z].hint}</span
+							></span
+						></button
+					>
+				{/each}
+			</div>
+			<InfoTip label="About this size"
+				><span data-testid="share-picture-size-info"
+					>{SOCIAL_SIZES[size].width} × {SOCIAL_SIZES[size].height} px.
+					{#if size === 'story'}Text and colors stay clear of the top and bottom, where the app
+						covers a story.{/if}</span
+				></InfoTip
+			>
+		</div>
 	{/if}
 
 	<figure
@@ -305,16 +312,17 @@
 		</label>
 		{#if variant === 'social'}
 			<div class="sp-sections" role="group" aria-labelledby="{uid}-sections">
-				<h3 id="{uid}-sections" class="sp-sections-h">Text sections</h3>
+				<div class="sp-row">
+					<h3 id="{uid}-sections" class="sp-sections-h">Text sections</h3>
+					{#if limit > 0}<InfoTip label="About text sections"
+							>Optional: a bold heading and a short paragraph. Up to {limit}
+							{limit === 1 ? 'section' : 'sections'} in this size.</InfoTip
+						>{/if}
+				</div>
 				{#if limit === 0}
 					<p class="muted sp-hint">
 						Choose Portrait or Tall to add text sections.{#if sections.length}
 							Your {sections.length === 1 ? 'section is' : 'sections are'} kept.{/if}
-					</p>
-				{:else}
-					<p class="muted sp-hint">
-						Optional: a bold heading and a short paragraph. Up to {limit}
-						{limit === 1 ? 'section' : 'sections'} in this size.
 					</p>
 				{/if}
 				{#each sections as sec, n (n)}
@@ -375,12 +383,6 @@
 		</label>
 	</div>
 
-	<p class="muted sp-privacy" id="{uid}-privacy">
-		The picture only contains what you type here, the chair, its colors and a credit to MakeGood. No
-		build, team, recipient or filament names. It uses the angle shown in the 3D view and is made on
-		this device; nothing is uploaded.
-	</p>
-
 	<div class="sp-actions">
 		{#if canShare}
 			<button
@@ -398,6 +400,11 @@
 			data-testid="share-picture-download"
 			disabled={!blob || busy || !!error}
 			onclick={download}>Download {format === 'png' ? 'PNG' : 'JPEG'}</button
+		>
+		<InfoTip label="What is in the picture"
+			>The picture only contains what you type here, the chair, its colors and a credit to MakeGood.
+			No build, team, recipient or filament names. It uses the angle shown in the 3D view and is
+			made on this device; nothing is uploaded.</InfoTip
 		>
 	</div>
 	<div class="sr-only" role="status" aria-live="polite">{note ?? ''}</div>
@@ -546,12 +553,19 @@
 		justify-self: start;
 		min-height: 44px;
 	}
-	.sp-privacy {
-		margin: 0;
-		font-size: var(--fs-sm);
+	.sp-row {
+		display: flex;
+		align-items: center;
+		gap: var(--sp-3);
+		min-width: 0;
+	}
+	.sp-row > :global(.ds-seg) {
+		flex: 1 1 0;
+		min-width: 0;
 	}
 	.sp-actions {
 		display: flex;
+		align-items: center;
 		flex-wrap: wrap;
 		gap: var(--sp-4);
 	}

@@ -17,6 +17,7 @@
 		type PrinterStatus
 	} from '#lib/printers/status.ts';
 	import PrinterCard from './PrinterCard.svelte';
+	import InfoTip from './InfoTip.svelte';
 
 	/**
 	 * Add or edit a printer. Secret fields are write-only: blank keeps the stored value.
@@ -363,15 +364,21 @@
 
 	{#if !isManual}
 		<fieldset class="cam" data-testid="pf-camera">
-			<legend>Camera</legend>
+			<legend
+				>Camera
+				{#if camSupported}
+					<InfoTip label="About the camera">
+						<span data-testid="pf-camera-via-link"
+							>The camera comes through the OctoEverywhere link too.</span
+						>
+					</InfoTip>
+				{/if}</legend
+			>
 			{#if camSupported}
 				<label class="chk"
 					><input type="checkbox" bind:checked={f.cameraEnabled} data-testid="pf-camera-on" /> Show the
 					camera while this printer is printing</label
 				>
-				<p class="muted hint" data-testid="pf-camera-via-link">
-					The camera comes through the OctoEverywhere link too.
-				</p>
 				<div class="actions">
 					<button
 						class="btn sm"
@@ -473,7 +480,6 @@
 		border: 1px solid var(--line);
 		border-radius: var(--r-lg);
 		padding: var(--sp-5) var(--sp-6);
-		background: var(--bg-soft, transparent);
 	}
 	.pf-steps ol {
 		margin: 0 0 var(--sp-4);

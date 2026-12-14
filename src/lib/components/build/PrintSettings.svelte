@@ -1,4 +1,5 @@
 <script lang="ts">
+	import InfoTip from '#lib/components/InfoTip.svelte';
 	import { getBuildCtx } from '#lib/components/build-context.svelte.ts';
 	import KitCredit from '#lib/components/kit/KitCredit.svelte';
 	import KitFilesImport from '#lib/components/kit/KitFilesImport.svelte';
@@ -15,12 +16,14 @@
 </script>
 
 <section class="card" id="settings" aria-labelledby="ps-h" data-testid="print-settings">
-	<h2 id="ps-h">Print settings</h2>
-	<p class="muted">
-		{ctx.view.build.templateOwned
-			? 'Files for your own chair. The plates and the 3D preview use them.'
-			: "MakeGood's tuned print settings and the 3D chair for this kit."}
-	</p>
+	<div class="ps-title">
+		<h2 id="ps-h">Print settings</h2>
+		<InfoTip label="About print settings"
+			>{ctx.view.build.templateOwned
+				? 'Files for your own chair. The plates and the 3D preview use them.'
+				: "MakeGood's tuned print settings and the 3D chair for this kit."}</InfoTip
+		>
+	</div>
 	<KitStatus
 		bind:this={status}
 		templateId={ctx.view.build.templateId}
@@ -59,6 +62,15 @@
 </section>
 
 <style>
+	.ps-title {
+		display: flex;
+		align-items: center;
+		gap: var(--sp-2);
+	}
+	.ps-title h2 {
+		margin: 0;
+	}
+
 	summary {
 		cursor: pointer;
 		font-weight: 600;

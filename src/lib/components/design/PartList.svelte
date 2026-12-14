@@ -5,6 +5,7 @@
 	import Swatch from '#lib/components/Swatch.svelte';
 	import CustomPartsGroup from './CustomPartsGroup.svelte';
 	import NotPrintingGroup from '#lib/components/NotPrintingGroup.svelte';
+	import type { Snippet } from 'svelte';
 
 	let {
 		view,
@@ -15,7 +16,8 @@
 		onselect,
 		canAddCustom = false,
 		showNotPrinting = false,
-		announce
+		announce,
+		help
 	}: {
 		view: BuildView;
 		selected?: string | null;
@@ -32,6 +34,8 @@
 		showNotPrinting?: boolean;
 		/** Spoken confirmation for screen readers. */
 		announce?: (msg: string) => void;
+		/** Info tip beside the heading (the parent owns the wording). */
+		help?: Snippet;
 	} = $props();
 
 	let q = $state('');
@@ -97,7 +101,10 @@
 <section class="parts" aria-label="Parts" bind:this={root} style="--headh:{headH}px">
 	<div class="phead" bind:clientHeight={headH}>
 		<div class="top">
-			<h2>Parts</h2>
+			<div class="ptitle">
+				<h2>Parts</h2>
+				{@render help?.()}
+			</div>
 			<input
 				type="search"
 				placeholder="Find a part"
@@ -202,6 +209,11 @@
 		align-items: center;
 		justify-content: space-between;
 		flex-wrap: wrap;
+	}
+	.ptitle {
+		display: flex;
+		align-items: center;
+		gap: var(--sp-3);
 	}
 	h2,
 	h3 {

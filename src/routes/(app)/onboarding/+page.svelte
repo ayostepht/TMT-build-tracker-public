@@ -10,7 +10,6 @@
 <svelte:head><title>Teams · TMT Build Tracker</title></svelte:head>
 
 <section class="stack narrow">
-	<div class="kicker">Teams</div>
 	<h1>Build with others</h1>
 	<p class="muted">
 		A team is a group of makers who share builds, progress and filament. Your own builds stay in My

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Icon from '#lib/components/Icon.svelte';
 	import { getBuildCtx } from '#lib/components/build-context.svelte.ts';
 	import ApplyDesign from './ApplyDesign.svelte';
 	import Dialog from './Dialog.svelte';
@@ -33,7 +34,7 @@
 
 <div class="actions" data-testid="design-actions">
 	<span class="status muted" role="status" data-testid="autosave-status">
-		<span aria-hidden="true">✓</span>
+		<Icon name="check" size={14} />
 		{ctx.error ? 'Not saved' : 'Saved automatically'}
 	</span>
 	<span class="btns">

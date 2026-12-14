@@ -31,24 +31,28 @@
 
 {#each unlinked as j (j.id)}
 	{@const live = store.status(j.printerId)}
-	<div class="jobbox" data-testid="unlinked-job">
-		<div>
-			<b>{j.printerName}</b> is printing <span class="file">{j.fileName}</span>
-			{#if j.progress != null}({Math.round(j.progress)}%{#if live?.remainingSec !== undefined}, {fmtRemaining(
-						live.remainingSec
-					)} left{/if}){/if}
-			<div class="muted">Not linked to a plate yet.</div>
-		</div>
+	<section class="pj" data-testid="unlinked-job">
+		<p class="pj-line">
+			<b>{j.printerName}</b> is printing <span class="pj-file">{j.fileName}</span>
+			{#if j.progress != null}<span class="ds-facts"
+					>({Math.round(j.progress)}%{#if live?.remainingSec !== undefined}, {fmtRemaining(
+							live.remainingSec
+						)} left{/if})</span
+				>{/if}
+		</p>
+		<p class="pj-line"><span class="ds-state ds-state--warn">Not linked to a plate yet.</span></p>
 		{#if ctx.canEdit}
-			<JobLinkControl
-				job={j}
-				{ctx}
-				exp={store.expected.find((e) => e.jobId === j.id && e.buildId === ctx.id)}
-				jobs={store.jobs}
-				onlinked={() => store.load()}
-			/>
+			<div class="pj-link">
+				<JobLinkControl
+					job={j}
+					{ctx}
+					exp={store.expected.find((e) => e.jobId === j.id && e.buildId === ctx.id)}
+					jobs={store.jobs}
+					onlinked={() => store.load()}
+				/>
+			</div>
 		{/if}
-	</div>
+	</section>
 {/each}
 
 {#each linkedRunning as j (j.id)}
@@ -68,20 +72,29 @@
 {/each}
 
 <style>
-	.jobbox {
-		border: 1px solid var(--line);
-		border-left: 4px solid var(--accent);
-		background: var(--card);
-		border-radius: var(--r-lg);
-		padding: var(--sp-6) var(--sp-7);
+	/* A flat block under a hairline, like the print-log block it sits beside: no box, no coloured
+	   edge; the state is said by a word. */
+	.pj {
 		display: grid;
-		gap: var(--sp-5);
-		font-size: var(--fs-md);
+		gap: var(--sp-4);
+		border-top: 1px solid var(--line);
+		padding: var(--sp-5) 0 var(--sp-2);
 		margin-bottom: var(--sp-5);
+		font-size: var(--fs-md);
+		min-width: 0;
 	}
-	.file {
+	.pj-line {
+		margin: 0;
+	}
+	.pj-file {
 		font-family: var(--f-mono);
 		font-size: var(--fs-xs);
 		overflow-wrap: anywhere;
+	}
+	.pj-link {
+		display: grid;
+		gap: var(--sp-4);
+		justify-items: start;
+		min-width: 0;
 	}
 </style>

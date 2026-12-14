@@ -8,6 +8,7 @@
 </script>
 
 <script lang="ts">
+	import Icon from './Icon.svelte';
 	/**
 	 * A small pick sheet, used twice. "Print some parts…" on a plate lists the plate's parts that are
 	 * not printed and not on the printer yet; "Print some pieces…" on a part lists the part's pieces
@@ -109,8 +110,11 @@
 		<div class="pps">
 			<header class="ds-modal__head pps-head">
 				<h2 id="{uid}-t">{title}</h2>
-				<button class="pps-x" type="button" aria-label="Cancel" onclick={() => (open = false)}
-					>×</button
+				<button
+					class="pps-x ds-hit"
+					type="button"
+					aria-label="Cancel"
+					onclick={() => (open = false)}><Icon name="close" size={22} /></button
 				>
 			</header>
 			<div class="ds-modal__body pps-body">
@@ -203,6 +207,9 @@
 		font-size: var(--fs-xl);
 	}
 	.pps-x {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
 		border: 0;
 		background: transparent;
 		color: var(--muted);

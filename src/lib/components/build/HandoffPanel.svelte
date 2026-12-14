@@ -1,4 +1,5 @@
 <script lang="ts">
+	import InfoTip from '#lib/components/InfoTip.svelte';
 	import {
 		HANDOFF_CONTACT_MAX,
 		HANDOFF_LOCATION_MAX,
@@ -187,9 +188,13 @@
 	</form>
 
 	<div class="card">
-		<h2>Safety checks</h2>
+		<div class="ho-title">
+			<h2>Safety checks</h2>
+			{#if safety}<InfoTip label="About the safety checks"
+					>The same checks as the last Assembly step. Tick them here or there.</InfoTip
+				>{/if}
+		</div>
 		{#if safety}
-			<p class="muted">The same checks as the last Assembly step. Tick them here or there.</p>
 			<ul class="ticks">
 				{#each safety.checks as c (c.key)}
 					{@const k = checkItemKey(safety.key, c.key)}
@@ -264,6 +269,15 @@
 </section>
 
 <style>
+	.ho-title {
+		display: flex;
+		align-items: center;
+		gap: var(--sp-2);
+	}
+	.ho-title h2 {
+		margin: 0;
+	}
+
 	.ho {
 		display: grid;
 		gap: 14px;

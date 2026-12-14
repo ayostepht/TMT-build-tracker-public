@@ -1,4 +1,6 @@
 <script lang="ts">
+	import Icon from './Icon.svelte';
+	import { colorOrToken } from '#lib/printers/safe-color.ts';
 	import {
 		MAX_DAY_LANES,
 		blockAria,
@@ -213,14 +215,17 @@
 										class:ptl-ink-light={inkOn(b.hex) === 'light'}
 										class:ptl-cl={p.contFromPrev}
 										class:ptl-cr={p.contToNext}
-										style="left:{p.a}%;width:{p.w}%;--hex:{b.hex ?? 'var(--plan-bar)'}"
+										style="left:{p.a}%;width:{p.w}%;--hex:{colorOrToken(b.hex, 'var(--plan-bar)')}"
 										role="img"
 										aria-label={blockAria(b, l.name, now, tz)}
 									>
-										{#if p.contFromPrev}<em class="ptl-chev ptl-chev-l" aria-hidden="true">‹</em
+										{#if p.contFromPrev}<em class="ptl-chev ptl-chev-l" aria-hidden="true"
+												><Icon name="chevron-left" size={14} /></em
 											>{/if}
 										<span>{text(p)}</span>
-										{#if p.contToNext}<em class="ptl-chev ptl-chev-r" aria-hidden="true">›</em>{/if}
+										{#if p.contToNext}<em class="ptl-chev ptl-chev-r" aria-hidden="true"
+												><Icon name="chevron" size={14} /></em
+											>{/if}
 									</div>
 								{:else}
 									<button
@@ -233,7 +238,7 @@
 										class:ptl-cr={p.contToNext}
 										class:ptl-adrag={canDrag && b.kind === 'plan'}
 										class:ptl-adragging={drag?.b.id === b.id}
-										style="left:{p.a}%;width:{p.w}%;--hex:{b.hex ?? 'var(--plan-bar)'}"
+										style="left:{p.a}%;width:{p.w}%;--hex:{colorOrToken(b.hex, 'var(--plan-bar)')}"
 										aria-label={blockAria(b, nameOf(b.printerId), now, tz)}
 										title={b.kind === 'plan' && canDrag
 											? `${blockAria(b, nameOf(b.printerId), now, tz)}. Drag to move it, or tap for more.`
@@ -258,10 +263,13 @@
 													fill="currentColor"
 												/></svg
 											>{/if}
-										{#if p.contFromPrev}<em class="ptl-chev ptl-chev-l" aria-hidden="true">‹</em
+										{#if p.contFromPrev}<em class="ptl-chev ptl-chev-l" aria-hidden="true"
+												><Icon name="chevron-left" size={14} /></em
 											>{/if}
 										<span>{text(p)}</span>
-										{#if p.contToNext}<em class="ptl-chev ptl-chev-r" aria-hidden="true">›</em>{/if}
+										{#if p.contToNext}<em class="ptl-chev ptl-chev-r" aria-hidden="true"
+												><Icon name="chevron" size={14} /></em
+											>{/if}
 									</button>
 								{/if}
 							{/each}
@@ -297,7 +305,7 @@
 	{/if}
 	{#if hidden > 0}
 		<p class="ptl-hiddenp">
-			<button type="button" class="ptl-linkbtn" data-testid="plan-tl-morelanes" onclick={onlist}
+			<button type="button" class="btn ghost sm" data-testid="plan-tl-morelanes" onclick={onlist}
 				>+{hidden} more {hidden === 1 ? 'printer' : 'printers'} in the list view</button
 			>
 		</p>
@@ -311,11 +319,16 @@
 		height: 9px;
 		margin-right: 1px;
 	}
+	/* One flush card; the days are hairline-separated rows, not a card each. */
 	.ptl-agenda {
 		display: grid;
-		gap: var(--sp-2);
+		gap: 0;
 		min-width: 0;
 		--tagw: 26px;
+		background: var(--card);
+		border: 1px solid var(--line);
+		border-radius: var(--r-lg);
+		overflow: clip;
 	}
 	.ptl-ahead,
 	.ptl-al {
@@ -325,8 +338,9 @@
 		align-items: center;
 	}
 	.ptl-ahead {
-		padding: 0 var(--sp-3);
-		height: 16px;
+		padding: var(--sp-2) var(--sp-3) 0;
+		height: 20px;
+		box-sizing: content-box;
 	}
 	.ptl-atrack {
 		position: relative;
@@ -341,14 +355,12 @@
 		transform: translateX(-50%);
 	}
 	.ptl-day {
-		border: 1px solid var(--line);
-		border-radius: var(--r-lg);
-		background: var(--card);
-		padding: var(--sp-2) var(--sp-3) var(--sp-3);
+		border-top: 1px solid var(--line);
+		padding: var(--sp-3) var(--sp-3) var(--sp-3);
 		min-width: 0;
 	}
 	.ptl-today {
-		border-color: var(--ptl-now);
+		box-shadow: inset 3px 0 0 var(--ptl-now);
 	}
 	.ptl-day-h {
 		margin: 0 0 var(--sp-1);
@@ -518,9 +530,7 @@
 		position: absolute;
 		top: 50%;
 		transform: translateY(-52%);
-		font-style: normal;
-		font-size: 14px;
-		font-weight: 800;
+		display: inline-flex;
 		line-height: 1;
 	}
 	.ptl-chev-l {
@@ -549,18 +559,13 @@
 		display: flex;
 		flex-wrap: wrap;
 		gap: var(--sp-2);
+		padding: var(--sp-2) var(--sp-3);
+		border-top: 1px solid var(--line);
 	}
 	.ptl-hiddenp {
 		margin: 0;
+		padding: var(--sp-3);
+		border-top: 1px solid var(--line);
 		font-size: var(--fs-sm);
-	}
-	.ptl-linkbtn {
-		border: 0;
-		background: none;
-		padding: 0;
-		font: inherit;
-		color: var(--accent);
-		text-decoration: underline;
-		cursor: pointer;
 	}
 </style>

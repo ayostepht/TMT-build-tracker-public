@@ -18,7 +18,6 @@
 <!-- eslint-disable svelte/no-navigation-without-resolve -->
 <article class="help-page">
 	<header class="help-intro">
-		<div class="kicker">Help</div>
 		<h1>How the Build Tracker works</h1>
 		<p class="muted">
 			Plan, print, assemble and hand off a MakeGood 3D TMT chair with your team. For the printing

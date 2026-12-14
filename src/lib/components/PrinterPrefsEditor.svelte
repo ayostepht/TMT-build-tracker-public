@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { putPrinterPrefs } from '#lib/client/api.ts';
+	import Icon from './Icon.svelte';
 	import { describePrefs, type PrinterPrefs } from '#lib/domain/printer-prefs.ts';
 	import {
 		draftOf,
@@ -188,7 +189,8 @@
 				ontoggle={(e) => (partsOpen = e.currentTarget.open)}
 			>
 				<summary aria-expanded={partsOpen ?? draft.parts.length > 0}
-					>Parts (optional){draft.parts.length ? `: ${draft.parts.length} picked` : ''}</summary
+					><span class="ppe-chev" aria-hidden="true"><Icon name="chevron" size={14} /></span>Parts
+					(optional){draft.parts.length ? `: ${draft.parts.length} picked` : ''}</summary
 				>
 				<div class="ppe-chips">
 					{#each options.parts as p (p.slug)}
@@ -261,25 +263,27 @@
 		font-size: var(--fs-sm);
 		font-weight: 600;
 	}
-	/* Disclosure marker as generated text, swapped on [open] (as the other disclosures do): no rotated
-	   border box and no transition, so no half-turned corner while it animates. */
+	/* Native marker hidden; the chevron icon in the summary turns a quarter when the disclosure opens. */
 	.ppe-parts > summary::-webkit-details-marker {
 		display: none;
 	}
 	.ppe-parts > summary::marker {
 		content: '';
 	}
-	.ppe-parts > summary::before {
-		content: '\25B8';
+	.ppe-chev {
+		display: inline-flex;
 		flex: none;
-		width: 1em;
 		margin-right: var(--sp-3);
-		font-size: 12px;
-		line-height: 1;
 		color: var(--muted);
+		transition: transform 0.15s;
 	}
-	.ppe-parts[open] > summary::before {
-		content: '\25BE';
+	.ppe-parts[open] > summary .ppe-chev {
+		transform: rotate(90deg);
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.ppe-chev {
+			transition: none;
+		}
 	}
 	.ppe-warn {
 		margin: 0;

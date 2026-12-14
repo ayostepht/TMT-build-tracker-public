@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Icon from '#lib/components/Icon.svelte';
 	import { resolve } from '$app/paths';
 	import LandingBoard from '#lib/components/landing/LandingBoard.svelte';
 	import type { PageProps } from './$types';
@@ -12,7 +13,7 @@
 {#snippet card(b: PageProps['data']['builds'][number])}
 	<li class="bl-card" class:bl-done={b.finished} data-testid="build-card">
 		<a class="bl-link" href={resolve('/(app)/builds/[id]', { id: b.id })}>{b.name}</a>
-		<span class="bl-go" aria-hidden="true">→</span>
+		<span class="bl-go" aria-hidden="true"><Icon name="chevron" size={18} /></span>
 		<div class="bl-meta">
 			<span class="ds-badge ds-badge--sm">{b.phase}</span>
 			<span class="bl-prog">{b.progress}% printed ({b.printed}/{b.total})</span>
@@ -79,7 +80,9 @@
 	{#if finished.length}
 		<details class="bl-finished" data-testid="finished-builds">
 			<summary class="bl-toggle" data-testid="finished-builds-toggle"
-				>Finished ({finished.length})</summary
+				>Finished ({finished.length})<span class="bl-caret" aria-hidden="true"
+					><Icon name="chevron" size={14} /></span
+				></summary
 			>
 			<ul class="tpl-list bl-list">
 				{#each finished as b (b.id)}
@@ -206,15 +209,13 @@
 		outline: 2px solid var(--accent);
 		outline-offset: 2px;
 	}
-	/* Disclosure marker as generated content (aria-hidden by nature, not part of the text). */
-	.bl-toggle::after {
-		content: '\25B8';
-		font-size: 12px;
-		line-height: 1;
+	/* Disclosure chevron: points right, turns down when open. */
+	.bl-caret {
+		display: inline-flex;
 		color: var(--accent);
 	}
-	.bl-finished[open] > .bl-toggle::after {
-		content: '\25BE';
+	.bl-finished[open] > .bl-toggle .bl-caret {
+		transform: rotate(90deg);
 	}
 	.bl-finished[open] > .bl-toggle {
 		margin-bottom: 8px;
@@ -246,7 +247,7 @@
 		grid-column: 2;
 		grid-row: 1;
 		color: var(--accent);
-		font-size: 18px;
+		display: inline-flex;
 		line-height: 1;
 	}
 	.bl-meta {

@@ -94,7 +94,7 @@
 {#if suggestion}
 	<ExpectedConfirm exp={suggestion} {ctx} {jobs} {onlinked} onother={() => (other = true)} />
 {:else}
-	<label class="sel"
+	<label class="field"
 		><span class="sr-only">Link to plate</span>
 		<select
 			disabled={busy}
@@ -122,8 +122,8 @@
 	{/if}
 	{#if picking}
 		<div class="runpick" data-testid="run-chooser">
-			<label class="sel"
-				><span class="lbl">Which run?</span>
+			<label class="field"
+				><span>Which run?</span>
 				<select data-testid="link-run" bind:value={picking.slug} disabled={busy}>
 					{#each runChoices(ctx.view, picking.plate) as c (c.slug)}
 						<option value={c.slug}>{runOptionLabel(ctx, c)}</option>
@@ -148,18 +148,5 @@
 		flex-wrap: wrap;
 		gap: var(--sp-4);
 		align-items: flex-end;
-	}
-	.lbl {
-		display: block;
-		font-size: var(--fs-xs);
-		color: var(--muted);
-		margin-bottom: var(--sp-1);
-	}
-	.sel select {
-		padding: var(--sp-4);
-		border: 1px solid var(--field-line);
-		border-radius: var(--r-md);
-		background: var(--paper);
-		max-width: 100%;
 	}
 </style>

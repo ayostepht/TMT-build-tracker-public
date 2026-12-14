@@ -59,11 +59,8 @@
 </div>
 
 <style>
+	/* Sits inside the plate's ruled block (its `.ds-rules__sub`): no card of its own. */
 	.plate-hist {
-		background: var(--card);
-		border: 1px solid var(--line);
-		border-radius: var(--r-lg);
-		padding: var(--sp-4) var(--sp-5);
 		min-width: 0;
 	}
 </style>

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { VariantGroup } from '#lib/domain/types.ts';
+	import InfoTip from '#lib/components/InfoTip.svelte';
 
 	/**
 	 * One radio list per variant group. Presentational: the parent owns `choices`
@@ -32,26 +33,33 @@
 			<fieldset class="vc-group" {disabled}>
 				<legend>{g.name}</legend>
 				{#each g.options as o (o.key)}
-					<label class="opt" class:on={chosen(g) === o.key}>
-						<input
-							type="radio"
-							name={`${fieldPrefix}${g.key}`}
-							value={o.key}
-							checked={chosen(g) === o.key}
-							onchange={() => onselect?.(g.key, o.key)}
-						/>
-						<span class="text">
-							<b>{o.name}</b>
-							{#if o.description}<span class="muted">{o.description}</span>{/if}
-							<span class="parts muted">
-								{#if o.parts.length}
-									Prints: {o.parts.map((s) => partNames[s] ?? s).join(', ')}
-								{:else}
-									Prints nothing
-								{/if}
+					<div class="opt" class:on={chosen(g) === o.key}>
+						<label class="opt-pick">
+							<input
+								type="radio"
+								name={`${fieldPrefix}${g.key}`}
+								value={o.key}
+								checked={chosen(g) === o.key}
+								onchange={() => onselect?.(g.key, o.key)}
+							/>
+							<span class="text">
+								<b>{o.name}</b>
+								<!-- The sentence lives in the tip beside the card; this copy keeps the radio's name complete. -->
+								{#if o.description}<span class="sr-only">{o.description}</span>{/if}
+								<span class="parts muted">
+									{#if o.parts.length}
+										Prints: {o.parts.map((s) => partNames[s] ?? s).join(', ')}
+									{:else}
+										Prints nothing
+									{/if}
+								</span>
 							</span>
-						</span>
-					</label>
+						</label>
+						{#if o.description}
+							<!-- Beside the label, not inside it: a tap on the tip never selects the option. -->
+							<span class="opt-tip"><InfoTip label="About {o.name}">{o.description}</InfoTip></span>
+						{/if}
+					</div>
 				{/each}
 			</fieldset>
 		{/each}
@@ -78,13 +86,24 @@
 	}
 	.opt {
 		display: flex;
-		gap: 0.6rem;
+		gap: 0.4rem;
 		align-items: flex-start;
-		padding: 0.55rem 0.7rem;
 		border: 1px solid var(--line);
 		background: var(--card);
 		border-radius: 8px;
+	}
+	.opt-pick {
+		display: flex;
+		flex: 1 1 auto;
+		min-width: 0;
+		gap: 0.6rem;
+		align-items: flex-start;
+		padding: 0.55rem 0.7rem;
 		cursor: pointer;
+	}
+	.opt-tip {
+		flex: none;
+		padding: 0.55rem 0.7rem 0 0;
 	}
 	.opt.on {
 		border-color: var(--accent);
@@ -103,12 +122,12 @@
 	}
 	/* phone: the whole option row is the tap target and the radio is easy to see */
 	@media (pointer: coarse), (max-width: 760px) {
-		.opt {
+		.opt-pick {
 			min-height: 44px;
 			box-sizing: border-box;
 			align-items: center;
 		}
-		.opt input {
+		.opt-pick input {
 			flex: none;
 			width: 22px;
 			height: 22px;
@@ -116,7 +135,7 @@
 			accent-color: var(--accent);
 		}
 	}
-	fieldset:disabled .opt {
+	fieldset:disabled .opt-pick {
 		cursor: default;
 	}
 </style>
