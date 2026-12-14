@@ -1,6 +1,6 @@
 import { expect, test } from './fixtures';
-import { ownerWithBuild } from './helpers';
-import { chooseStatus } from './status-helpers';
+import { ownerWithBuild, rows } from './helpers';
+import { badgeOf, chooseStatus, closeSheets } from './status-helpers';
 import type { Page } from '@playwright/test';
 
 // The tracking loop on a phone: one toast at a time with a thumb-sized Undo, a tappable assembly
@@ -45,12 +45,15 @@ test.describe('on a phone', () => {
 		await page.waitForLoadState('networkidle');
 
 		// Printing, not Printed: on a one-part plate Printed opens the log sheet instead of a toast.
-		await chooseStatus(page.getByTestId('part-status').first(), 'Printing');
+		// The part's status badge is in its details sheet; the sheet is closed again before the toast checks.
+		await chooseStatus(await badgeOf(rows(page).first()), 'Printing');
+		await closeSheets(page);
 		await expect(page.locator('.toast')).toHaveCount(1);
 		const first = await page.locator('.toast').innerText();
 		await shot(page, 'toast-390-light');
 
-		await chooseStatus(page.getByTestId('part-status').nth(1), 'Printing');
+		await chooseStatus(await badgeOf(rows(page).nth(1)), 'Printing');
+		await closeSheets(page);
 		await expect(page.locator('.toast')).toHaveCount(1);
 		await expect.poll(() => page.locator('.toast').innerText()).not.toBe(first);
 

@@ -1,5 +1,5 @@
 import { expect, test } from './fixtures';
-import { keepPrintedVisible, ownerWithBuild, row } from './helpers';
+import { keepPrintedVisible, ownerWithBuild, plateBlock, row, setGroupBy } from './helpers';
 import { chooseExtra, chooseStatus, confirmWhere } from './status-helpers';
 import type { Page } from '@playwright/test';
 
@@ -48,11 +48,9 @@ async function pickSome(page: Page, buildId: string, plate: { number: number; pa
 	await keepPrintedVisible(page, buildId);
 	await page.goto(`/builds/${buildId}/print`);
 	await page.waitForLoadState('networkidle');
-	await page.getByLabel('Group by').selectOption('plate');
-	const head = page.locator('.group-head').filter({
-		has: page.locator(`[data-testid="plate-status"][aria-label^="Plate ${plate.number} status"]`)
-	});
-	await chooseExtra(head.getByTestId('plate-status'), 'plate-print-some');
+	await setGroupBy(page, 'plate');
+	const head = plateBlock(page, plate.number);
+	await chooseExtra(head.getByTestId('plate-more'), 'plate-print-some');
 	const dlg = head.getByTestId('part-pick');
 	await expect(dlg).toBeVisible();
 	await dlg.getByTestId('part-pick-item').first().getByRole('checkbox').uncheck();
@@ -82,11 +80,8 @@ test('A whole-plate start names no parts in the Where dialog', async ({ page }) 
 	await keepPrintedVisible(page, buildId);
 	await page.goto(`/builds/${buildId}/print`);
 	await page.waitForLoadState('networkidle');
-	await page.getByLabel('Group by').selectOption('plate');
-	const badge = page.locator(
-		`.group-head [data-testid="plate-status"][aria-label^="Plate ${plate.number} status"]`
-	);
-	await chooseStatus(badge, 'Printing');
+	await setGroupBy(page, 'plate');
+	await chooseStatus(plateBlock(page, plate.number).getByTestId('plate-more'), 'Printing');
 	const where = page.getByTestId('where-printing');
 	await expect(where).toBeVisible();
 	await expect(where.getByTestId('where-parts')).toHaveCount(0);

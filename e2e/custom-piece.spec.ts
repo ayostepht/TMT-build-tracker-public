@@ -1,5 +1,6 @@
 import { expect, test } from './fixtures';
-import { keepPrintedVisible, ownerWithBuild, row } from './helpers';
+import { keepPrintedVisible, ownerWithBuild, row, plateBlock, setGroupBy } from './helpers';
+import { plateMenu, badgeOf, closeSheets } from './status-helpers';
 import { makeProjectThreeMf } from '../src/lib/server/threemf/fixtures';
 import type { Page } from '@playwright/test';
 
@@ -124,16 +125,13 @@ async function openPrintByPlate(page: Page, buildId: string) {
 	await keepPrintedVisible(page, buildId);
 	await page.goto(`/builds/${buildId}/print`);
 	await page.waitForLoadState('networkidle');
-	await page.getByLabel('Group by').selectOption('plate');
+	await setGroupBy(page, 'plate');
 }
-const head = (page: Page, n: number) =>
-	page.locator('.group-head', { has: page.getByText(new RegExp(`^Plate ${n} ·`)) });
+const head = (page: Page, n: number) => plateBlock(page, n);
 
 /** Log plate `n` as a Success from its group head. */
 async function logPlate(page: Page, n: number) {
-	await head(page, n)
-		.getByRole('button', { name: `Log a print on plate ${n}`, exact: true })
-		.click();
+	await plateMenu(head(page, n), 'plate-log');
 	const sheet = page.getByRole('dialog');
 	await sheet.getByRole('button', { name: 'Save', exact: true }).click();
 	await expect(sheet).toBeHidden();
@@ -189,10 +187,13 @@ test('A sliced two-plate file becomes a custom part that replaces a kit part', a
 	await expect(head(page, n)).toBeVisible();
 	await expect(head(page, n)).toContainText('200 g');
 	await expect(head(page, n)).toContainText('10 h');
-	// A one-part plate has no heading badge: the part row's badge is its status control.
-	await expect(head(page, n).getByTestId('plate-status')).toHaveCount(0);
-	await expect(row(page, plates[0].parts[0]).getByTestId('part-status')).toBeVisible();
-	await expect(row(page, plates[0].parts[0])).toBeVisible();
+	// A one-part plate: the heading shows the state word, and the part's badge in its sheet stands for the plate.
+	await expect(head(page, n).getByTestId('plate-status')).toHaveAttribute(
+		'data-status',
+		'To print'
+	);
+	await expect(await badgeOf(row(page, plates[0].parts[0]))).toBeVisible();
+	await closeSheets(page);
 
 	// Log a print on the custom plate: its part is Printed and the parts-printed count rises.
 	const [printed0] = await partsCount(page);

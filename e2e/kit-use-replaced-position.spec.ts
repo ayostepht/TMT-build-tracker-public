@@ -1,6 +1,6 @@
 import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './fixtures';
-import { signInAsAdmin } from './helpers';
+import { closeTip, openTip, signInAsAdmin } from './helpers';
 import { insertable, withE2eDb } from './db';
 
 // Kit admin placement editor: "Use the position of ..." for a part of a non-default option. The imported
@@ -154,18 +154,18 @@ interface Scene {
 	instances: Map<string, unknown[]>;
 }
 
-/** A part's row in the editor's list: the button whose first span is exactly the part name. */
+/** A part's row in the editor's list: the button whose name span is exactly the part name. */
 const row = (adv: Locator, name: string) =>
 	adv.locator('button.pe-part').filter({
 		has: adv
 			.page()
-			.locator('span:first-child', { hasText: new RegExp(`^${name.replace(/[()]/g, '\\$&')}$`) })
+			.locator('.pe-part-name', { hasText: new RegExp(`^${name.replace(/[()]/g, '\\$&')}$`) })
 	});
 
 async function select(adv: Locator, name: string) {
 	await row(adv, name).click();
-	await expect(row(adv, name)).toHaveClass(/\bon\b/);
-	await expect(adv.getByRole('heading', { level: 3 })).toContainText(name);
+	await expect(row(adv, name)).toHaveAttribute('aria-pressed', 'true');
+	await expect(adv.getByRole('heading', { level: 3, name })).toBeVisible();
 }
 
 async function nums(adv: Locator, group: 'pos' | 'rot') {
@@ -204,7 +204,7 @@ const centreOf = (page: Page, part: string) =>
 		return [c.x, c.y, c.z];
 	}, part);
 
-const note = (adv: Locator) => adv.getByTestId('pe-use-replaced-note');
+const TIP = 'About using the position of the replaced parts';
 
 test.describe('use the position of the replaced parts, desktop', () => {
 	test.use({ viewport: { width: 1440, height: 900 } });
@@ -218,8 +218,11 @@ test.describe('use the position of the replaced parts, desktop', () => {
 		await expect(btn).toBeVisible();
 		await expect(btn).toHaveText(USE);
 		await expect(btn).toBeEnabled();
-		await expect(note(adv)).toContainText('Only the position changes, not the rotation');
-		await expect(note(adv)).toContainText('nothing is saved until you press Save');
+		// The explanation is behind the "i" next to the button.
+		const about = await openTip(page, TIP);
+		await expect(about).toContainText('Only the position changes, not the rotation');
+		await expect(about).toContainText('nothing is saved until you press Save');
+		await closeTip(page, about);
 		const save = adv.getByRole('button', { name: 'Save', exact: true });
 		const revert = adv.getByRole('button', { name: 'Revert', exact: true });
 		const seatRow = row(adv, 'Foaming TPU Bucket Seat');
@@ -271,30 +274,33 @@ test.describe('use the position of the replaced parts, desktop', () => {
 		await expectNums(adv, 'rot', [0, 0, 0]);
 	});
 
-	test('with the replaced parts not placed the button is disabled and the note says which', async ({
+	test('with the replaced parts not placed the button is disabled and the tip says which', async ({
 		page
 	}) => {
 		const adv = await openEditor(page);
 		for (const name of ['Cushion Top', 'Cushion Base']) {
 			await select(adv, name);
-			await adv.getByLabel('Mark placed').uncheck();
+			await adv.getByLabel('Show on the 3D chair').uncheck();
 			await expect(row(adv, name)).toContainText('not placed (unsaved)');
 		}
 		await select(adv, 'Foaming TPU Bucket Seat');
 		const btn = adv.getByTestId('pe-use-replaced');
 		await expect(btn).toBeVisible();
 		await expect(btn).toBeDisabled();
-		await expect(note(adv)).toBeVisible();
-		await expect(note(adv)).toContainText(
+		const note = await openTip(page, TIP);
+		await expect(note).toContainText(
 			'Cushion Top, Cushion Base are not placed yet, so there is nothing to match'
 		);
+		await closeTip(page, note);
 
 		// Placing one of them again turns the button on.
 		await select(adv, 'Cushion Base');
-		await adv.getByLabel('Mark placed').check();
+		await adv.getByLabel('Show on the 3D chair').check();
 		await select(adv, 'Foaming TPU Bucket Seat');
 		await expect(btn).toBeEnabled();
-		await expect(note(adv)).toContainText('Only the position changes');
+		const back = await openTip(page, TIP);
+		await expect(back).toContainText('Only the position changes');
+		await closeTip(page, back);
 		// Revert both cushions: nothing saved.
 		for (const name of ['Cushion Top', 'Cushion Base']) {
 			await select(adv, name);
@@ -307,7 +313,7 @@ test.describe('use the position of the replaced parts, desktop', () => {
 		const adv = await openEditor(page);
 		await select(adv, 'Headrest Mount');
 		await expect(adv.getByTestId('pe-use-replaced')).toHaveCount(0);
-		await expect(adv.getByTestId('pe-use-replaced-note')).toHaveCount(0);
+		await expect(adv.getByRole('button', { name: TIP, exact: true })).toHaveCount(0);
 		await select(adv, 'Cushion Top');
 		await expect(adv.getByTestId('pe-use-replaced')).toHaveCount(0);
 		// Replaces the other handle parts but is not in the model.
@@ -348,37 +354,47 @@ test.describe('use the position of the replaced parts, phone', () => {
 		[390, 844],
 		[360, 740]
 	]) {
-		test(`${width} px: the button and its note fit and nothing overflows`, async ({ page }) => {
+		test(`${width} px: the button, its tip and the open note fit and nothing overflows`, async ({
+			page
+		}) => {
 			await page.setViewportSize({ width, height });
 			const adv = await openEditor(page);
 			await select(adv, 'Foaming TPU Bucket Seat');
 			const btn = adv.getByTestId('pe-use-replaced');
+			const tip = adv.getByRole('button', { name: TIP, exact: true });
 			await btn.scrollIntoViewIfNeeded();
 			await expect(btn).toBeVisible();
-			await expect(note(adv)).toBeVisible();
+			await expect(tip).toBeVisible();
 			await btn.click();
 			await expectNums(adv, 'pos', EXPECTED);
-			const m = await page.evaluate(() => {
-				const rect = (id: string) =>
-					document.querySelector(`[data-testid="${id}"]`)!.getBoundingClientRect();
-				const b = rect('pe-use-replaced');
-				const n = rect('pe-use-replaced-note');
+			const note = await openTip(page, TIP);
+			const m = await page.evaluate((label) => {
+				const b = document
+					.querySelector('[data-testid="pe-use-replaced"]')!
+					.getBoundingClientRect();
+				const t = document.querySelector(`[aria-label="${label}"]`)!.getBoundingClientRect();
 				return {
 					over: document.documentElement.scrollWidth - document.documentElement.clientWidth,
 					vw: window.innerWidth,
 					bl: b.left,
 					br: b.right,
 					bh: b.height,
-					nl: n.left,
-					nr: n.right
+					tl: t.left,
+					tr: t.right
 				};
-			});
+			}, TIP);
 			expect(m.over, 'page scrolls sideways').toBeLessThanOrEqual(0);
 			expect(m.bl).toBeGreaterThanOrEqual(0);
 			expect(m.br).toBeLessThanOrEqual(m.vw);
-			expect(m.nl).toBeGreaterThanOrEqual(0);
-			expect(m.nr).toBeLessThanOrEqual(m.vw);
+			expect(m.tl).toBeGreaterThanOrEqual(0);
+			expect(m.tr).toBeLessThanOrEqual(m.vw);
 			expect(m.bh, 'button is a comfortable touch target').toBeGreaterThanOrEqual(32);
+			const nb = (await note.boundingBox())!;
+			expect(nb.x, 'open note inside the screen (left)').toBeGreaterThanOrEqual(0);
+			expect(nb.x + nb.width, 'open note inside the screen (right)').toBeLessThanOrEqual(
+				m.vw + 0.5
+			);
+			await closeTip(page, note);
 			await adv.getByRole('button', { name: 'Revert', exact: true }).click(); // never save
 		});
 	}

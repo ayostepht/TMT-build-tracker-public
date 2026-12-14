@@ -5,9 +5,19 @@ import {
 	keepPrintedVisible,
 	ownerWithBuild,
 	row,
+	rows,
+	setGroupBy,
+	plateBlock,
 	uniqueEmail
 } from './helpers';
-import { chooseExtra, chooseStatus, offers } from './status-helpers';
+import {
+	chooseExtra,
+	chooseStatus,
+	closePartSheet,
+	offers,
+	openPartSheet,
+	partBadge
+} from './status-helpers';
 import type { Page } from '@playwright/test';
 
 /**
@@ -39,7 +49,7 @@ async function openPrint(page: Page, buildId: string) {
 	await keepPrintedVisible(page, buildId);
 	await page.goto(`/builds/${buildId}/print`);
 	await page.waitForLoadState('networkidle');
-	await expect(page.locator('.row').first()).toBeVisible();
+	await expect(rows(page).first()).toBeVisible();
 }
 
 test('Not printing a part: totals drop, the group lists it, Undo and Bring back restore it', async ({
@@ -56,7 +66,7 @@ test('Not printing a part: totals drop, the group lists it, Undo and Bring back 
 	const total = await partsTotal(page);
 	const filBefore = await kpi(page, 'filament').getAttribute('aria-label');
 
-	await chooseExtra(row(page, slug).getByTestId('part-status'), 'part-skip');
+	await chooseExtra(partBadge(await openPartSheet(page, slug)), 'part-skip');
 	await expect(page.locator('.toasts')).toContainText(`${name} · not printing`);
 	await expect(row(page, slug)).toHaveCount(0);
 	const group = page.getByTestId('not-printing');
@@ -76,7 +86,7 @@ test('Not printing a part: totals drop, the group lists it, Undo and Bring back 
 	await expect(kpi(page, 'filament')).toHaveAttribute('aria-label', filBefore!);
 
 	// Skip again, then Bring back from the group.
-	await chooseExtra(row(page, slug).getByTestId('part-status'), 'part-skip');
+	await chooseExtra(partBadge(await openPartSheet(page, slug)), 'part-skip');
 	await expect(row(page, slug)).toHaveCount(0);
 	await page.getByTestId('not-printing').locator('summary').click();
 	await page.getByRole('button', { name: `Bring back ${name}` }).click();
@@ -98,9 +108,11 @@ test('Bring back restores the status the part had; Printing parts cannot be skip
 	const [printed, printing] = v.plates.find((p) => !p.perPartRuns && p.parts.length >= 3)!.parts;
 	await openPrint(page, buildId);
 
-	await chooseStatus(row(page, printed).getByTestId('part-status'), 'Printed');
+	const printedSheet = await openPartSheet(page, printed);
+	await chooseStatus(partBadge(printedSheet), 'Printed');
 	await expect(row(page, printed)).toHaveAttribute('data-s', 'Printed');
-	await chooseExtra(row(page, printed).getByTestId('part-status'), 'part-skip');
+	await closePartSheet(printedSheet);
+	await chooseExtra(partBadge(await openPartSheet(page, printed)), 'part-skip');
 	await expect(row(page, printed)).toHaveCount(0);
 	const group = page.getByTestId('not-printing');
 	await group.locator('summary').click();
@@ -110,9 +122,11 @@ test('Bring back restores the status the part had; Printing parts cannot be skip
 	expect((await view(page, buildId)).state[printed].status).toBe('Printed');
 
 	// A part that is Printing has no "Not printing" item, and the API refuses it.
-	await chooseStatus(row(page, printing).getByTestId('part-status'), 'Printing');
+	const printingSheet = await openPartSheet(page, printing);
+	await chooseStatus(partBadge(printingSheet), 'Printing');
 	await expect(row(page, printing)).toHaveAttribute('data-s', 'Printing');
-	expect(await offers(row(page, printing).getByTestId('part-status'), 'part-skip')).toBe(false);
+	expect(await offers(partBadge(printingSheet), 'part-skip')).toBe(false);
+	await closePartSheet(printingSheet);
 	const res = await page.request.post(`/api/builds/${buildId}/parts/skip`, {
 		headers: { origin: new URL(page.url()).origin },
 		data: { slugs: [printing], skip: true }
@@ -132,13 +146,11 @@ test('Not printing a whole plate removes the plate; Bring back all returns it', 
 	const total = await partsTotal(page);
 	const filBefore = await kpi(page, 'filament').getAttribute('aria-label');
 	const timeBefore = await kpi(page, 'time').getAttribute('aria-label');
-	await page.getByLabel('Group by').selectOption('plate');
-	const head = page.locator('.group-head').filter({
-		has: page.locator(`[data-testid="plate-status"][aria-label^="Plate ${plate.number} status"]`)
-	});
+	await setGroupBy(page, 'plate');
+	const head = plateBlock(page, plate.number);
 	await expect(head).toBeVisible();
 
-	await chooseExtra(head.getByTestId('plate-status'), 'plate-skip');
+	await chooseExtra(head.getByTestId('plate-more'), 'plate-skip');
 	await expect(head).toHaveCount(0);
 	for (const s of plate.parts) await expect(row(page, s)).toHaveCount(0);
 	const group = page.getByTestId('not-printing');
@@ -172,7 +184,7 @@ test('A viewer sees the list but has no menu item and the API answers 403', asyn
 	const v = await view(page, buildId);
 	const [a, b] = v.plates.find((p) => !p.perPartRuns && p.parts.length >= 3)!.parts;
 	await openPrint(page, buildId);
-	await chooseExtra(row(page, a).getByTestId('part-status'), 'part-skip');
+	await chooseExtra(partBadge(await openPartSheet(page, a)), 'part-skip');
 	await expect(page.getByTestId('not-printing')).toBeVisible();
 
 	await page.goto(chapterUrl);
@@ -184,7 +196,11 @@ test('A viewer sees the list but has no menu item and the API answers 403', asyn
 		await vp.goto(`/builds/${buildId}/print`);
 		await vp.waitForLoadState('networkidle');
 		await expect(row(vp, b)).toBeVisible();
-		expect(await offers(row(vp, b).getByTestId('part-status'), 'part-skip')).toBe(false);
+		const viewerSheet = await openPartSheet(vp, b);
+		expect(await offers(partBadge(viewerSheet), 'part-skip')).toBe(false);
+		await closePartSheet(viewerSheet);
+		// A viewer's plate heading has no "more" menu at all.
+		expect(await offers(vp.getByTestId('plate-more').first(), 'plate-skip')).toBe(false);
 		const group = vp.getByTestId('not-printing');
 		await group.locator('summary').click();
 		await expect(group.getByTestId('not-printing-row')).toHaveCount(1);
@@ -217,7 +233,7 @@ test.describe('on a phone', () => {
 		const v = await view(page, buildId);
 		const slug = v.plates.find((p) => !p.perPartRuns && p.parts.length >= 3)!.parts[0];
 		await openPrint(page, buildId);
-		await chooseExtra(row(page, slug).getByTestId('part-status'), 'part-skip');
+		await chooseExtra(partBadge(await openPartSheet(page, slug)), 'part-skip');
 		const group = page.getByTestId('not-printing');
 		await group.locator('summary').click();
 		await expect(group.getByTestId('bring-back')).toBeVisible();

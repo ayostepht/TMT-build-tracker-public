@@ -1,5 +1,14 @@
 import { expect, test } from './fixtures';
-import { invite, joinViaInvite, ownerWithBuild, uniqueEmail } from './helpers';
+import {
+	closeFilter,
+	invite,
+	joinViaInvite,
+	openFilter,
+	ownerWithBuild,
+	plateBlock,
+	setGroupBy,
+	uniqueEmail
+} from './helpers';
 import type { Page } from '@playwright/test';
 
 // Print planner Phase 3c: the Plan view on the Print tab. The plan is computed in the browser from the
@@ -186,6 +195,17 @@ test('the Parts view shows "Next up" from the plan: a Start button, a link to th
 	await expect(page.getByTestId('next-up-more')).toContainText('+1 more printer');
 	await expect(page.getByTestId('plate-next-chip').first()).toContainText(/Next on /);
 
+	// The line's InfoTip opens on a click and closes on Escape.
+	const tipButton = page.getByRole('button', { name: /^About next up on / }).first();
+	await tipButton.click();
+	const tip = page
+		.getByRole('note')
+		.filter({ hasText: /This is the plan's next plate/ })
+		.first();
+	await expect(tip).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(tip).toBeHidden();
+
 	// The same plate as the Plan view's first row for that printer.
 	const first = page.getByTestId('next-up-row').first();
 	const plate = await first.getByTestId('next-up-plate').getAttribute('data-plate');
@@ -208,11 +228,10 @@ test('the chip, Next up and the Print filter follow the live plan: nothing to ac
 }) => {
 	test.setTimeout(150_000);
 	const { buildId, idA, idB, a, b } = await setup(page, 'planlive');
-	const chip = (n: number) => page.locator(`#plate-${n} .group-head`).getByTestId('plate-planned');
+	const chip = (n: number) => plateBlock(page, n).getByTestId('plate-planned');
 	await page.goto(`/builds/${buildId}/print`);
 	await settled(page);
-	const by = page.getByLabel('Group by');
-	if (await by.isVisible()) await by.selectOption('plate');
+	await setGroupBy(page, 'plate');
 
 	// The slower printer is never first choice: plate 1 is planned on the faster one without any accepting.
 	await expect(page.getByTestId('next-up')).toBeVisible();
@@ -227,13 +246,16 @@ test('the chip, Next up and the Print filter follow the live plan: nothing to ac
 	expect(pin.ok()).toBe(true);
 	await page.reload();
 	await settled(page);
-	if (await by.isVisible()) await by.selectOption('plate');
+	await setGroupBy(page, 'plate');
 	for (const n of [1, 2, 3]) await expect(chip(n)).toContainText(b);
 	await expect(page.getByTestId('plate-next-chip').first()).toContainText(`Next on ${b}`);
-	await page.getByTestId('print-printer-filter').selectOption(idB);
+	// The printer filter is in the Filter sheet.
+	const filter = await openFilter(page);
+	await filter.getByTestId('print-printer-filter').selectOption(idB);
 	await expect(page.locator('#plate-1')).toBeVisible();
-	await page.getByTestId('print-printer-filter').selectOption(idA);
+	await filter.getByTestId('print-printer-filter').selectOption(idA);
 	await expect(page.locator('#plate-1')).toHaveCount(0);
+	await closeFilter(page);
 
 	// The Plan view has no "plan has changed" note, and the apply route is gone.
 	await page.getByTestId('print-view-plan').click();

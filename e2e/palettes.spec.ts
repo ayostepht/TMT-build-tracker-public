@@ -412,3 +412,55 @@ test('both palette sections start collapsed', async ({ page }) => {
 	await page.getByTestId('readymade-toggle').locator('summary').click();
 	await expect(page.locator('[data-palette]').first()).toBeVisible();
 });
+
+test('phone: the Apply / Cancel bar does not cover the last palette card', async ({ page }) => {
+	await page.setViewportSize({ width: 390, height: 780 });
+	const { buildId } = await ownerWithBuild(page, 'palbar');
+	await page.goto(`/builds/${buildId}/design`);
+	await page.waitForLoadState('networkidle');
+	await openPalettes(page);
+	const list = await openReadyMade(page);
+	// The nav itself is zero-height; its fixed inner row is the visible bar.
+	const tabBar = page.getByRole('navigation', { name: 'Build sections' }).locator(':scope > div');
+	const rootPadding = () =>
+		page.evaluate(() =>
+			parseFloat(getComputedStyle(document.documentElement).scrollPaddingBottom || '0')
+		);
+	const barVar = () =>
+		page.evaluate(() => document.documentElement.style.getPropertyValue('--palette-bar-h'));
+
+	await list.locator('[data-palette]').first().click();
+	await expect(bar(page)).toBeVisible();
+
+	// The root's scroll padding covers the palette bar plus the bottom tab bar (the bar's height
+	// arrives through a ResizeObserver, so poll).
+	await expect
+		.poll(async () => {
+			const [padding, barBox, tabBox] = await Promise.all([
+				rootPadding(),
+				bar(page).boundingBox(),
+				tabBar.boundingBox()
+			]);
+			return padding >= (barBox?.height ?? Infinity) + (tabBox?.height ?? Infinity);
+		})
+		.toBe(true);
+	await expect.poll(barVar).not.toBe('');
+
+	// The last card scrolled to the end of the viewport stops above the bar.
+	await page.evaluate(() => window.scrollTo(0, 0));
+	const last = list.locator('[data-palette]').last();
+	await last.evaluate((el) => el.scrollIntoView({ block: 'end' }));
+	await expect
+		.poll(async () => {
+			const [card, barBox] = await Promise.all([last.boundingBox(), bar(page).boundingBox()]);
+			return card && barBox ? barBox.y - (card.y + card.height) : -Infinity;
+		})
+		.toBeGreaterThanOrEqual(0);
+
+	// Cancel removes the variable; the padding falls back to the tab bar alone.
+	await bar(page).getByRole('button', { name: 'Cancel' }).click();
+	await expect(bar(page)).toHaveCount(0);
+	await expect.poll(barVar).toBe('');
+	const tabHeight = (await tabBar.boundingBox())?.height ?? Infinity;
+	await expect.poll(rootPadding).toBeLessThan(tabHeight + 24);
+});

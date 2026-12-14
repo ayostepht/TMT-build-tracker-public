@@ -4,10 +4,19 @@ import {
 	joinViaInvite,
 	keepPrintedVisible,
 	ownerWithBuild,
+	plateBlock,
 	row,
+	setGroupBy,
 	uniqueEmail
 } from './helpers';
-import { chooseExtra, chooseStatus, offers } from './status-helpers';
+import {
+	chooseExtra,
+	chooseStatus,
+	closeSheets,
+	offers,
+	openPartSheet,
+	partBadge
+} from './status-helpers';
 import type { Locator, Page } from '@playwright/test';
 
 /**
@@ -53,15 +62,21 @@ const names = (v: ViewJson, idx: number[]) =>
 const write = (page: Page, method: 'post' | 'patch', url: string, data: unknown) =>
 	page.request[method](url, { data, headers: { origin: new URL(page.url()).origin } });
 
-/** A plate's heading, found by its title. A solo plate (one part) has no status badge in it. */
-const head = (page: Page, plate: number) =>
-	page.locator('.group-head').filter({ hasText: new RegExp(`Plate ${plate}(?!\\d)`) });
+/** A plate's block (heading and parts), found by its number. */
+const head = (page: Page, plate: number) => plateBlock(page, plate);
 
-/** On a phone the grouping control is behind the Filter button; the page already groups by plate. */
+/** The grouping control is behind the Filter button at every width. */
 async function groupByPlate(page: Page) {
-	const select = page.getByLabel('Group by');
-	if (await select.first().isVisible()) await select.first().selectOption('plate');
-	else await expect(page.getByText('by Plate', { exact: true })).toBeVisible();
+	await setGroupBy(page, 'plate');
+}
+
+/**
+ * The harness part's status badge, in its details sheet (opened if it is not yet). On a solo plate
+ * (plate 18) this badge stands for the plate: its picks run the plate-level paths. The sheet is a
+ * modal: `closeSheets` before reaching for a toast or a row.
+ */
+async function rowBadge(page: Page) {
+	return partBadge(await openPartSheet(page, HARNESS));
 }
 
 /** Print tab grouped by plate (Printed parts stay visible); returns the plate's heading. */
@@ -79,12 +94,12 @@ async function openPrint(page: Page, buildId: string, plate = PLATE) {
 async function start(page: Page, label: string) {
 	const { buildId, chapterUrl } = await ownerWithBuild(page, label);
 	await openPrint(page, buildId);
-	// Plate 18 is a solo plate: the part row's badge is the plate's one status control.
+	// Plate 18 is a solo plate: the part's badge in its sheet stands for the plate.
 	return { buildId, chapterUrl, h: row(page, HARNESS) };
 }
 
 async function openPicker(h: Locator) {
-	await chooseExtra(h.getByTestId('part-status'), 'part-print-some');
+	await chooseExtra(await rowBadge(h.page()), 'part-print-some');
 	const dlg = h.getByTestId('piece-pick');
 	await expect(dlg).toBeVisible();
 	return dlg;
@@ -107,6 +122,7 @@ async function saveLog(page: Page, result: 'Success' | 'Failed') {
 	await sheet.getByRole('button', { name: result, exact: true }).click();
 	await sheet.getByRole('button', { name: 'Save', exact: true }).click();
 	await expect(sheet).toBeHidden();
+	await closeSheets(page);
 }
 
 /** Picks the first `k` pieces and logs them. */
@@ -123,22 +139,36 @@ async function markFirst(page: Page, h: Locator, k: number) {
 	await keepFirst(dlg, k);
 	await dlg.getByTestId('piece-pick-confirm').click();
 	await expect(dlg).toBeHidden();
+	await closeSheets(page);
 }
 
-/** The part row's detail (pieces, run history) is collapsed until opened. */
+/** The part row's tick boxes are collapsed until opened (the run history is in the details sheet). */
 async function openDetails(page: Page) {
+	await closeSheets(page);
 	const btn = row(page, HARNESS).getByRole('button', { name: /^Details for / });
 	if ((await btn.getAttribute('aria-expanded')) !== 'true') await btn.click();
 	await expect(btn).toHaveAttribute('aria-expanded', 'true');
 }
 
+/** The "Print log" section of a part's details sheet (its piece table has rows too). */
+const printLog = (sheet: Locator) =>
+	sheet
+		.locator('section')
+		.filter({ has: sheet.page().getByRole('heading', { name: 'Print log' }) });
+
 /** Presses Undo on the toast whose text contains `text` (older toasts may still be showing). */
-const undo = (page: Page, text: string) =>
-	page
+const undo = async (page: Page, text: string) => {
+	await closeSheets(page);
+	await page
 		.locator('.toast')
 		.filter({ hasText: text })
 		.getByRole('button', { name: 'Undo', exact: true })
 		.click();
+};
+
+async function connectorsBadge(page: Page) {
+	return partBadge(await openPartSheet(page, 'connectors'));
+}
 
 const tag = (page: Page) => row(page, HARNESS).getByTestId('part-pieces');
 
@@ -153,26 +183,31 @@ test("Placement: a solo plate has one status badge, the row's; a shared plate ke
 	expect(v.plates.find((p) => p.number === PLATE)?.parts).toEqual([HARNESS]);
 	expect(v.parts.find((p) => p.slug === HARNESS)?.components).toHaveLength(N);
 
-	// Plate 18 holds one part: its heading has no status badge (but keeps Log a print…), the row has one.
+	// Plate 18 holds one part: its heading shows the plate's state word, the primary Start and a
+	// "more" menu; the part row repeats no state word (it says nothing the heading does not), and the
+	// part's own status badge lives in its details sheet.
 	const solo = head(page, PLATE);
 	await expect(solo).toBeVisible();
-	await expect(solo.getByTestId('plate-status')).toHaveCount(0);
-	await expect(solo.getByRole('button', { name: /^Log a print on plate/ })).toBeVisible();
-	await expect(
-		page.locator('.group').filter({ has: solo }).locator('[data-testid$="-status"]')
-	).toHaveCount(1);
-	await expect.poll(() => offers(h.getByTestId('part-status'), 'part-print-some')).toBe(true);
-	await h.getByTestId('part-status').click();
+	await expect(solo.getByTestId('plate-status')).toHaveAttribute('data-status', 'To print');
+	await expect(solo.getByTestId('plate-start')).toBeVisible();
+	await expect(solo.getByTestId('part-state')).toHaveCount(0);
+	await expect.poll(() => offers(solo.getByTestId('plate-more'), 'plate-log')).toBe(true);
+	await expect
+		.poll(() => offers(solo.getByTestId('plate-more'), 'plate-print-some-pieces'))
+		.toBe(true);
+	await expect.poll(async () => offers(await rowBadge(page), 'part-print-some')).toBe(true);
+	await (await rowBadge(page)).click();
 	await expect(h.getByTestId('part-print-some')).toHaveText('Print some pieces…');
 	await expect(h.getByTestId('part-print-some')).toHaveRole('menuitem');
 	await page.keyboard.press('Escape');
 	// Picking from the row opens the piece pick sheet.
-	await chooseExtra(row(page, HARNESS).getByTestId('part-status'), 'part-print-some');
+	await chooseExtra(await rowBadge(page), 'part-print-some');
 	const rowSheet = row(page, HARNESS).getByTestId('piece-pick');
 	await expect(rowSheet).toBeVisible();
 	await expect(rowSheet.getByTestId('piece-pick-item')).toHaveCount(N);
 	await page.keyboard.press('Escape');
 	await expect(rowSheet).toBeHidden();
+	await closeSheets(page);
 	// All ticked: the part is the plate's only startable part, so it is not a "parts" pick either.
 
 	// Connectors (5 pieces) shares plate 12 with other parts: the button sits on its row, not the heading.
@@ -182,19 +217,18 @@ test("Placement: a solo plate has one status badge, the row's; a shared plate ke
 	await expect(h12).toBeVisible();
 	await expect(h12.getByTestId('plate-status')).toHaveCount(1);
 	await expect
-		.poll(() => offers(h12.getByTestId('plate-status'), 'plate-print-some-pieces'))
+		.poll(() => offers(h12.getByTestId('plate-more'), 'plate-print-some-pieces'))
 		.toBe(false);
-	await expect
-		.poll(() => offers(row(page, 'connectors').getByTestId('part-status'), 'part-print-some'))
-		.toBe(true);
-	await row(page, 'connectors').getByTestId('part-status').click();
+	await expect.poll(async () => offers(await connectorsBadge(page), 'part-print-some')).toBe(true);
+	await (await connectorsBadge(page)).click();
 	await expect(row(page, 'connectors').getByTestId('part-print-some')).toHaveText(
 		'Print some pieces…'
 	);
 	await page.keyboard.press('Escape');
 	await expect(row(page, 'connectors').getByTestId('plate-print-some-pieces')).toHaveCount(0);
+	await closeSheets(page);
 	// The plate's own "Print some parts…" is still there for the parts of plate 12.
-	await expect.poll(() => offers(h12.getByTestId('plate-status'), 'plate-print-some')).toBe(true);
+	await expect.poll(() => offers(h12.getByTestId('plate-more'), 'plate-print-some')).toBe(true);
 });
 
 test('The picker: label, count, All and None follow the ticks', async ({ page }) => {
@@ -269,12 +303,11 @@ test('Marking 3 of 9 pieces printing: row tag, Overview card, one activity row',
 	expect(v.state[HARNESS].printingComps).toEqual([0, 1, 2]);
 	expect(ticks(v)).toEqual([]);
 	// Printing: nothing more to pick, on the heading or the row.
-	await expect.poll(() => offers(h.getByTestId('part-status'), 'part-print-some')).toBe(false);
-	await expect
-		.poll(() => offers(row(page, HARNESS).getByTestId('part-status'), 'part-print-some'))
-		.toBe(false);
+	await expect.poll(async () => offers(await rowBadge(page), 'part-print-some')).toBe(false);
+	await expect.poll(async () => offers(await rowBadge(page), 'part-print-some')).toBe(false);
 
 	// Overview: the card names the pieces and shows their share of the grams.
+	await closeSheets(page);
 	await page.getByRole('link', { name: 'Overview', exact: true }).click();
 	await expect(page).toHaveURL(new RegExp(`/builds/${buildId}$`));
 	const card = page.getByTestId('now-card');
@@ -287,6 +320,7 @@ test('Marking 3 of 9 pieces printing: row tag, Overview card, one activity row',
 	expect(grams(await sub.textContent())).toBe(90);
 
 	// One activity row for the start, naming the pieces.
+	await closeSheets(page);
 	await page.getByRole('link', { name: 'Activity', exact: true }).click();
 	await expect(page).toHaveURL(/\/activity$/);
 	const started = page.locator('.activity li').filter({ hasText: 'on the printer' });
@@ -306,12 +340,12 @@ test('Undo restores Printing with its piece list', async ({ page }) => {
 	await expect
 		.poll(async () => (await view(page, buildId)).state[HARNESS].printingComps ?? [])
 		.toEqual([]);
-	await expect.poll(() => offers(h.getByTestId('part-status'), 'part-print-some')).toBe(true);
+	await expect.poll(async () => offers(await rowBadge(page), 'part-print-some')).toBe(true);
 
 	// Mark again, take it off the printer, then undo that: the list comes back.
 	await markFirst(page, h, 3);
 	await expect(row(page, HARNESS)).toHaveAttribute('data-s', 'Printing');
-	await chooseStatus(h.getByTestId('part-status'), 'To print');
+	await chooseStatus(await rowBadge(page), 'To print');
 	await expect(row(page, HARNESS)).toHaveAttribute('data-s', 'To print');
 	await expect(tag(page)).toHaveText(`0/${N} pieces`);
 	await undo(page, 'off the printer');
@@ -336,9 +370,11 @@ test('Logging 3 pieces: the part goes to To print with 3 of 9 ticked; the rest f
 	expect(v.runs[0]).toMatchObject({ result: 'Success', partSlug: HARNESS, comps: [0, 1, 2] });
 
 	// The run is on the part's history with its scope.
-	await openDetails(page);
-	await expect(row(page, HARNESS).locator('tbody tr')).toHaveCount(1);
-	await expect(row(page, HARNESS)).toContainText(`3 of ${N} pieces`);
+	const history = await openPartSheet(page, HARNESS);
+	const log = printLog(history);
+	await expect(log.locator('tbody tr')).toHaveCount(1);
+	await expect(log).toContainText(`3 of ${N} pieces`);
+	await closeSheets(page);
 
 	// A second pass: only the six unticked pieces are offered; logging them prints the part.
 	const dlg = await openPicker(h);
@@ -362,9 +398,9 @@ test('Logging 3 pieces: the part goes to To print with 3 of 9 ticked; the rest f
 		])
 	);
 	// Printed: nothing left to pick.
-	await expect(h.getByTestId('part-status')).toHaveAttribute('data-status', 'Printed');
+	await expect(await rowBadge(page)).toHaveAttribute('data-status', 'Printed');
 	await expect(h.getByTestId('part-print-some')).toHaveCount(0);
-	await expect.poll(() => offers(h.getByTestId('part-status'), 'part-print-some')).toBe(false);
+	await expect.poll(async () => offers(await rowBadge(page), 'part-print-some')).toBe(false);
 });
 
 test('Mark 3 pieces printing, then log them: Success ticks exactly those pieces', async ({
@@ -374,8 +410,8 @@ test('Mark 3 pieces printing, then log them: Success ticks exactly those pieces'
 	await markFirst(page, h, 3);
 	await expect(row(page, HARNESS)).toHaveAttribute('data-s', 'Printing');
 	// Printed from the plate control: the log sheet opens for the printing pieces.
-	await chooseStatus(h.getByTestId('part-status'), 'Printed');
-	const sheet = page.getByRole('dialog');
+	await chooseStatus(await rowBadge(page), 'Printed');
+	const sheet = page.getByRole('dialog', { name: /^Finish & log/ });
 	await expect(sheet).toBeVisible();
 	await expect(sheet.getByTestId('log-pieces')).toContainText(`3 of ${N} pieces`);
 	await expect(sheet.getByRole('button', { name: 'Partial', exact: true })).toHaveCount(0);
@@ -416,18 +452,17 @@ test('Deleting a piece run unticks its pieces', async ({ page }) => {
 	await expect(tag(page)).toHaveText(`5/${N} pieces`);
 	expect(ticks(await view(page, buildId))).toEqual([0, 1, 2, 3, 4]);
 
-	await openDetails(page);
+	const history = await openPartSheet(page, HARNESS);
 	const editSheet = page.getByRole('dialog', { name: 'Edit print log' });
 	// The runs list is oldest first or newest first: find the 3-piece run by its scope tag.
-	const first = row(page, HARNESS)
-		.locator('tbody tr')
-		.filter({ hasText: `3 of ${N} pieces` });
+	const first = history.locator('tbody tr').filter({ hasText: `3 of ${N} pieces` });
 	await expect(first).toHaveCount(1);
 	await first.getByRole('button', { name: 'Edit entry' }).click();
 	await expect(editSheet).toBeVisible();
 	await editSheet.getByRole('button', { name: 'Delete', exact: true }).click();
 	await editSheet.getByRole('button', { name: 'Delete log' }).click();
 	await expect(editSheet).toBeHidden();
+	await closeSheets(page);
 
 	await expect(tag(page)).toHaveText(`2/${N} pieces`);
 	const v = await view(page, buildId);
@@ -444,7 +479,7 @@ test('Pieces covered by a Success log are ticked and locked until the log is del
 	await logFirst(page, h, 3, 'Success');
 	await expect(tag(page)).toHaveText(`3/${N} pieces`);
 	await openDetails(page);
-	const boxes = row(page, HARNESS).locator('.comps input[type="checkbox"]');
+	const boxes = row(page, HARNESS).getByRole('checkbox');
 	await expect(boxes).toHaveCount(N);
 	const tags = row(page, HARNESS).getByTestId('piece-logged');
 	await expect(tags).toHaveCount(3);
@@ -473,11 +508,13 @@ test('Pieces covered by a Success log are ticked and locked until the log is del
 
 	// Deleting the log frees them.
 	const editSheet = page.getByRole('dialog', { name: 'Edit print log' });
-	await row(page, HARNESS).getByRole('button', { name: 'Edit entry' }).first().click();
+	const history = await openPartSheet(page, HARNESS);
+	await history.getByRole('button', { name: 'Edit entry' }).first().click();
 	await expect(editSheet).toBeVisible();
 	await editSheet.getByRole('button', { name: 'Delete', exact: true }).click();
 	await editSheet.getByRole('button', { name: 'Delete log' }).click();
 	await expect(editSheet).toBeHidden();
+	await closeSheets(page);
 	await expect(tags).toHaveCount(0);
 	for (let i = 0; i < N; i++) {
 		await expect(boxes.nth(i)).toBeEnabled();
@@ -488,7 +525,7 @@ test('Pieces covered by a Success log are ticked and locked until the log is del
 
 test('The menu entry has no check mark and is reachable by keyboard', async ({ page }) => {
 	const { h } = await start(page, 'pckeys');
-	const badge = h.getByTestId('part-status');
+	const badge = await rowBadge(page);
 	await badge.click();
 	const menu = page.getByTestId('status-menu');
 	await expect(menu).toBeVisible();
@@ -516,14 +553,14 @@ test('Take off printer clears the piece list', async ({ page }) => {
 	const { buildId, h } = await start(page, 'pctakeoff');
 	await markFirst(page, h, 3);
 	await expect(tag(page)).toHaveText(`0/${N} pieces · 3 printing`);
-	await chooseStatus(h.getByTestId('part-status'), 'To print');
+	await chooseStatus(await rowBadge(page), 'To print');
 	await expect(row(page, HARNESS)).toHaveAttribute('data-s', 'To print');
 	await expect(tag(page)).toHaveText(`0/${N} pieces`);
 	const v = await view(page, buildId);
 	expect(v.state[HARNESS].printingComps ?? []).toEqual([]);
 	expect(ticks(v)).toEqual([]);
 	expect(v.runs).toHaveLength(0);
-	await expect.poll(() => offers(h.getByTestId('part-status'), 'part-print-some')).toBe(true);
+	await expect.poll(async () => offers(await rowBadge(page), 'part-print-some')).toBe(true);
 });
 
 test('Ticking an on-printer piece by hand takes it off the print', async ({ page }) => {
@@ -531,17 +568,17 @@ test('Ticking an on-printer piece by hand takes it off the print', async ({ page
 	await markFirst(page, h, 3);
 	await expect(tag(page)).toHaveText(`0/${N} pieces · 3 printing`);
 	const r = row(page, HARNESS);
-	await r.getByRole('button', { name: /^Details for / }).click();
-	const boxes = r.locator('.comps input[type="checkbox"]');
+	await openDetails(page);
+	const boxes = r.getByRole('checkbox');
 	await expect(boxes).toHaveCount(N);
-	await expect(r.locator('.comps label').first()).toContainText('on the printer');
+	await expect(r.locator('label').first()).toContainText('on the printer');
 
 	await boxes.nth(0).check();
 	await expect(tag(page)).toHaveText(`1/${N} pieces · 2 printing`);
 	let v = await view(page, buildId);
 	expect(v.state[HARNESS].printingComps).toEqual([1, 2]);
 	expect(v.state[HARNESS].status).toBe('Printing');
-	await expect(r.locator('.comps label').first()).not.toContainText('on the printer');
+	await expect(r.locator('label').first()).not.toContainText('on the printer');
 
 	// A piece that was never on the printer leaves the print alone.
 	await boxes.nth(8).check();
@@ -578,6 +615,7 @@ test('Picking every piece still to print is the whole-part start', async ({ page
 	expect(v.state[HARNESS].status).toBe('Printing');
 	expect(v.state[HARNESS].printingComps ?? []).toEqual([]);
 
+	await closeSheets(page);
 	await page.getByRole('link', { name: 'Overview', exact: true }).click();
 	await expect(page.getByTestId('now-card')).toHaveCount(1);
 	await expect(page.getByTestId('now-pieces')).toHaveCount(0);
@@ -585,9 +623,9 @@ test('Picking every piece still to print is the whole-part start', async ({ page
 });
 
 test('Hidden for a viewer, and when fewer than two pieces are left', async ({ page, browser }) => {
-	const { buildId, chapterUrl, h } = await start(page, 'pcabsent');
+	const { buildId, chapterUrl } = await start(page, 'pcabsent');
 	// The control shows (guards against a vacuous "absent" below).
-	await expect.poll(() => offers(h.getByTestId('part-status'), 'part-print-some')).toBe(true);
+	await expect.poll(async () => offers(await rowBadge(page), 'part-print-some')).toBe(true);
 
 	// One piece left: nothing to pick (a single piece is just the part).
 	const ticked = Object.fromEntries(Array.from({ length: N - 1 }, (_, i) => [String(i), true]));
@@ -599,12 +637,8 @@ test('Hidden for a viewer, and when fewer than two pieces are left', async ({ pa
 	await page.waitForLoadState('networkidle');
 	await groupByPlate(page);
 	await expect(tag(page)).toHaveText(`${N - 1}/${N} pieces`);
-	await expect
-		.poll(() => offers(row(page, HARNESS).getByTestId('part-status'), 'part-print-some'))
-		.toBe(false);
-	await expect
-		.poll(() => offers(row(page, HARNESS).getByTestId('part-status'), 'part-print-some'))
-		.toBe(false);
+	await expect.poll(async () => offers(await rowBadge(page), 'part-print-some')).toBe(false);
+	await expect.poll(async () => offers(await rowBadge(page), 'part-print-some')).toBe(false);
 	// A ticked piece cannot start again.
 	const refused = await write(page, 'post', `/api/builds/${buildId}/printing`, {
 		action: 'start',
@@ -621,9 +655,7 @@ test('Hidden for a viewer, and when fewer than two pieces are left', async ({ pa
 	await page.reload();
 	await page.waitForLoadState('networkidle');
 	await groupByPlate(page);
-	await expect
-		.poll(() => offers(row(page, HARNESS).getByTestId('part-status'), 'part-print-some'))
-		.toBe(true);
+	await expect.poll(async () => offers(await rowBadge(page), 'part-print-some')).toBe(true);
 
 	// A viewer sees the plate and the part but not the action.
 	await page.goto(chapterUrl);
@@ -634,9 +666,7 @@ test('Hidden for a viewer, and when fewer than two pieces are left', async ({ pa
 		await joiner.page.goto(`/builds/${buildId}/print`);
 		await joiner.page.waitForLoadState('networkidle');
 		await groupByPlate(joiner.page);
-		await expect(
-			joiner.page.locator('.group-head').filter({ hasText: `Plate ${PLATE} ·` })
-		).toBeVisible();
+		await expect(head(joiner.page, PLATE)).toBeVisible();
 		await expect(row(joiner.page, HARNESS)).toBeVisible();
 		await expect(joiner.page.getByTestId('plate-print-some-pieces')).toHaveCount(0);
 		await expect(joiner.page.getByTestId('part-print-some')).toHaveCount(0);
@@ -732,7 +762,7 @@ for (const width of [390, 360]) {
 		await openPrint(page, buildId);
 		const h = row(page, HARNESS);
 		// The part row's status menu open does not overflow the phone.
-		await h.getByTestId('part-status').click();
+		await (await rowBadge(page)).click();
 		const menu = page.getByTestId('status-menu');
 		await expect(menu.getByTestId('part-print-some')).toBeVisible();
 		const mb = await menu.boundingBox();
@@ -781,13 +811,13 @@ for (const width of [390, 360]) {
 test('Solo plate: the row badge runs the plate-level start and the Finish & log sheet', async ({
 	page
 }) => {
-	const { buildId, h } = await start(page, 'pcsolo');
+	const { buildId } = await start(page, 'pcsolo');
 	// Printing from the row: the plate-labelled Undo toast (not a part status change).
-	await chooseStatus(h.getByTestId('part-status'), 'Printing');
+	await chooseStatus(await rowBadge(page), 'Printing');
 	await expect(row(page, HARNESS)).toHaveAttribute('data-s', 'Printing');
 	await expect(page.locator('.toasts')).toContainText('plate 18');
 	// Printed from the row opens the Finish & log sheet instead of a silent status change.
-	await chooseStatus(h.getByTestId('part-status'), 'Printed');
+	await chooseStatus(await rowBadge(page), 'Printed');
 	const sheet = page.getByRole('dialog', { name: /Finish & log plate 18/ });
 	await expect(sheet).toBeVisible();
 	expect((await view(page, buildId)).state[HARNESS].status).toBe('Printing');

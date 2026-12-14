@@ -10,8 +10,11 @@ import {
 	startBuild,
 	toSetupStep,
 	uniqueEmail,
-	TUNED_LAYOUT
+	TUNED_LAYOUT,
+	plateBlock,
+	setGroupBy
 } from './helpers';
+import { plateMenu } from './status-helpers';
 import { makeProjectThreeMf } from '../src/lib/server/threemf/fixtures';
 import type { Locator, Page } from '@playwright/test';
 
@@ -254,8 +257,7 @@ async function slotGrams(page: Page, role: string) {
 
 // ---- tests
 
-const head2 = (page: Page, n: number) =>
-	page.locator('.group-head', { has: page.getByText(new RegExp(`^Plate ${n} ·`)) });
+const head2 = (page: Page, n: number) => plateBlock(page, n);
 
 test('Wizard on a fresh workspace: add a custom part from a file, see its plate, remove it', async ({
 	page
@@ -630,10 +632,8 @@ test('Studio draft: a custom part and Not printing parts survive making it a bui
 	await keepPrintedVisible(page, id);
 	await page.goto(`/builds/${id}/print`);
 	await page.waitForLoadState('networkidle');
-	await page.getByLabel('Group by').selectOption('plate');
-	await head2(page, plate.number)
-		.getByRole('button', { name: `Log a print on plate ${plate.number}`, exact: true })
-		.click();
+	await setGroupBy(page, 'plate');
+	await plateMenu(head2(page, plate.number), 'plate-log');
 	const sheet = page.getByRole('dialog');
 	await sheet.getByRole('button', { name: 'Save', exact: true }).click();
 	await expect(sheet).toBeHidden();

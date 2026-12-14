@@ -1,6 +1,6 @@
 import { expect, test } from './fixtures';
 import { ownerWithBuild } from './helpers';
-import { chooseStatus } from './status-helpers';
+import { chooseStatus, loggablePlates, plateMenu, toPrintPlates } from './status-helpers';
 
 // Screenshots + content-share measurement for the Print tab and the Now card. Off unless
 // STAGE2_SHOTS=1 (files land in a gitignored folder).
@@ -15,14 +15,10 @@ test('Print tab and Now card screenshots; content share at 390 x 844', async ({ 
 	await page.waitForLoadState('networkidle');
 
 	// Under way: print one plate so "Hide printed" defaults on, and start another so a Now card exists.
-	const logs = page.getByRole('button', { name: /^Log a print on plate \d+$/ });
-	await logs.first().click();
+	await plateMenu(loggablePlates(page).first(), 'plate-log');
 	await page.getByRole('dialog').getByRole('button', { name: 'Save', exact: true }).click();
 	await expect(page.getByRole('dialog')).toBeHidden();
-	await chooseStatus(
-		page.locator('[data-testid="plate-status"][data-status="To print"]').first(),
-		'Printing'
-	);
+	await chooseStatus(toPrintPlates(page).first().getByTestId('plate-more'), 'Printing');
 	await expect(
 		page.locator('[data-testid="plate-status"][data-status="Printing"]').first()
 	).toBeVisible();
@@ -40,10 +36,7 @@ test('Print tab and Now card screenshots; content share at 390 x 844', async ({ 
 	await page.setViewportSize({ width: 390, height: 844 });
 	await page.goto(`/builds/${buildId}/print`);
 	await page.waitForLoadState('networkidle');
-	await page
-		.getByRole('button', { name: /^Log a print on plate \d+$/ })
-		.first()
-		.click();
+	await plateMenu(loggablePlates(page).first(), 'plate-log');
 	await page.getByRole('dialog').getByRole('button', { name: 'Save', exact: true }).click();
 	await expect(page.getByRole('dialog')).toBeHidden();
 	await expect(page.getByTestId('printed-just-now').first()).toBeVisible();
@@ -109,10 +102,7 @@ test('compact Now card on the landing and overflow of the full card at 360', asy
 	const { buildId, chapterUrl } = await ownerWithBuild(page, 'stage2c');
 	await page.goto(`/builds/${buildId}/print`);
 	await page.waitForLoadState('networkidle');
-	await chooseStatus(
-		page.locator('[data-testid="plate-status"][data-status="To print"]').first(),
-		'Printing'
-	);
+	await chooseStatus(toPrintPlates(page).first().getByTestId('plate-more'), 'Printing');
 	await expect(
 		page.locator('[data-testid="plate-status"][data-status="Printing"]').first()
 	).toBeVisible();

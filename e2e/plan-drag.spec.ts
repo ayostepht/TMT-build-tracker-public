@@ -128,7 +128,9 @@ async function dragNotFirst(
 			posts.push(r.postDataJSON() as { plate: number });
 	});
 
-	await block.scrollIntoViewIfNeeded();
+	// Centre the block: scrollIntoViewIfNeeded leaves one at the bottom edge of the viewport, under the fixed
+	// bottom tab bar on a phone-width page, and then the press lands on a tab link instead of the block.
+	await block.evaluate((el) => el.scrollIntoView({ block: 'center' }));
 	const b = await block.boundingBox();
 	const targetLane = await (
 		agenda

@@ -1,6 +1,10 @@
 import { expect, test } from './fixtures';
 import {
+	closeTip,
 	createBuild,
+	filamentRow,
+	openFilament,
+	openTip,
 	invite,
 	joinViaInvite,
 	startBuild,
@@ -8,10 +12,11 @@ import {
 	createChapter,
 	openNav,
 	ownerWithBuild,
+	rows,
 	signUp,
 	uniqueEmail
 } from './helpers';
-import { chooseStatus } from './status-helpers';
+import { badgeOf, chooseStatus, closeSheets } from './status-helpers';
 import type { Page } from '@playwright/test';
 
 // Phone shell (Stage 2): one-row top bar, one-line build header, bottom tab bar, error page,
@@ -41,8 +46,8 @@ test.describe('phone', () => {
 				const b = a.getBoundingClientRect();
 				return { l: b.left, r: b.right, w: b.width, h: b.height };
 			});
-			const first = document.querySelector('.group-head, .group h2')!.getBoundingClientRect();
-			const tool = document.querySelector('.toolbar')?.getBoundingClientRect();
+			const first = document.querySelector('section[id^="plate-"] h2')!.getBoundingClientRect();
+			const tool = r('[role="toolbar"]');
 			return {
 				vh: innerHeight,
 				topbar: r('.topbar').height,
@@ -51,13 +56,14 @@ test.describe('phone', () => {
 				barH: bar.height,
 				links,
 				firstContentTop: Math.round(first.top + scrollY),
-				toolbarH: tool ? Math.round(tool.height) : 0
+				toolbarH: Math.round(tool.height)
 			};
 		});
 		console.log('PRINT-METRICS', JSON.stringify(m));
 		expect(m.topbar, 'one-row top bar').toBeLessThanOrEqual(56);
 		expect(m.header, 'title row plus the four cards').toBeLessThanOrEqual(130);
 		expect(m.links).toHaveLength(8);
+		expect(m.toolbarH, 'the Print tab toolbar is measured and has height').toBeGreaterThan(0);
 		for (const l of m.links) {
 			expect(l.l).toBeGreaterThanOrEqual(0);
 			expect(l.r).toBeLessThanOrEqual(390.5);
@@ -72,23 +78,29 @@ test.describe('phone', () => {
 		await page.screenshot({ path: `${SHOTS}/print-390-light.png` });
 	});
 
-	test('header details open on tap; menu panel reaches every nav item', async ({ page }) => {
+	test('"About this build" opens on tap; menu panel reaches every nav item', async ({ page }) => {
 		const { buildId } = await ownerWithBuild(page, 'shellmenu');
 		await page.goto(`/builds/${buildId}`);
 		await page.waitForLoadState('networkidle');
-		// Nothing printing, nothing to reprint: no details line and no toggle.
-		await expect(page.getByTestId('header-details')).toHaveCount(0);
+		// Nothing printing, nothing to reprint: the tip holds the facts but no printing / reprint line.
+		const idle = await openTip(page, 'About this build');
+		await expect(page.getByTestId('header-details-list')).not.toContainText('printing');
+		await expect(page.getByTestId('header-details-list')).not.toContainText('to reprint');
+		await closeTip(page, idle);
 		await page.goto(`/builds/${buildId}/print`);
 		await page.waitForLoadState('networkidle');
-		await chooseStatus(page.getByTestId('part-status').first(), 'Printing');
+		await page.getByTestId('plate-start').first().click();
+		await expect(page.locator('.toast').first()).toBeVisible();
 		await page.goto(`/builds/${buildId}`);
 		await page.waitForLoadState('networkidle');
-		await expect(page.locator('.overall')).toBeHidden();
-		await page.getByTestId('header-details').click();
-		await expect(page.locator('.overall')).toBeVisible();
+		await expect(page.getByTestId('header-details-list')).toBeHidden();
+		const tip = await openTip(page, 'About this build');
+		await expect(page.getByTestId('header-details-list')).toContainText('1 printing');
+		await expect(tip).toBeVisible();
 		await page.screenshot({ path: `${SHOTS}/overview-details-390-light.png` });
-		await page.getByTestId('header-details').click();
-		await expect(page.locator('.overall')).toBeHidden();
+		// A second tap on the button closes it again.
+		await page.getByRole('button', { name: 'About this build', exact: true }).click();
+		await expect(page.getByTestId('header-details-list')).toBeHidden();
 
 		await expect(page.getByTestId('nav-studio')).toBeHidden();
 		await openNav(page);
@@ -251,7 +263,9 @@ test('screenshots: builds list, Overview, Print, error, toast', async ({ page })
 		await page.emulateMedia({ colorScheme: 'light' });
 		await page.goto(`/builds/${buildId}/print`);
 		await page.waitForLoadState('networkidle');
-		await chooseStatus(page.getByTestId('part-status').first(), 'Printed');
+		// a part's own status is in its details sheet; the toast needs the sheet closed again
+		await chooseStatus(await badgeOf(rows(page).first()), 'Printed');
+		await closeSheets(page);
 		await expect(page.locator('.toast').first()).toBeVisible();
 		await page.screenshot({ path: `${SHOTS}/toast-${w}-light.png` });
 		await page.locator('.toast-x').first().click();
@@ -397,7 +411,7 @@ test.describe('toast on a phone', () => {
 		const { buildId } = await ownerWithBuild(page, 'toast');
 		await page.goto(`/builds/${buildId}/print`);
 		await page.waitForLoadState('networkidle');
-		await chooseStatus(page.getByTestId('part-status').first(), 'Printing');
+		await page.getByTestId('plate-start').first().click();
 		const toast = page.locator('.toast').first();
 		await expect(toast).toBeVisible();
 		const m = await page.evaluate(() => {
@@ -463,6 +477,9 @@ test('the app mark sits beside the name and the top bar stays one row at 360 px'
 	}
 });
 
+const rootScrollPadding = (page: Page) =>
+	page.evaluate(() => getComputedStyle(document.documentElement).scrollPaddingBottom);
+
 // r47: footer links and the compact Overview filament list.
 test.describe('footer and compact Overview (phone)', () => {
 	test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
@@ -491,6 +508,58 @@ test.describe('footer and compact Overview (phone)', () => {
 		await expect(page).toHaveURL(/\/terms$/);
 	});
 
+	test('scroll padding keeps a scrolled-to or focused element above the bottom tab bar', async ({
+		page
+	}) => {
+		const { buildId, chapterUrl } = await ownerWithBuild(page, 'scrollpad');
+		await page.goto(`/builds/${buildId}/print`);
+		await page.waitForLoadState('networkidle');
+		const barTop = () =>
+			page.evaluate(
+				() => document.querySelector('nav.tabs[data-bottom] .tb-in')!.getBoundingClientRect().top
+			);
+		const padding = () =>
+			page.evaluate(() => {
+				const bar = document.querySelector('nav.tabs[data-bottom] .tb-in')!.getBoundingClientRect();
+				return {
+					pad: parseFloat(getComputedStyle(document.documentElement).scrollPaddingBottom),
+					bar: bar.height
+				};
+			});
+		await expect(page.locator('nav.tabs[data-bottom] .tb-in')).toBeVisible();
+		const p = await padding();
+		expect(p.pad, 'scroll-padding-bottom covers the bar').toBeGreaterThanOrEqual(p.bar);
+
+		const terms = page.getByTestId('footer-terms');
+		await expect(terms).toBeAttached();
+		const bottomAfter = async (how: 'scroll' | 'focus') => {
+			await page.evaluate(() => window.scrollTo(0, 0));
+			await terms.evaluate((el, h) => {
+				if (h === 'scroll') el.scrollIntoView({ block: 'nearest' });
+				else (el as HTMLElement).focus();
+			}, how);
+			return terms.evaluate((el) => el.getBoundingClientRect().bottom);
+		};
+		for (const how of ['scroll', 'focus'] as const) {
+			const bottom = await bottomAfter(how);
+			expect(bottom, `${how}: the link ends above the tab bar`).toBeLessThanOrEqual(
+				(await barTop()) + 0.5
+			);
+		}
+
+		// No bar on a page without the build tabs: no scroll padding.
+		await page.goto(chapterUrl);
+		await page.waitForLoadState('networkidle');
+		await expect(page.locator('nav.tabs[data-bottom]')).toHaveCount(0);
+		expect(await rootScrollPadding(page)).toMatch(/^(auto|0px)$/);
+
+		// Desktop width, same build page: the bar is gone and so is the padding.
+		await page.setViewportSize({ width: 1440, height: 900 });
+		await page.goto(`/builds/${buildId}/print`);
+		await page.waitForLoadState('networkidle');
+		expect(await rootScrollPadding(page)).toMatch(/^(auto|0px)$/);
+	});
+
 	test('Overview: compact filament rows, spool + opens from the row and saves', async ({
 		page
 	}) => {
@@ -503,14 +572,16 @@ test.describe('footer and compact Overview (phone)', () => {
 		expect((await first.boundingBox())!.height, 'about two lines').toBeLessThanOrEqual(92);
 		const o = await overflow(page);
 		expect(o.scroll).toBeLessThanOrEqual(o.client);
-		const toggle = first.locator('.ft-head');
-		await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+		await expect(filamentRow(first)).toHaveAttribute('aria-expanded', 'false');
+		// Phones keep the spool controls behind the row.
 		await expect(first.getByTestId('spool-add')).toHaveCount(0);
-		// A tap that lands before the page has hydrated is lost: retry until the row is open.
-		await expect(async () => {
-			if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
-			await expect(toggle).toHaveAttribute('aria-expanded', 'true', { timeout: 1500 });
-		}).toPass();
+		await expect(first.getByTestId('spool-total')).toHaveCount(0);
+		// A tap that lands before the page has hydrated is lost: openFilament retries until the row is open.
+		await openFilament(first);
+		await expect(first.getByTestId('spool-total')).toBeVisible();
+		await expect(first.getByTestId('spool-add')).toBeVisible();
+		const o1 = await overflow(page);
+		expect(o1.scroll, 'opened row fits').toBeLessThanOrEqual(o1.client);
 		const before = await first.getByTestId('spool-total').innerText();
 		await first.getByTestId('spool-add').click();
 		await expect(first.getByTestId('spool-form')).toBeVisible();
@@ -533,6 +604,11 @@ test('Overview on desktop shows the spools total and + in every filament row', a
 	expect(n).toBeGreaterThanOrEqual(2);
 	for (let i = 0; i < n - 1; i++) await expect(rows.nth(i).getByTestId('spool-add')).toBeVisible();
 	expect((await rows.first().boundingBox())!.height).toBeLessThanOrEqual(80);
+	// The total, stock and switch are in the expanded row, not on the compact one.
+	await expect(rows.first().getByTestId('spool-total')).toHaveCount(0);
+	await openFilament(rows.first());
+	await expect(rows.first().getByTestId('spool-total')).toBeVisible();
+	await expect(rows.first().getByTestId('filament-on-hand')).toBeVisible();
 });
 
 test('Help is a top-level item after Stats on phones, 44px tall, current on /help', async ({

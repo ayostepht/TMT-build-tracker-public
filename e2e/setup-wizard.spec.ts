@@ -275,7 +275,7 @@ test('navigation: Builds menu, back to the build on phones, chapter tabs', async
 		'Finish',
 		'Activity',
 		'Stats',
-		'⚙ Settings'
+		'Settings'
 	]);
 	// A phone's bottom bar fits all eight without sideways scroll, targets at least 40px.
 	const boxes = await tabs.getByRole('link').evaluateAll((els) =>

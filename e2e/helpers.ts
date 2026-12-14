@@ -1,5 +1,11 @@
 import { newClientContext } from './fixtures';
-import { expect, type Browser, type BrowserContext, type Page } from '@playwright/test';
+import {
+	expect,
+	type Browser,
+	type BrowserContext,
+	type Locator,
+	type Page
+} from '@playwright/test';
 
 let counter = 0;
 export function uniqueEmail(label: string): string {
@@ -149,8 +155,57 @@ export async function keepPrintedVisible(page: Page, buildId: string) {
 	}, buildId);
 }
 
+/** A part's row wrapper on the Print tab (`data-id`, `data-s` = its status); holds its tick boxes and details sheet. */
 export function row(page: Page, slug: string) {
-	return page.locator(`.row[data-id="${slug}"]`);
+	return page.locator(`[data-id="${slug}"][data-s]`);
+}
+
+/** Every part row on the Print tab, optionally of one status (`data-s`). */
+export function rows(page: Page, status?: string) {
+	return page.locator(status ? `[data-id][data-s="${status}"]` : '[data-id][data-s]');
+}
+
+/** The part's name from its row button ("Details for X"). */
+export async function rowName(r: Locator): Promise<string> {
+	const label =
+		(await r.getByRole('button', { name: /^Details for / }).getAttribute('aria-label')) ?? '';
+	return label.replace(/^Details for /, '');
+}
+
+/** A plate's block on the Print tab (grouped by Plate): heading, parts, history. */
+export function plateBlock(page: Page, n: number | string) {
+	return page.locator(`section#plate-${n}`);
+}
+
+/** Print tab: open the Filter sheet (filament, Hide printed, Printer, Group by); returns it. */
+export async function openFilter(page: Page) {
+	await page.getByTestId('print-filter-open').click();
+	const sheet = page.getByRole('dialog', { name: 'Filter parts' });
+	await expect(sheet).toBeVisible();
+	return sheet;
+}
+
+/** Close the Filter sheet with Done. */
+export async function closeFilter(page: Page) {
+	await page
+		.getByRole('dialog', { name: 'Filter parts' })
+		.getByRole('button', { name: 'Done' })
+		.click();
+	await expect(page.getByRole('dialog', { name: 'Filter parts' })).toBeHidden();
+}
+
+/** Print tab: choose how the parts are grouped, through the Filter sheet. */
+export async function setGroupBy(page: Page, by: 'plate' | 'role' | 'section') {
+	const sheet = await openFilter(page);
+	await sheet.getByLabel('Group by').selectOption(by);
+	await closeFilter(page);
+}
+
+/** Print tab: set "Hide printed" through the Filter sheet. */
+export async function setHidePrinted(page: Page, on: boolean) {
+	const sheet = await openFilter(page);
+	await sheet.getByLabel('Hide printed').setChecked(on);
+	await closeFilter(page);
 }
 
 /** The site admin of the e2e server (`ADMIN_EMAILS` in playwright.config.ts). */
@@ -217,4 +272,104 @@ export async function openPlanSettings(
 export async function closePlanSettings(page: Page) {
 	await page.getByTestId('plan-settings-done').click();
 	await expect(page.getByTestId('plan-settings')).toBeHidden();
+}
+
+/** Print tab: assert the Group by choice (read in the Filter sheet, which is closed again). */
+export async function expectGroupBy(page: Page, by: 'plate' | 'role' | 'section') {
+	const sheet = await openFilter(page);
+	await expect(sheet.getByLabel('Group by')).toHaveValue(by);
+	await closeFilter(page);
+}
+
+/** Print tab: assert the Hide printed choice (read in the Filter sheet, which is closed again). */
+export async function expectHidePrinted(page: Page, on: boolean) {
+	const sheet = await openFilter(page);
+	if (on) await expect(sheet.getByLabel('Hide printed')).toBeChecked();
+	else await expect(sheet.getByLabel('Hide printed')).not.toBeChecked();
+	await closeFilter(page);
+}
+
+/**
+ * Overview: the button row of a filament (`filament-tile`) that expands its spools, stock, on-hand
+ * switch. The Print time row has no such button.
+ */
+const FILAMENT_ROW = /Show spools and stock/;
+export function filamentRow(tile: Locator) {
+	return tile.getByRole('button', { name: FILAMENT_ROW });
+}
+
+/**
+ * Overview: expand a filament row (one row is open at a time; a no-op when it already is). A tap
+ * before hydration is lost, so retry until the row reports it is open.
+ */
+export async function openFilament(tile: Locator) {
+	const btn = filamentRow(tile);
+	await expect(async () => {
+		if ((await btn.getAttribute('aria-expanded')) !== 'true') await btn.click();
+		await expect(btn).toHaveAttribute('aria-expanded', 'true', { timeout: 1500 });
+	}).toPass();
+}
+
+/** Overview: collapse a filament row again (a no-op when it is closed). */
+export async function closeFilament(tile: Locator) {
+	const btn = filamentRow(tile);
+	if ((await btn.getAttribute('aria-expanded')) === 'true') await btn.click();
+	await expect(btn).toHaveAttribute('aria-expanded', 'false');
+}
+
+/**
+ * Overview: the text of every "parts without weight" note. They sit inside the filament rows and only
+ * one row is open at a time, so each row is opened in turn.
+ */
+export async function unknownWeightNotes(page: Page): Promise<{ text: string; hrefs: string[] }[]> {
+	const tiles = page
+		.getByTestId('filament-tile')
+		.filter({ has: page.getByRole('button', { name: FILAMENT_ROW }) });
+	const out: { text: string; hrefs: string[] }[] = [];
+	for (let i = 0; i < (await tiles.count()); i++) {
+		const tile = tiles.nth(i);
+		await openFilament(tile);
+		const note = tile.getByTestId('unknown-weights');
+		if (await note.count())
+			out.push({
+				text: await note.innerText(),
+				hrefs: await note
+					.locator('a')
+					.evaluateAll((as) => as.map((a) => (a as HTMLAnchorElement).href))
+			});
+		await closeFilament(tile);
+	}
+	return out;
+}
+
+/**
+ * Open an info tip ("i" button, see InfoTip) by its accessible name and return its note, which is
+ * visible afterwards. Click it again or press Escape to close it.
+ */
+export async function openTip(page: Page, label: string): Promise<Locator> {
+	const btn = page.getByRole('button', { name: label, exact: true }).first();
+	const note = page.locator(`[id="${(await btn.getAttribute('aria-controls')) ?? ''}"]`);
+	await expect(async () => {
+		if ((await btn.getAttribute('aria-expanded')) !== 'true') await btn.click();
+		await expect(note).toBeVisible({ timeout: 1500 });
+	}).toPass();
+	return note;
+}
+
+/** Close the info tip opened with `openTip` (Escape). */
+export async function closeTip(page: Page, note: Locator) {
+	await page.keyboard.press('Escape');
+	await expect(note).toBeHidden();
+}
+
+/**
+ * Overview "Now printing" card: press Edit so the run's Started / Slicer grams / Slicer time fields
+ * show (they are in the page while closed, so `toHaveValue` works either way; `fill` needs them
+ * visible). The button reads Done while open.
+ */
+export async function openRunFields(card: Locator) {
+	const btn = card.getByRole('button', { name: /^(Edit|Done)$/ });
+	await expect(btn).toBeVisible();
+	if ((await btn.getAttribute('aria-expanded')) !== 'true') await btn.click();
+	await expect(btn).toHaveAttribute('aria-expanded', 'true');
 }

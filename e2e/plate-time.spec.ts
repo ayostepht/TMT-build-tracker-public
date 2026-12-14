@@ -35,7 +35,7 @@ test('an uploaded sliced plate shows its own time next to its grams on the Print
 	).toBeVisible();
 
 	await page.getByRole('link', { name: 'Print', exact: true }).click();
-	const plate = page.locator('section.group', { hasText: 'HANDLE LEFT' }).first();
+	const plate = page.locator('section[id^="plate-"]', { hasText: 'HANDLE LEFT' }).first();
 	await expect(plate.getByTestId('plate-grams')).toContainText('420 g');
 	await expect(plate.getByTestId('plate-time')).toContainText('~14 h');
 
@@ -131,7 +131,7 @@ test('an unsliced project as plates, then the sliced file as print template: the
 		'template'
 	);
 	await page.getByRole('link', { name: 'Print', exact: true }).click();
-	const plate = page.locator('section.group', { hasText: 'HANDLE LEFT' }).first();
+	const plate = page.locator('section[id^="plate-"]', { hasText: 'HANDLE LEFT' }).first();
 	await expect(plate.getByTestId('plate-time')).toContainText('~14 h');
 	// "Keep my plates" writes the file plate's own slicer time onto the matching plate: it reads as
 	// slicer time, not as a learned per-part share.

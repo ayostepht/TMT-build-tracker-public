@@ -1,6 +1,6 @@
 import { expect, test } from './fixtures';
-import { invite, joinViaInvite, ownerWithBuild, uniqueEmail } from './helpers';
-import { chooseStatus } from './status-helpers';
+import { invite, joinViaInvite, ownerWithBuild, rows, uniqueEmail } from './helpers';
+import { chooseStatus, closeSheets, openSheetOf, partBadge } from './status-helpers';
 
 // r48 tracking UI: one actionable status badge per plate and part. Touch sizes, no horizontal
 // overflow, menu placement, the viewer's plain badge and the shots (invented names only) in
@@ -19,17 +19,19 @@ test.describe('touch', () => {
 		await page.goto(`/builds/${buildId}/print`);
 		await page.waitForLoadState('networkidle');
 
-		const plateBadge = page.locator('.group-head').getByTestId('plate-status').first();
-		const partBadge = page.locator('.row').first().getByTestId('part-status');
-		for (const b of [plateBadge, partBadge])
-			expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+		// The plate's status menu is behind its "more" button; the part's badge lives in its details sheet.
+		const plateBadge = page.getByTestId('plate-more').first();
+		const partBadgeEl = async () => partBadge(await openSheetOf(rows(page).first()));
+		expect((await plateBadge.boundingBox())!.height).toBeGreaterThanOrEqual(44);
 		const overflow = () =>
 			page.evaluate(
 				() => document.documentElement.scrollWidth <= document.documentElement.clientWidth
 			);
 		expect(await overflow()).toBe(true);
 
-		for (const b of [plateBadge, partBadge]) {
+		for (const get of [async () => plateBadge, partBadgeEl]) {
+			const b = await get();
+			if (b !== plateBadge) expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(44);
 			await b.click();
 			const menu = page.getByTestId('status-menu');
 			await expect(menu).toBeVisible();
@@ -49,6 +51,7 @@ test.describe('touch', () => {
 			expect(await overflow()).toBe(true);
 			await page.keyboard.press('Escape');
 			await expect(menu).toBeHidden();
+			await closeSheets(page);
 		}
 		// Outside tap closes the menu.
 		await plateBadge.click();
@@ -66,11 +69,11 @@ test('a viewer sees plain badges: no button, no menu', async ({ page, browser })
 	const viewer = await joinViaInvite(browser, link, 'Vera Viewer', email);
 	const vp = viewer.page;
 	await vp.goto(`/builds/${buildId}/print`);
-	const plate = vp.locator('.group-head').getByTestId('plate-status').first();
+	const plate = vp.getByTestId('plate-status').first();
 	await expect(plate).toBeVisible();
 	expect(await plate.evaluate((el) => el.tagName)).toBe('SPAN');
 	await expect(plate).toHaveAttribute('data-status', 'To print');
-	await expect(vp.getByRole('button', { name: /status:.*Change status/ })).toHaveCount(0);
+	await expect(vp.getByTestId('plate-more')).toHaveCount(0);
 	await vp.goto(chapterUrl);
 	await expect(vp.getByTestId('next-up-card').first().getByTestId('plate-status')).toBeVisible();
 	await viewer.context.close();
@@ -109,8 +112,8 @@ test('shots: Print tab closed / menu open / dialog open, Files plate, landing Ne
 				const tag = `${w}-${scheme}`;
 				await page.goto(`/builds/${buildId}/print`);
 				await page.waitForLoadState('networkidle');
-				const badge = page.locator('.group-head').getByTestId('plate-status').first();
-				await expect(badge).toBeVisible();
+				await expect(page.getByTestId('plate-status').first()).toBeVisible();
+				const badge = page.getByTestId('plate-more').first();
 				await page.screenshot({ path: `${DIR}/print-closed-${tag}.png` });
 				await badge.click();
 				await expect(page.getByTestId('status-menu')).toBeVisible();

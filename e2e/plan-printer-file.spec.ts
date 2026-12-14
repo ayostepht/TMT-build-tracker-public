@@ -1,5 +1,5 @@
 import { expect, newClientContext, test } from './fixtures';
-import { invite, joinViaInvite, ownerWithBuild, uniqueEmail } from './helpers';
+import { invite, joinViaInvite, ownerWithBuild, setGroupBy, uniqueEmail } from './helpers';
 import { makeProjectThreeMf } from '../src/lib/server/threemf/fixtures';
 import type { Page } from '@playwright/test';
 
@@ -228,8 +228,7 @@ test('a typed time per printer shows on the plate and the Print tab; clearing re
 	// The Print tab's plate heading carries the same line.
 	await page.goto(`/builds/${buildId}/print`);
 	await settled(page);
-	const by = page.getByLabel('Group by');
-	if (await by.isVisible()) await by.selectOption('plate');
+	await setGroupBy(page, 'plate');
 	await expect(page.locator('#plate-1').getByTestId('plate-figure-line')).toContainText(
 		`1 h 45 min on ${p1s}`
 	);

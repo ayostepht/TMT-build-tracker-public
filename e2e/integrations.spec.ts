@@ -236,7 +236,13 @@ test('a link printer of each type and a manual printer are created through the U
 	await expect(manual.getByTestId('printer-manual')).toBeVisible();
 	await expect(manual.getByTestId('printer-progress')).toHaveCount(0);
 	await expect(manual).not.toContainText(/offline|connecting/i);
-	await expect(manual.getByTestId('printer-state')).not.toHaveClass(/ds-badge--(bad|warn)/);
+	await expect(manual.getByTestId('printer-state')).toHaveClass(/ds-state--todo/);
+	await expect(manual.getByTestId('printer-state')).not.toHaveClass(/ds-state--(bad|warn)/);
+	// Manage is a small button-link on the card.
+	await expect(manual.getByRole('link', { name: 'Manage', exact: true })).toHaveAttribute(
+		'href',
+		/\/integrations/
+	);
 	await page.getByTestId('printers-manage').click();
 	await expect(page).toHaveURL(/\/integrations$/);
 

@@ -1,5 +1,5 @@
 import { expect, test } from './fixtures';
-import { ownerWithBuild } from './helpers';
+import { ownerWithBuild, plateBlock } from './helpers';
 import { makeProjectThreeMf } from '../src/lib/server/threemf/fixtures';
 import type { Locator, Page } from '@playwright/test';
 
@@ -143,11 +143,7 @@ test('confirming records the prefilled split; plates keep their numbers', async 
 	}, buildId);
 	await page.goto(`/builds/${buildId}/print`);
 	await page.waitForLoadState('networkidle');
-	const row = (n: number) =>
-		page
-			.locator('.group')
-			.filter({ has: page.locator('.group-head', { hasText: new RegExp(`Plate ${n}(?!\\d)`) }) })
-			.locator(`.row[data-id="${SLUG}"]`);
+	const row = (n: number) => plateBlock(page, n).locator(`[data-id="${SLUG}"][data-s]`);
 	await expect(row(1).getByTestId('part-pieces')).toHaveText('0 of 4 pieces');
 	await expect(row(2).getByTestId('part-pieces')).toHaveText('0 of 5 pieces');
 });
