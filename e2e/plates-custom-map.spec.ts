@@ -1,5 +1,12 @@
 import { expect, test } from './fixtures';
-import { keepPrintedVisible, ownerWithBuild, plateBlock, setGroupBy } from './helpers';
+import {
+	keepPrintedVisible,
+	ownerWithBuild,
+	plateBlock,
+	setGroupBy,
+	shot,
+	SHOTS_ON
+} from './helpers';
 import { makeProjectThreeMf } from '../src/lib/server/threemf/fixtures';
 import type { Page } from '@playwright/test';
 
@@ -24,13 +31,13 @@ interface ViewJson {
 const view = async (page: Page, buildId: string) =>
 	(await (await page.request.get(`/api/builds/${buildId}/view`)).json()) as ViewJson;
 
-const shots = process.env.SHOTS_DIR;
-const shot = async (page: Page, name: string, width: number, height = 900) => {
-	if (!shots) return;
+const shots = 'plates-custom-map';
+const snap = async (page: Page, name: string, width: number, height = 900) => {
+	if (!SHOTS_ON) return;
 	const back = page.viewportSize() ?? { width: 390, height: 844 };
 	await page.setViewportSize({ width, height });
 	await page.waitForTimeout(300);
-	await page.screenshot({ path: `${shots}/${name}-${width}.png`, fullPage: false });
+	await shot(page, `${shots}/${name}-${width}.png`, { fullPage: false });
 	await page.setViewportSize(back);
 };
 
@@ -137,8 +144,8 @@ test('a plate of my file goes to my custom part at its file number', async ({ pa
 		el.scrollTop = el.scrollHeight;
 	});
 	await obj.scrollIntoViewIfNeeded();
-	await shot(page, 'review-dropdown', 390, 844);
-	await shot(page, 'review-dropdown', 1440);
+	await snap(page, 'review-dropdown', 390, 844);
+	await snap(page, 'review-dropdown', 1440);
 	await obj.locator('select').evaluate((el: HTMLSelectElement) => (el.size = 1));
 
 	// a second plate on the same custom part is refused, with a sentence, until it is fixed
@@ -187,8 +194,8 @@ test('a plate of my file goes to my custom part at its file number', async ({ pa
 			els.map((e) => /^Plate (\d+)/.exec(e.textContent ?? '')?.[1]).filter(Boolean)
 		);
 	expect(order).toEqual(['1', '2', '3']);
-	await shot(page, 'print-tab', 390, 844);
-	await shot(page, 'print-tab', 1440);
+	await snap(page, 'print-tab', 390, 844);
+	await snap(page, 'print-tab', 1440);
 });
 
 test("keep my plates: the custom part's plate learns time and grams in place", async ({ page }) => {

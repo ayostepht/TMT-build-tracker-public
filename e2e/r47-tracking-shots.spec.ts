@@ -1,10 +1,10 @@
 import { expect, test } from './fixtures';
-import { ownerWithBuild, rows } from './helpers';
+import { ownerWithBuild, rows, shot, SHOTS_ON } from './helpers';
 import { closeSheets, openSheetOf, partBadge } from './status-helpers';
 
 // r47 tracking UI: touch sizes on the Print tab (coarse pointer) and landing / Print tab shots with
-// and without a printer. Shots land in data/r47-shots-tracking/ (gitignored).
-const DIR = 'data/r47-shots-tracking';
+// and without a printer. Shots go to SHOTS_DIR/r47-shots-tracking (only with SHOTS_DIR set).
+const DIR = 'r47-shots-tracking';
 
 test.use({ hasTouch: true, isMobile: true });
 
@@ -22,6 +22,8 @@ test('print tab touch targets are >= 44px and the start pair reads clearly', asy
 		).organizationId;
 
 		const shots = async (tag: string) => {
+			// Picture work only; the viewport is 390 x 844 again afterwards, as it is before the call.
+			if (!SHOTS_ON) return;
 			for (const scheme of ['light', 'dark'] as const) {
 				await page.emulateMedia({ colorScheme: scheme });
 				for (const [w, h] of [
@@ -31,13 +33,10 @@ test('print tab touch targets are >= 44px and the start pair reads clearly', asy
 					await page.setViewportSize({ width: w, height: h });
 					await page.goto(chapterUrl);
 					await page.waitForLoadState('networkidle');
-					await page.screenshot({
-						path: `${DIR}/landing-${tag}-${w}-${scheme}.png`,
-						fullPage: true
-					});
+					await shot(page, `${DIR}/landing-${tag}-${w}-${scheme}.png`, { fullPage: true });
 					await page.goto(`/builds/${buildId}/print`);
 					await page.waitForLoadState('networkidle');
-					await page.screenshot({ path: `${DIR}/print-${tag}-${w}-${scheme}.png`, fullPage: true });
+					await shot(page, `${DIR}/print-${tag}-${w}-${scheme}.png`, { fullPage: true });
 				}
 			}
 			await page.setViewportSize({ width: 390, height: 844 });

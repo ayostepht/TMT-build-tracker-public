@@ -79,6 +79,16 @@ production values in a dev `.env`.
   also need different `E2E_PORT` and `E2E_DATABASE_URL` values; without `flock`, the
   orchestrator must not run two e2e-running agents at once.
 - Full suite only when asked; CI runs it on every pull request.
+- Screenshots are opt-in through one variable. A default run (local and CI) writes no picture files.
+  Set `SHOTS_DIR` (relative to the repo root, for example `data/shots`, which is gitignored, or an
+  absolute folder on your machine) and run the spec, for example
+  `SHOTS_DIR=data/shots flock /tmp/tmt-e2e.lock npx playwright test e2e/files-ux.spec.ts --reporter=line`;
+  each spec writes into its own sub-folder. Specs and tests that exist only for pictures skip
+  without it (the checks of the others run either way). Modifiers that only change a shots run:
+  `STAGE4_SHOTS=before|after` (phase folder, default `after`), `PICKER_TAG` and `PICKER_DARK`
+  (`picker-scroll.spec.ts`), `TIRE_SHOTS_W` and `TIRE_SHOTS_SCHEME` (`tire-counts-printer.spec.ts`).
+  A spec takes a picture with `shot(page, 'folder/name.png')` from `e2e/helpers.ts` and never
+  builds a path of its own or calls `.screenshot({ path })`.
 
 ## Real-file tests (optional, skip when unset)
 

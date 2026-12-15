@@ -1,0 +1,2 @@
+# Keep both sides' lines when merging the shared "Unreleased" list in CHANGELOG.md (check it by eye after a merge).
+/CHANGELOG.md merge=union

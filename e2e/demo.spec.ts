@@ -1,12 +1,12 @@
 import { expect, test } from './fixtures';
-import { openNav } from './helpers';
+import { openNav, shot, SHOTS_ON } from './helpers';
 import { withE2eDb } from './db';
 import type { Page } from '@playwright/test';
 
 // The demo sandbox: /demo starts a private, throwaway workspace with a sample build, no account.
 // Restrictions are enforced on the server, so most checks here call the API directly.
 
-const SHOTS = process.env.WAVE3_SHOTS;
+const SHOTS = 'wave3-demo';
 const settled = (page: Page) => page.waitForLoadState('networkidle');
 
 async function startDemo(page: Page): Promise<string> {
@@ -18,7 +18,7 @@ async function startDemo(page: Page): Promise<string> {
 }
 
 async function shots(page: Page, name: string) {
-	if (!SHOTS) return;
+	if (!SHOTS_ON) return;
 	for (const scheme of ['light', 'dark'] as const) {
 		await page.emulateMedia({ colorScheme: scheme });
 		for (const [w, h] of [
@@ -26,7 +26,7 @@ async function shots(page: Page, name: string) {
 			[1440, 900]
 		] as const) {
 			await page.setViewportSize({ width: w, height: h });
-			await page.screenshot({ path: `${SHOTS}/${name}-${w}-${scheme}.png`, fullPage: true });
+			await shot(page, `${SHOTS}/${name}-${w}-${scheme}.png`, { fullPage: true });
 		}
 	}
 }

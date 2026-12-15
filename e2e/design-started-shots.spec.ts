@@ -1,10 +1,10 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
-import { arrangeForCentauri, createBuild, ownerWithBuild } from './helpers';
+import { arrangeForCentauri, createBuild, ownerWithBuild, shot, SHOTS_ON } from './helpers';
 
 // Issue #56, design side: applying a design to a build that has started printing asks first.
-// Runs only with SHOTS_56=<dir> (screenshots go there); the functional checks run either way.
-const DIR = process.env.SHOTS_56;
+// Pictures only with SHOTS_DIR set (they go to SHOTS_DIR/design-started-shots); the functional checks run either way.
+const DIR = 'design-started-shots';
 
 async function api(page: Page, method: string, url: string, data?: unknown) {
 	const res = await page.request.fetch(url, { method, data });
@@ -42,7 +42,7 @@ async function startedBuild(
 }
 
 async function shots(page: Page, name: string) {
-	if (!DIR) return;
+	if (!SHOTS_ON) return;
 	for (const scheme of ['light', 'dark'] as const) {
 		await page.emulateMedia({ colorScheme: scheme });
 		for (const [w, h] of [
@@ -51,7 +51,7 @@ async function shots(page: Page, name: string) {
 		]) {
 			await page.setViewportSize({ width: w, height: h });
 			await page.waitForTimeout(300);
-			await page.screenshot({ path: `${DIR}/${name}-${w}-${scheme}.png` });
+			await shot(page, `${DIR}/${name}-${w}-${scheme}.png`);
 		}
 	}
 	await page.setViewportSize({ width: 1440, height: 900 });

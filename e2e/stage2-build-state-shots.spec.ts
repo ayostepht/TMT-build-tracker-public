@@ -1,11 +1,11 @@
 import { expect, test } from './fixtures';
-import { ownerWithBuild } from './helpers';
+import { ownerWithBuild, shot, SHOTS_ON } from './helpers';
 import { chooseStatus, loggablePlates, plateMenu, toPrintPlates } from './status-helpers';
 
 // Screenshots + content-share measurement for the Print tab and the Now card. Off unless
-// STAGE2_SHOTS=1 (files land in a gitignored folder).
-const SHOTS = '.playwright-mcp/stage2-build-state';
-test.skip(!process.env.STAGE2_SHOTS, 'screenshot run only');
+// SHOTS_DIR is set (pictures go to SHOTS_DIR/stage2-build-state).
+const SHOTS = 'stage2-build-state';
+test.skip(!SHOTS_ON, 'set SHOTS_DIR to write screenshots');
 
 test('Print tab and Now card screenshots; content share at 390 x 844', async ({ page }) => {
 	test.setTimeout(180_000);
@@ -31,7 +31,7 @@ test('Print tab and Now card screenshots; content share at 390 x 844', async ({ 
 		const f = page.getByTestId('print-filter-open');
 		const h = await f.evaluate((el) => (el as HTMLElement).getBoundingClientRect().height);
 		console.log(`FILTER BUTTON ${w}px height ${Math.round(h)}`);
-		await page.screenshot({ path: `${SHOTS}/print-toolbar-${w}.png` });
+		await shot(page, `${SHOTS}/print-toolbar-${w}.png`);
 	}
 	await page.setViewportSize({ width: 390, height: 844 });
 	await page.goto(`/builds/${buildId}/print`);
@@ -41,7 +41,7 @@ test('Print tab and Now card screenshots; content share at 390 x 844', async ({ 
 	await expect(page.getByRole('dialog')).toBeHidden();
 	await expect(page.getByTestId('printed-just-now').first()).toBeVisible();
 	await page.getByTestId('printed-just-now').first().scrollIntoViewIfNeeded();
-	await page.screenshot({ path: `${SHOTS}/print-just-printed-390.png` });
+	await shot(page, `${SHOTS}/print-just-printed-390.png`);
 
 	for (const scheme of ['light', 'dark'] as const) {
 		await page.emulateMedia({ colorScheme: scheme });
@@ -52,7 +52,7 @@ test('Print tab and Now card screenshots; content share at 390 x 844', async ({ 
 			await page.setViewportSize({ width: vp.width, height: vp.height });
 			await page.goto(`/builds/${buildId}/print`);
 			await page.waitForLoadState('networkidle');
-			await page.screenshot({ path: `${SHOTS}/print-${vp.tag}-${scheme}.png` });
+			await shot(page, `${SHOTS}/print-${vp.tag}-${scheme}.png`);
 			// scrolled: what stays pinned over the content
 			await page.evaluate(() => window.scrollTo(0, 500));
 			await page.waitForTimeout(200);
@@ -79,19 +79,19 @@ test('Print tab and Now card screenshots; content share at 390 x 844', async ({ 
 			console.log(
 				`PINNED ${vp.tag} ${scheme}: ${Math.round(pinned.h)}px of ${pinned.vh} -> content ${Math.round((1 - pinned.h / pinned.vh) * 100)}% ${JSON.stringify(pinned.rects.map((r) => [r.cls, Math.round(r.top), Math.round(r.bottom)]))}`
 			);
-			await page.screenshot({ path: `${SHOTS}/print-scrolled-${vp.tag}-${scheme}.png` });
+			await shot(page, `${SHOTS}/print-scrolled-${vp.tag}-${scheme}.png`);
 			await page.evaluate(() => window.scrollTo(0, 0));
 			if (vp.tag === 'phone') {
 				await page.getByTestId('print-filter-open').click();
 				await expect(page.getByRole('dialog', { name: 'Filter parts' })).toBeVisible();
-				await page.screenshot({ path: `${SHOTS}/print-filter-open-${vp.tag}-${scheme}.png` });
+				await shot(page, `${SHOTS}/print-filter-open-${vp.tag}-${scheme}.png`);
 				await page.getByRole('button', { name: 'Done' }).click();
 			}
 			await page.goto(`/builds/${buildId}`);
 			await expect(page.getByTestId('now-card').first()).toBeVisible();
 			await page.waitForLoadState('networkidle');
 			await page.getByTestId('now-card').first().scrollIntoViewIfNeeded();
-			await page.screenshot({ path: `${SHOTS}/now-card-${vp.tag}-${scheme}.png` });
+			await shot(page, `${SHOTS}/now-card-${vp.tag}-${scheme}.png`);
 		}
 	}
 });
@@ -117,7 +117,7 @@ test('compact Now card on the landing and overflow of the full card at 360', asy
 		await expect(card.getByTestId('now-details')).toBeVisible();
 		const box = await card.boundingBox();
 		console.log(`COMPACT ${w}px card height ${Math.round(box!.height)}`);
-		await page.screenshot({ path: `${SHOTS}/now-compact-${w}.png` });
+		await shot(page, `${SHOTS}/now-compact-${w}.png`);
 
 		await page.goto(`/builds/${buildId}`);
 		await page.waitForLoadState('networkidle');

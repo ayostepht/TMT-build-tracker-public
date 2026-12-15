@@ -1,12 +1,12 @@
 import { test } from './fixtures';
-import { ownerWithBuild } from './helpers';
+import { ownerWithBuild, shot, SHOTS_ON } from './helpers';
 
-// Visual regression guard for the Stage 4 design-system wave. Runs only with STAGE4_SHOTS=before|after
-// (screenshots land in the gitignored .playwright-mcp/stage4-design/<phase>/).
-const PHASE = process.env.STAGE4_SHOTS;
-const DIR = `.playwright-mcp/stage4-design/${PHASE}`;
+// Visual regression guard for the Stage 4 design-system wave. Runs only with SHOTS_DIR set
+// (pictures go to SHOTS_DIR/stage4-design/<phase>; STAGE4_SHOTS=before|after picks the phase, default after).
+const PHASE = process.env.STAGE4_SHOTS === 'before' ? 'before' : 'after';
+const DIR = `stage4-design/${PHASE}`;
 
-test.skip(!PHASE, 'set STAGE4_SHOTS=before|after');
+test.skip(!SHOTS_ON, 'set SHOTS_DIR to write screenshots');
 
 const SIZES = [
 	{ w: 390, h: 844 },
@@ -28,14 +28,14 @@ test('stage 4 design-system screenshots', async ({ page }) => {
 		await page.emulateMedia({ colorScheme: scheme });
 		for (const { w, h } of SIZES) {
 			await page.setViewportSize({ width: w, height: h });
-			const shot = async (name: string, full = false) => {
+			const snap = async (name: string, full = false) => {
 				await page.waitForTimeout(350);
-				await page.screenshot({ path: `${DIR}/${name}-${w}-${scheme}.png`, fullPage: full });
+				await shot(page, `${DIR}/${name}-${w}-${scheme}.png`, { fullPage: full });
 			};
 			await page.goto(`/builds/${buildId}/design`);
 			await page.waitForLoadState('networkidle');
 			await page.getByRole('tab', { name: 'Colors' }).click();
-			await shot('design', true);
+			await snap('design', true);
 			// swatch picker
 			await page
 				.locator('li.slot[data-role="primary"]')
@@ -43,40 +43,40 @@ test('stage 4 design-system screenshots', async ({ page }) => {
 				.first()
 				.click();
 			await page.getByTestId('swatch-picker').waitFor();
-			await shot('picker', true);
+			await snap('picker', true);
 			await page.getByTestId('swatch-picker').getByRole('button', { name: 'Done' }).click();
 			// parts tab
 			await page.getByRole('tab', { name: 'Parts' }).click();
-			await shot('parts', true);
+			await snap('parts', true);
 			// palettes
 			await page.getByRole('tab', { name: 'Palettes' }).click();
 			await page.getByTestId('readymade-toggle').locator('summary').click();
-			await shot('palettes', true);
+			await snap('palettes', true);
 			await page.locator('[data-palette="fire-truck"]').click();
 			await page.getByTestId('palette-bar').waitFor();
-			await shot('palettes-preview', true);
+			await snap('palettes-preview', true);
 			await page.goto('/designs');
 			await page.waitForLoadState('networkidle');
-			await shot('designs', true);
+			await snap('designs', true);
 			await page.goto('/studio');
 			await page.waitForLoadState('networkidle');
-			await shot('studio', true);
+			await snap('studio', true);
 			// screens I do not own that use app.css globals
 			await page.goto(`/builds/${buildId}`);
 			await page.waitForLoadState('networkidle');
-			await shot('x-overview', true);
+			await snap('x-overview', true);
 			await page.goto(`/builds/${buildId}/print`);
 			await page.waitForLoadState('networkidle');
-			await shot('x-print', true);
+			await snap('x-print', true);
 			await page.goto(`/builds/${buildId}/files`);
 			await page.waitForLoadState('networkidle');
-			await shot('x-files', true);
+			await snap('x-files', true);
 			await page.goto(`${chapterUrl}/printers`);
 			await page.waitForLoadState('networkidle');
-			await shot('x-printers', true);
+			await snap('x-printers', true);
 			await page.goto(chapterUrl);
 			await page.waitForLoadState('networkidle');
-			await shot('x-landing', true);
+			await snap('x-landing', true);
 		}
 	}
 	// login (signed out)
@@ -87,7 +87,7 @@ test('stage 4 design-system screenshots', async ({ page }) => {
 			await page.setViewportSize({ width: w, height: h });
 			await page.goto('/login');
 			await page.waitForLoadState('networkidle');
-			await page.screenshot({ path: `${DIR}/x-login-${w}-${scheme}.png` });
+			await shot(page, `${DIR}/x-login-${w}-${scheme}.png`);
 		}
 	}
 });

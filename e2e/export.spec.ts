@@ -1,13 +1,13 @@
 import { unzipSync, strFromU8 } from 'fflate';
 import { expect, test } from './fixtures';
-import { arrangeForCentauri, ownerWithBuild } from './helpers';
+import { arrangeForCentauri, ownerWithBuild, shot } from './helpers';
 import {
 	registerSyntheticGeometry,
 	removeSyntheticGeometry,
 	SYNTHETIC
 } from './print-geometry-helper';
 
-const SHOTS = 'data/shots-export';
+const SHOTS = 'shots-export';
 
 // The e2e DB is shared across specs; don't leave synthetic geometry behind for them.
 test.afterAll(() => removeSyntheticGeometry());
@@ -35,7 +35,7 @@ test('export for a slicer: no geometry, then a project 3MF per color and a plain
 	await expect(page.getByTestId('export-no-geometry')).toBeVisible();
 	await expect(page.getByTestId('export-no-geometry')).toContainText('No print geometry yet');
 	await page.getByTestId('export-card').scrollIntoViewIfNeeded();
-	await page.getByTestId('export-card').screenshot({ path: `${SHOTS}/export-no-geometry-390.png` });
+	await shot(page.getByTestId('export-card'), `${SHOTS}/export-no-geometry-390.png`);
 	const noGeo = await page.request.get(`/api/builds/${buildId}/export.3mf?flavor=orca`);
 	expect(noGeo.status()).toBe(409);
 
@@ -51,7 +51,7 @@ test('export for a slicer: no geometry, then a project 3MF per color and a plain
 	await expect(page.getByTestId('export-warnings')).toBeVisible(); // the other parts have no geometry
 	await expect(page.getByTestId('export-warnings')).toContainText('No print geometry');
 	await page.getByTestId('export-card').scrollIntoViewIfNeeded();
-	await page.getByTestId('export-card').screenshot({ path: `${SHOTS}/export-390.png` });
+	await shot(page.getByTestId('export-card'), `${SHOTS}/export-390.png`);
 
 	const preview = await (await page.request.get(`/api/builds/${buildId}/export/preview`)).json();
 	expect(preview.ready).toBe(true);
@@ -125,7 +125,7 @@ test('export for a slicer: no geometry, then a project 3MF per color and a plain
 	await page.getByTestId('export-plates').locator('input').first().check();
 	await expect(page.getByTestId('export-download')).toContainText('Download .3mf');
 	await page.getByTestId('export-card').scrollIntoViewIfNeeded();
-	await page.getByTestId('export-card').screenshot({ path: `${SHOTS}/export-plain-390.png` });
+	await shot(page.getByTestId('export-card'), `${SHOTS}/export-plain-390.png`);
 	const overflow = await page.evaluate(
 		() => document.documentElement.scrollWidth - document.documentElement.clientWidth
 	);
@@ -137,7 +137,7 @@ test('export for a slicer: no geometry, then a project 3MF per color and a plain
 	] as const) {
 		await page.setViewportSize({ width: w, height: h });
 		await page.getByTestId('export-card').scrollIntoViewIfNeeded();
-		await page.screenshot({ path: `${SHOTS}/${name}.png` });
+		await shot(page, `${SHOTS}/${name}.png`);
 	}
 });
 
@@ -179,7 +179,7 @@ test('a chosen MakeGood layout is followed by the export: same plates as the Pri
 	}
 	await expect(page.getByTestId('export-card')).not.toContainText('fresh arrangement');
 	await page.getByTestId('export-card').scrollIntoViewIfNeeded();
-	await page.getByTestId('export-card').screenshot({ path: `${SHOTS}/export-kit-layout-1440.png` });
+	await shot(page.getByTestId('export-card'), `${SHOTS}/export-kit-layout-1440.png`);
 	const res = await page.request.get(`/api/builds/${buildId}/export.3mf?flavor=orca`);
 	expect(res.status()).toBe(200);
 });

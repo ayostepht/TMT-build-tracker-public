@@ -1,11 +1,10 @@
 import { test, newClientContext } from './fixtures';
-import { ownerWithBuild, invite, signInAsAdmin } from './helpers';
+import { ownerWithBuild, invite, signInAsAdmin, shot, SHOTS_ON } from './helpers';
 
 // Visual guard for the Stage 4 third design-system wave (app shell). Runs only with
-// STAGE4C_SHOTS=1; files land in the gitignored .playwright-mcp/stage4c-app-shell/.
-const ON = !!process.env.STAGE4C_SHOTS;
-const DIR = '.playwright-mcp/stage4c-app-shell';
-test.skip(!ON, 'set STAGE4C_SHOTS=1');
+// SHOTS_DIR set (pictures go to SHOTS_DIR/stage4c-app-shell).
+const DIR = 'stage4c-app-shell';
+test.skip(!SHOTS_ON, 'set SHOTS_DIR to write screenshots');
 
 const SIZES = [
 	{ w: 390, h: 844 },
@@ -34,9 +33,9 @@ test('stage 4c shell screenshots', async ({ page }) => {
 		await page.emulateMedia({ colorScheme: scheme });
 		for (const { w, h } of SIZES) {
 			await page.setViewportSize({ width: w, height: h });
-			const shot = async (name: string, full = true) => {
+			const snap = async (name: string, full = true) => {
 				await page.waitForTimeout(350);
-				await page.screenshot({ path: `${DIR}/${name}-${w}-${scheme}.png`, fullPage: full });
+				await shot(page, `${DIR}/${name}-${w}-${scheme}.png`, { fullPage: full });
 			};
 			for (const [name, path] of [
 				['landing', chapterUrl],
@@ -49,7 +48,7 @@ test('stage 4c shell screenshots', async ({ page }) => {
 			] as const) {
 				await page.goto(path);
 				await page.waitForLoadState('networkidle');
-				await shot(name);
+				await snap(name);
 			}
 			// guide viewer (opened from the print toolbar)
 			await page.goto(`/builds/${buildId}/print`);
@@ -58,16 +57,16 @@ test('stage 4c shell screenshots', async ({ page }) => {
 			if (await guide.count()) {
 				await guide.first().click();
 				await page.getByRole('dialog').waitFor();
-				await shot('guide-viewer', false);
+				await snap('guide-viewer', false);
 				await page.keyboard.press('Escape');
 			}
 			// photo viewer, then the delete question over it
 			await page.goto(`/builds/${buildId}/finish`);
 			await page.waitForLoadState('networkidle');
 			await page.locator('.gallery .thumb').click();
-			await shot('photo-viewer', false);
+			await snap('photo-viewer', false);
 			await page.getByRole('button', { name: 'Delete' }).click();
-			await shot('photo-ask-over-viewer', false);
+			await snap('photo-ask-over-viewer', false);
 			await page.keyboard.press('Escape');
 			await page.keyboard.press('Escape');
 			// member removal dialog
@@ -77,7 +76,7 @@ test('stage 4c shell screenshots', async ({ page }) => {
 			await page.goto('/account');
 			await page.waitForLoadState('networkidle');
 			await page.getByTestId('delete-account-open').click();
-			await shot('account-delete-dialog', false);
+			await snap('account-delete-dialog', false);
 			await page.keyboard.press('Escape');
 		}
 	}
@@ -95,7 +94,7 @@ test('stage 4c admin screenshots', async ({ browser }) => {
 			await page.goto('/admin/templates');
 			await page.waitForLoadState('networkidle');
 			await page.waitForTimeout(350);
-			await page.screenshot({ path: `${DIR}/admin-${w}-${scheme}.png`, fullPage: true });
+			await shot(page, `${DIR}/admin-${w}-${scheme}.png`, { fullPage: true });
 		}
 	}
 });

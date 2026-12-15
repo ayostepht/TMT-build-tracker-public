@@ -1,5 +1,5 @@
 import { expect, test } from './fixtures';
-import { keepPrintedVisible, ownerWithBuild, row, setGroupBy } from './helpers';
+import { keepPrintedVisible, ownerWithBuild, row, setGroupBy, shot, SHOTS_ON } from './helpers';
 import { badgeOf, confirmWhere } from './status-helpers';
 import type { Locator, Page } from '@playwright/test';
 
@@ -24,18 +24,18 @@ import type { Locator, Page } from '@playwright/test';
  * (16 of 16, log asks the number). The job link, expected-confirm and one-print-at-a-time paths are
  * covered by src/lib/server/printers/jobs.copies.test.ts.
  *
- * Set TIRE_SHOTS_DIR to also write screenshots there (TIRE_SHOTS_W width, TIRE_SHOTS_SCHEME light|dark).
+ * Set SHOTS_DIR to also write screenshots (to SHOTS_DIR/tire-counts-printer; TIRE_SHOTS_W width, TIRE_SHOTS_SCHEME light|dark).
  */
 
 const TIRES = 'tires';
 const N = 16;
 const PLATE = 23;
-const SHOTS = process.env.TIRE_SHOTS_DIR;
+const SHOTS = 'tire-counts-printer';
 const SHOT_W = Number(process.env.TIRE_SHOTS_W ?? 1440);
 const SHOT_SCHEME = process.env.TIRE_SHOTS_SCHEME === 'dark' ? 'dark' : 'light';
 
 test.beforeEach(async ({ page }) => {
-	if (!SHOTS) return;
+	if (!SHOTS_ON) return;
 	await page.setViewportSize({ width: SHOT_W, height: SHOT_W < 600 ? 844 : 900 });
 	await page.emulateMedia({ colorScheme: SHOT_SCHEME });
 });
@@ -76,10 +76,10 @@ const count = (page: Page, kind: 'change' | 'log') =>
 	sheet(page, kind).getByTestId(`copies-pick-${kind}-count`);
 const card = (page: Page) => page.getByTestId('now-card').filter({ hasText: `Plate ${PLATE}` });
 
-async function shot(page: Page, name: string) {
-	if (!SHOTS) return;
+async function snap(page: Page, name: string) {
+	if (!SHOTS_ON) return;
 	await page.evaluate(() => document.fonts.ready);
-	await page.screenshot({ path: `${SHOTS}/${name}-${SHOT_W}-${SHOT_SCHEME}.png`, fullPage: true });
+	await shot(page, `${SHOTS}/${name}-${SHOT_W}-${SHOT_SCHEME}.png`, { fullPage: true });
 }
 
 /** Print tab grouped by plate (through the Filter sheet); returns the Tires row. */
@@ -117,11 +117,11 @@ test('Without a printer: Change… on the card, and finishing an all-tires print
 	}).toPass({ timeout: 15_000 });
 	await expect(count(page, 'change')).toHaveValue('3');
 	await count(page, 'change').fill('5');
-	await shot(page, 'stage4-overview-count-sheet');
+	await snap(page, 'stage4-overview-count-sheet');
 	await sheet(page, 'change').getByTestId('copies-pick-change-confirm').click();
 	await expect(card(page).getByTestId('now-pieces')).toContainText(`5 of ${N} pieces`);
 	expect((await view(page, buildId)).state[TIRES].printingComps).toEqual(first(5));
-	await shot(page, 'stage4-now-card-5-of-16');
+	await snap(page, 'stage4-now-card-5-of-16');
 
 	// A number was chosen: Printed goes straight to the log sheet, for exactly those 5.
 	await card(page).getByTestId('plate-log-result').click();
@@ -149,7 +149,7 @@ test('Without a printer: Change… on the card, and finishing an all-tires print
 	await expect(count(page, 'log')).toHaveValue('11');
 	await count(page, 'log').fill('4');
 	await expect(ask.getByTestId('copies-pick-log-confirm')).toHaveText('Log 4 of 11 tires…');
-	await shot(page, 'stage4-log-count-sheet');
+	await snap(page, 'stage4-log-count-sheet');
 	await ask.getByTestId('copies-pick-log-confirm').click();
 	const log2 = page.getByRole('dialog', { name: /Finish & log/ });
 	await expect(log2).toBeVisible();

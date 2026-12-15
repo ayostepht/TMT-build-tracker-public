@@ -6,17 +6,19 @@ import {
 	ownerWithBuild,
 	signUp,
 	uniqueEmail,
-	unknownWeightNotes
+	unknownWeightNotes,
+	shot,
+	SHOTS_ON
 } from './helpers';
 import type { Page } from '@playwright/test';
 
 /**
  * The build header shows one line of four facts (parts, time, filament, finish) on every build tab
  * (not on drafts), each a link to the Stats tab with the full sentence as its name; the "About this
- * build" tip repeats them. Screenshots go to HEADER_SHOTS when it is set.
+ * build" tip repeats them. Screenshots go to SHOTS_DIR/header-kpis when SHOTS_DIR is set.
  */
-const SHOTS = process.env.HEADER_SHOTS;
-test.use({ deviceScaleFactor: SHOTS ? 2 : 1 });
+const SHOTS = 'header-kpis';
+test.use({ deviceScaleFactor: SHOTS_ON ? 2 : 1 });
 const origin = (page: Page) => ({ origin: new URL(page.url()).origin });
 
 function day(back: number) {
@@ -69,8 +71,8 @@ async function seed(page: Page, buildId: string) {
 	});
 }
 
-const shot = async (page: Page, name: string) => {
-	if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png` });
+const snap = async (page: Page, name: string) => {
+	await shot(page, `${SHOTS}/${name}.png`);
 };
 
 test('build header: one line of four facts on every build tab, live, linking to Stats', async ({
@@ -129,9 +131,9 @@ test('build header: one line of four facts on every build tab, live, linking to 
 	const phoneTip = await openTip(page, 'About this build');
 	await expect(phoneTip).toContainText(hint);
 	await closeTip(page, phoneTip);
-	await shot(page, 'fresh-390-light');
+	await snap(page, 'fresh-390-light');
 	await page.setViewportSize({ width: 1440, height: 900 });
-	await shot(page, 'fresh-1440-light');
+	await snap(page, 'fresh-1440-light');
 
 	await seed(page, buildId);
 	await page.reload();
@@ -239,20 +241,20 @@ test('build header: one line of four facts on every build tab, live, linking to 
 		await page.setViewportSize({ width: w, height: h });
 		await page.emulateMedia({ colorScheme: scheme });
 		await page.waitForTimeout(150);
-		await shot(page, `seeded-${name}`);
+		await snap(page, `seeded-${name}`);
 		void scale;
 	}
 	await page.setViewportSize({ width: 390, height: 844 });
 	await page.emulateMedia({ colorScheme: 'light' });
 	await page.goto(`/builds/${buildId}/stats`);
 	await page.waitForLoadState('networkidle');
-	await shot(page, 'stats-390-light');
+	await snap(page, 'stats-390-light');
 	await page.goto(`/builds/${buildId}/design`);
 	await page.waitForLoadState('networkidle');
-	await shot(page, 'design-390-light');
+	await snap(page, 'design-390-light');
 	await page.setViewportSize({ width: 1440, height: 900 });
 	await page.waitForTimeout(150);
-	await shot(page, 'design-1440-light');
+	await snap(page, 'design-1440-light');
 });
 
 test('the filament fact drops the "no weight" hint once every part has a weight', async ({
@@ -326,20 +328,20 @@ test('drafts keep the simple header with no cards', async ({ page }) => {
 test.describe('large desktop at 150%', () => {
 	test.use({ viewport: { width: 1707, height: 900 }, deviceScaleFactor: 1.5 });
 	test('header at 2560 px wide, 150% scale', async ({ page }) => {
-		test.skip(!SHOTS, 'screenshots only');
+		test.skip(!SHOTS_ON, 'set SHOTS_DIR to write screenshots');
 		test.setTimeout(120_000);
 		const { buildId } = await ownerWithBuild(page, 'hdrxl');
 		await seed(page, buildId);
 		await page.goto(`/builds/${buildId}`);
 		await page.waitForLoadState('networkidle');
-		await shot(page, 'seeded-2560-150');
+		await snap(page, 'seeded-2560-150');
 	});
 });
 
 test.describe('workspace Stats builds table on a phone', () => {
 	test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 	test('scroll shadow strength', async ({ page }) => {
-		test.skip(!SHOTS, 'screenshots only');
+		test.skip(!SHOTS_ON, 'set SHOTS_DIR to write screenshots');
 		test.setTimeout(120_000);
 		const { buildId, chapterUrl } = await ownerWithBuild(page, 'hdrws');
 		await seed(page, buildId);
@@ -350,7 +352,7 @@ test.describe('workspace Stats builds table on a phone', () => {
 			const t = [...document.querySelectorAll('table')].pop();
 			t?.scrollIntoView({ block: 'center' });
 		});
-		await shot(page, 'workspace-stats-table-390');
+		await snap(page, 'workspace-stats-table-390');
 	});
 });
 

@@ -1,20 +1,29 @@
 import { expect, newClientContext, test } from './fixtures';
-import { createChapter, invite, signUp, startBuild, toSetupStep, uniqueEmail } from './helpers';
+import {
+	createChapter,
+	invite,
+	signUp,
+	startBuild,
+	toSetupStep,
+	uniqueEmail,
+	shot,
+	SHOTS_ON
+} from './helpers';
 
 // Fixes from the first-time-maker journey audit: invite dead ends, member errors, "Finish setup",
 // the wizard's phone layout, the demo start card and the feedback link.
 
-const SHOTS = process.env.JOURNEY_SHOTS;
+const SHOTS = 'journey-fixes';
 const PHONE = { width: 390, height: 844 };
 
-async function shot(page: import('@playwright/test').Page, name: string) {
-	if (!SHOTS) return;
+async function snap(page: import('@playwright/test').Page, name: string) {
+	if (!SHOTS_ON) return;
 	for (const [w, h] of [
 		[390, 844],
 		[1440, 900]
 	] as const) {
 		await page.setViewportSize({ width: w, height: h });
-		await page.screenshot({ path: `${SHOTS}/${name}-${w}.png`, fullPage: true });
+		await shot(page, `${SHOTS}/${name}-${w}.png`, { fullPage: true });
 	}
 	await page.setViewportSize(PHONE);
 }
@@ -33,7 +42,7 @@ test('invite page: wrong account can switch account (masked address); accepted s
 
 	// Why the email is asked for.
 	await expect(page.getByText('Nothing is emailed; you send the link yourself.')).toBeVisible();
-	await shot(page, 'members-invite');
+	await snap(page, 'members-invite');
 
 	// A different account opens the link.
 	const other = await newClientContext(browser);
@@ -47,7 +56,7 @@ test('invite page: wrong account can switch account (masked address); accepted s
 	expect(html).not.toContain(guestEmail);
 	await expect(op.getByRole('link', { name: 'Go to my builds' })).toBeVisible();
 	await op.setViewportSize(PHONE);
-	await shot(op, 'invite-wrong-account');
+	await snap(op, 'invite-wrong-account');
 	await op.getByTestId('invite-switch-account').click();
 	await expect(op).toHaveURL(new RegExp(`/login\\?redirect=${encodeURIComponent(path)}`));
 	await other.close();
@@ -61,7 +70,7 @@ test('invite page: wrong account can switch account (masked address); accepted s
 	await gp.goto(path);
 	await expect(gp.getByText('This invitation is accepted.')).toBeVisible();
 	await gp.setViewportSize(PHONE);
-	await shot(gp, 'invite-used');
+	await snap(gp, 'invite-used');
 	await gp.getByTestId('invite-go-team').click();
 	await expect(gp).toHaveURL(/\/teams\/[^/]+$/);
 	await guest.close();
@@ -83,7 +92,7 @@ test('invite page: wrong account can switch account (masked address); accepted s
 		'A team needs at least one owner. Make someone else an owner first.'
 	);
 	expect(await page.content()).not.toMatch(/organization/i);
-	await shot(page, 'members-error');
+	await snap(page, 'members-error');
 });
 
 test('"Finish setup" clears the setup state; step 3 does not overflow at 390 px', async ({
@@ -110,7 +119,7 @@ test('"Finish setup" clears the setup state; step 3 does not overflow at 390 px'
 		expect(m.navRight, `${tab} bar right edge`).toBeLessThanOrEqual(m.vw);
 	}
 	await page.getByRole('tab', { name: 'Colors' }).click();
-	await shot(page, 'wizard-step3');
+	await snap(page, 'wizard-step3');
 	for (const n of [4, 5]) {
 		await page.getByTestId('wizard-next').click();
 		await expect(page).toHaveURL(new RegExp(`step=${n}`));
@@ -118,7 +127,7 @@ test('"Finish setup" clears the setup state; step 3 does not overflow at 390 px'
 	}
 	await page.getByTestId('wizard-done').click();
 	await expect(page.getByTestId('setup-done')).toBeVisible();
-	await shot(page, 'wizard-done');
+	await snap(page, 'wizard-done');
 	// Leave by URL, not by "Open the build".
 	await page.goto(`/builds/${id}`);
 	await expect(page.getByTestId('header-kpis')).toBeVisible();
@@ -136,7 +145,7 @@ test('a second team with the same name needs a second press', async ({ page }) =
 	await expect(page.getByTestId('team-duplicate')).toContainText(
 		`You already have a team called ${name}`
 	);
-	await shot(page, 'create-team-duplicate');
+	await snap(page, 'create-team-duplicate');
 	await page.getByRole('button', { name: 'Create anyway' }).click();
 	await expect(page).toHaveURL(/\/teams\//);
 });
@@ -149,7 +158,7 @@ test('the demo start button is in the first phone viewport', async ({ page }) =>
 	expect(box).not.toBeNull();
 	expect(box!.y + box!.height).toBeLessThanOrEqual(PHONE.height);
 	expect(box!.width).toBeGreaterThan(PHONE.width - 80);
-	await shot(page, 'demo');
+	await snap(page, 'demo');
 });
 
 test('the feedback link is in the site footer and the app footer', async ({ page }) => {
@@ -162,5 +171,5 @@ test('the feedback link is in the site footer and the app footer', async ({ page
 	const app = page.getByTestId('app-footer').getByTestId('footer-feedback');
 	await expect(app).toHaveAttribute('href', /github\.com\/.+\/issues\/new/);
 	await expect(app).toHaveAttribute('rel', /noopener/);
-	await shot(page, 'app-footer');
+	await snap(page, 'app-footer');
 });

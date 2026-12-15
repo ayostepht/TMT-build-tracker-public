@@ -1,7 +1,7 @@
 import { expect, test } from './fixtures';
-import { ownerWithBuild } from './helpers';
+import { ownerWithBuild, shot } from './helpers';
 
-const SHOTS = 'data/shots-bed';
+const SHOTS = 'shots-bed';
 
 const noOverflow = (page: import('@playwright/test').Page) =>
 	page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
@@ -24,7 +24,7 @@ test('Setup Files step and Files tab picker: bed presets, light and dark, phone 
 			await page.getByTestId('plate-layout').selectOption({ label: 'Arrange for my bed' });
 			await expect(page.getByTestId('bed-preset-256x256')).toBeVisible();
 			await page.getByTestId('bed-picker').scrollIntoViewIfNeeded();
-			await page.screenshot({ path: `${SHOTS}/setup-print-${w}-${scheme}.png`, fullPage: false });
+			await shot(page, `${SHOTS}/setup-print-${w}-${scheme}.png`, { fullPage: false });
 			if (w === 390) expect(await noOverflow(page)).toBeLessThanOrEqual(0);
 
 			await page.goto(`/builds/${buildId}/files`);
@@ -33,7 +33,7 @@ test('Setup Files step and Files tab picker: bed presets, light and dark, phone 
 			await page.getByTestId('bed-custom').click();
 			await expect(page.getByTestId('bed-x')).toBeVisible();
 			await page.getByTestId('bed-picker').scrollIntoViewIfNeeded();
-			await page.screenshot({ path: `${SHOTS}/plates-${w}-${scheme}.png`, fullPage: false });
+			await shot(page, `${SHOTS}/plates-${w}-${scheme}.png`, { fullPage: false });
 			if (w === 390) expect(await noOverflow(page)).toBeLessThanOrEqual(0);
 		}
 	}

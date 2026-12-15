@@ -1,5 +1,5 @@
 import { expect, test } from './fixtures';
-import { ownerWithBuild, rows } from './helpers';
+import { ownerWithBuild, rows, shot } from './helpers';
 import { badgeOf, chooseStatus, closeSheets } from './status-helpers';
 import type { Page } from '@playwright/test';
 
@@ -7,9 +7,9 @@ import type { Page } from '@playwright/test';
 // checklist with an "anyway?" confirm, activity rows that carry grams and notes, and the team page
 // leading with what is printing. See docs/architecture.md (Build state) for the toast store.
 
-const SHOTS = process.env.TRACK_SHOTS ?? '';
-const shot = async (page: Page, name: string) => {
-	if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png` });
+const SHOTS = 'track-loop';
+const snap = async (page: Page, name: string) => {
+	await shot(page, `${SHOTS}/${name}.png`);
 };
 
 /** Logs the team page's Next up plate with grams and a note. Returns the plate number. */
@@ -50,7 +50,7 @@ test.describe('on a phone', () => {
 		await closeSheets(page);
 		await expect(page.locator('.toast')).toHaveCount(1);
 		const first = await page.locator('.toast').innerText();
-		await shot(page, 'toast-390-light');
+		await snap(page, 'toast-390-light');
 
 		await chooseStatus(await badgeOf(rows(page).nth(1)), 'Printing');
 		await closeSheets(page);
@@ -65,7 +65,7 @@ test.describe('on a phone', () => {
 		const toast = (await page.locator('.toast').boundingBox())!;
 		expect(toast.y + toast.height).toBeLessThanOrEqual(bar.y);
 		await page.emulateMedia({ colorScheme: 'dark' });
-		await shot(page, 'toast-390-dark');
+		await snap(page, 'toast-390-dark');
 	});
 
 	test('the sheet close button is a 44 px target', async ({ page }) => {
@@ -112,9 +112,9 @@ test.describe('on a phone', () => {
 			/\d parts? for this step (isn't|aren't) printed yet\. Mark it done anyway\?/
 		);
 		await expect(step).toHaveAttribute('data-done', 'false');
-		await shot(page, 'assembly-confirm-390-light');
+		await snap(page, 'assembly-confirm-390-light');
 		await page.emulateMedia({ colorScheme: 'dark' });
-		await shot(page, 'assembly-confirm-390-dark');
+		await snap(page, 'assembly-confirm-390-dark');
 
 		await ask.getByRole('button', { name: 'Not yet' }).click();
 		await expect(ask).toBeHidden();
@@ -144,9 +144,9 @@ test.describe('on a phone', () => {
 		const link = rows.locator('.alink').first();
 		expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44);
 		expect((await rows.first().boundingBox())!.height).toBeGreaterThanOrEqual(44);
-		await shot(page, 'activity-390-light');
+		await snap(page, 'activity-390-light');
 		await page.emulateMedia({ colorScheme: 'dark' });
-		await shot(page, 'activity-390-dark');
+		await snap(page, 'activity-390-dark');
 	});
 
 	test('the team page puts Now printing before the builds list', async ({ page }) => {
@@ -157,9 +157,9 @@ test.describe('on a phone', () => {
 		const top = (await page.getByTestId('landing-now').boundingBox())!.y;
 		const list = (await page.getByTestId('build-card').first().boundingBox())!.y;
 		expect(top).toBeLessThan(list);
-		await shot(page, 'team-390-light');
+		await snap(page, 'team-390-light');
 		await page.emulateMedia({ colorScheme: 'dark' });
-		await shot(page, 'team-390-dark');
+		await snap(page, 'team-390-dark');
 	});
 });
 
@@ -178,7 +178,7 @@ test('Now printing and Next up come before the builds list in the page', async (
 	});
 	expect(order).toEqual({ now: true, next: true });
 	await page.setViewportSize({ width: 1440, height: 900 });
-	await shot(page, 'team-1440-light');
+	await snap(page, 'team-1440-light');
 });
 
 test('logging a plate from the Now printing card raises no Svelte warnings', async ({ page }) => {
