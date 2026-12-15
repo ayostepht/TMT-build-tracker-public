@@ -14,6 +14,17 @@ repository was split off on 2026-11-19) is in the sibling repository,
 
 ## 2026-12
 
+- **Twenty-third deploy, 2026-12-15 21:20 UTC.** Image `sha-c2538d7` (= `latest`, `main`
+  c2538d7; digest `sha256:81fb8fc9…6d664d24fb`, CI run 49645415403): ports #114 to #125 of
+  the sibling's work after its 0.12.1 (filament refusal, phone touch targets and stand-ins;
+  option parts set to Not printing; the client API split; builds start with no filament on
+  hand and reprints are planned first across a workspace; the two wording and state
+  batches; the chair keeps the maker's camera; failed saves and the offline strip; the
+  masked invite hint; test tooling) and docs #126. No migration (journal 7 before and
+  after). A `pg_dump` and a tar of `/data` were taken just before; health, `/login` and
+  `/demo` answer 200 inside the container and from outside; 41 tables with identical row
+  counts before and after; the log is clean. Rollback: `sha-a6612b0`, no database restore
+  needed. Signed-in checks by the maintainer are open.
 - **Twenty-second deploy, 2026-12-15 01:49 UTC.** Image `sha-a6612b0` (= `latest`, `main`
   a6612b0; digest `sha256:136e34c2…ba7f38b4`, CI run 49380712495): ports of the sibling's
   work up to its 0.12.0: #106 (server and planner follow-ups), #107 (stand-in shapes in the

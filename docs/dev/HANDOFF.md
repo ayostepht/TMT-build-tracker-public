@@ -319,7 +319,10 @@ _Updated 2026-12-14 (the "Next step" section; "State" is older). Rewrite in plac
 
 ## Next step
 
-**Merged, not live** (`main` 72cbae1; ports from the sibling, no migration in any):
+**Live since the twenty-third deploy** (2026-12-15 21:20 UTC, image `sha-c2538d7`, `main`
+c2538d7, digest `sha256:81fb8fc9…6d664d24fb`; no migration, journal 7; rollback
+`sha-a6612b0` without a restore; see `docs/dev/CHANGELOG.md`). The maintainer approved the
+update; the signed-in checks listed below are open. Ports from the sibling in it:
 
 - **#114** (aa6127d; sibling #285, #287, #288, #291, #292): filament refusal, phone touch
   targets, custom-part stand-ins, queue stop.
@@ -346,7 +349,7 @@ _Updated 2026-12-14 (the "Next step" section; "State" is older). Rewrite in plac
   on the invite and sign-in pages (`server/invite-email.ts`); the mask shows the first
   letter also for two- and three-character local parts.
 
-To check on the live site after it is updated: the chair view stays put after a colour or
+To check on the live site, signed in: the chair view stays put after a colour or
 option change and "Reset view" frames the chair; a status change with the phone offline
 shows the toast, the strip and "Offline"; "Log result" sits above the camera on a phone; an
 invite link opened signed out shows the hint, a wrong account sees only the masked address;
@@ -355,17 +358,13 @@ first and "Next on …" and "Next up on …" agree.
 
 Not ported yet: the sibling's dependency update (#311) and its one Printers place (#312).
 
-0. **The live site runs `main` a6612b0** (twenty-second deploy, 2026-12-15 01:49 UTC, image
+0. **The twenty-second deploy put `main` a6612b0 live** (2026-12-15 01:49 UTC, image
    `sha-a6612b0`, digest `sha256:136e34c2…ba7f38b4`; migration `0006_plan_manual_pins`,
    journal 6 → 7, rehearsed first on a restored copy; rollback `sha-c808d08`, which runs on
    the migrated database without a restore; see `docs/dev/CHANGELOG.md`). The maintainer
    gave the go-ahead (2026-12-14: "Ready for hosted to go live when the UI refresh is
-   ready"; to the Unraid session: "You have my permission to go"). `main` is ahead of the
-   live site by twelve merged ports, #114 to #125 (`main` 72cbae1, 2026-12-15; none
-   carries a migration, journal stays 7), listed under "Merged, not live" below. They go
-   live only on the maintainer's word (2026-12-14: merge the ports, no update of the live
-   site until asked; 2026-12-15: wait until all of the day's ports are ready, which they
-   now are). **Checked by the maintainer signed in (2026-12-15: "All passed").** New since the twenty-first deploy (ports from the sibling):
+   ready"; to the Unraid session: "You have my permission to go"). The twenty-third deploy (above) has
+   since put `main` c2538d7 live; this item describes the twenty-second. **Checked by the maintainer signed in (2026-12-15: "All passed").** New since the twenty-first deploy (ports from the sibling):
    - **#106** (61cf5b9, port of the sibling's #248 to #251 and #253; no migration): Stats
      update at once after a new build, a rename, an account deletion, leaving or deleting a
      team (`noteWorkspaceChange`); the plan covers the rest of a plate when only some
