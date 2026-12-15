@@ -8,6 +8,7 @@ const api = vi.hoisted(() => ({
 }));
 vi.mock('#lib/client/api.ts', () => api);
 
+import { ApiError, NETWORK_SAVE_MESSAGE } from '#lib/client/api/core.ts';
 import { BuildCtx } from './build-context.svelte.ts';
 import { toasts } from './toast.svelte.ts';
 
@@ -52,7 +53,33 @@ describe('BuildCtx optimistic actions', () => {
 		expect(during).toBe('To print');
 		expect(ctx.view.state[slug].status).toBe('To print');
 		expect(ctx.error).toBe('You can only view this build.');
-		expect(toasts.items).toHaveLength(0);
+		// one failure toast, no Undo
+		expect(toasts.items).toHaveLength(1);
+		expect(toasts.items[0]).toMatchObject({ kind: 'error', text: 'You can only view this build.' });
+		expect(toasts.items[0].action).toBeUndefined();
+		expect(ctx.sync).toBe('connecting');
+	});
+
+	it('a network failure marks the connection off and raises one error toast', async () => {
+		api.setPartStatus.mockRejectedValue(new ApiError(NETWORK_SAVE_MESSAGE, 0, { code: 'network' }));
+		expect(await ctx.setPartStatus(slug, 'Printed')).toBe(false);
+		expect(ctx.sync).toBe('off');
+		expect(ctx.error).toBe(NETWORK_SAVE_MESSAGE);
+		expect(toasts.items.map((t) => [t.kind, t.text])).toEqual([['error', NETWORK_SAVE_MESSAGE]]);
+		expect(ctx.view.state[slug].status).toBe('To print');
+		// the same failure again does not stack a second toast
+		await ctx.setPartStatus(slug, 'Printed');
+		expect(toasts.items).toHaveLength(1);
+	});
+
+	it('a failed Undo keeps its toast, says so, and adds no second toast', async () => {
+		api.getView.mockImplementation(async () => ctx.view);
+		await ctx.setPartStatus(slug, 'Printed');
+		const t = toasts.items[0];
+		api.setPartStatus.mockRejectedValue(new ApiError(NETWORK_SAVE_MESSAGE, 0, { code: 'network' }));
+		const r = await t.action!.run();
+		expect(r).toBe('No connection. Undo did not save; try again.');
+		expect(toasts.items).toHaveLength(1);
 	});
 
 	it('offers Undo that restores the previous status', async () => {
@@ -108,5 +135,19 @@ describe('BuildCtx optimistic actions', () => {
 		expect(await ctx.setPartStatus(slug, 'To print')).toBe(true);
 		expect(api.setPartStatus).not.toHaveBeenCalled();
 		expect(toasts.items).toHaveLength(0);
+	});
+});
+
+describe('toasts', () => {
+	it('fail() keeps the toast, marks it as an error and restarts the timer', () => {
+		vi.useFakeTimers();
+		toasts.items = [];
+		const id = toasts.push('Started X', { label: 'Undo', run: () => {} }, 1000);
+		toasts.fail(id, 'Undo did not save: nope');
+		vi.advanceTimersByTime(5000);
+		expect(toasts.items[0]).toMatchObject({ kind: 'error', text: 'Undo did not save: nope' });
+		vi.advanceTimersByTime(30000);
+		expect(toasts.items).toHaveLength(0);
+		vi.useRealTimers();
 	});
 });

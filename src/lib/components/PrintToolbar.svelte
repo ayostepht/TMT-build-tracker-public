@@ -12,7 +12,7 @@
 	 * switch (`lead`) on the left; on the right a short summary of what narrows the list, the Filter
 	 * button and "Open build guide". The filters (filament, Hide printed, Printer, Group by) live in
 	 * one sheet behind the Filter button at every width, so the bar costs one line. The summary drops
-	 * out on phones; the button then carries the number of active filters.
+	 * out on phones; the button then says what is narrowed ("printed hidden", "2 on").
 	 */
 	let {
 		role,
@@ -76,6 +76,20 @@
 			.join(' · ')
 	);
 	const active = $derived((hide ? 1 : 0) + (role !== 'all' ? 1 : 0) + (printerName ? 1 : 0));
+	// Short words on the button (it must fit a 390 px bar): what is hidden or narrowed, or how many are on.
+	const activeLabel = $derived(
+		active > 1
+			? `${active} on`
+			: hide
+				? 'printed hidden'
+				: role !== 'all'
+					? 'one filament'
+					: printer === 'none'
+						? 'unplanned only'
+						: printerName
+							? 'one printer'
+							: ''
+	);
 </script>
 
 {#snippet controls(prefix: string)}
@@ -142,7 +156,7 @@
 		type="button"
 		data-testid="print-filter-open"
 		aria-haspopup="dialog"
-		onclick={() => (open = true)}>Filter{active ? ` · ${active}` : ''}</button
+		onclick={() => (open = true)}>Filter{activeLabel ? ` · ${activeLabel}` : ''}</button
 	>
 	<button class="btn sm ptb-guide" type="button" onclick={() => ctx.openGuide(null)}
 		>Open build guide</button

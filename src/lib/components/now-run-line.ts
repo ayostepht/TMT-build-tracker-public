@@ -76,7 +76,7 @@ export function runLineItems(i: RunLineInput): RunSeg[][] {
 	else if (i.gramsPerRun) {
 		const src =
 			i.gramsSource === 'bom'
-				? 'BOM'
+				? 'kit estimate'
 				: i.gramsSource === 'user'
 					? 'your entry'
 					: i.gramsSource === 'slice'

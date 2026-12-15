@@ -181,44 +181,47 @@
 		</button>
 		<div id={bodyId} class="cambody" hidden={collapsed}>
 			{#if !collapsed}
-				<div class="viewport">
-					{#if failed}
-						<div class="unavail" data-testid="camera-error">
-							<span>Camera unavailable</span>
-							<button class="btn sm" type="button" onclick={retry} data-testid="camera-retry"
-								>Retry</button
-							>
-						</div>
-					{:else if shown}
-						<button
-							class="zoom"
-							type="button"
-							onclick={open}
-							aria-label="Enlarge camera view: {name || 'printer'}"
+				{#if failed}
+					<!-- One quiet line, not a 16:9 box: keeps the Now card's actions on screen. -->
+					<div class="unavail" data-testid="camera-error">
+						<span>Camera unavailable</span>
+						<button class="btn sm" type="button" onclick={retry} data-testid="camera-retry"
+							>Retry</button
 						>
-							<img
-								src={shown}
-								alt={label}
-								data-testid="camera-img"
-								onload={() => (loaded = true)}
-								onerror={() => (failed = true)}
-							/>
-						</button>
-					{/if}
-					{#if !failed && !loaded}<span class="wait">Connecting…</span>{/if}
-				</div>
-				<div class="cambar">
-					<button
-						class="btn sm ghost"
-						type="button"
-						aria-pressed={live}
-						onclick={() => setLive(!live)}
-						data-testid="camera-live">{live ? 'Live: on' : 'Live'}</button
-					>
-					<span class="ds-state {live ? 'ds-state--run' : 'ds-state--todo'}"
-						>{live ? 'Streaming' : 'Updates every 5 s'}</span
-					>
-				</div>
+					</div>
+				{:else}
+					<div class="viewport">
+						{#if shown}
+							<button
+								class="zoom"
+								type="button"
+								onclick={open}
+								aria-label="Enlarge camera view: {name || 'printer'}"
+							>
+								<img
+									src={shown}
+									alt={label}
+									data-testid="camera-img"
+									onload={() => (loaded = true)}
+									onerror={() => (failed = true)}
+								/>
+							</button>
+						{/if}
+						{#if !loaded}<span class="wait">Connecting…</span>{/if}
+					</div>
+					<div class="cambar">
+						<button
+							class="btn sm ghost"
+							type="button"
+							aria-pressed={live}
+							onclick={() => setLive(!live)}
+							data-testid="camera-live">{live ? 'Live: on' : 'Live'}</button
+						>
+						<span class="ds-state {live ? 'ds-state--run' : 'ds-state--todo'}"
+							>{live ? 'Streaming' : 'Updates every 5 s'}</span
+						>
+					</div>
+				{/if}
 			{/if}
 		</div>
 	</div>
@@ -301,20 +304,22 @@
 		object-fit: contain;
 		display: block;
 	}
-	.wait,
-	.unavail {
+	.wait {
 		position: absolute;
 		inset: 0;
 		display: flex;
 		align-items: center;
 		justify-content: center;
-		gap: var(--sp-5);
 		color: #aab0c4; /* on the dark stage */
 		font-size: var(--fs-sm);
 		pointer-events: none;
 	}
 	.unavail {
-		pointer-events: auto;
+		display: flex;
+		align-items: center;
+		gap: var(--sp-5);
+		color: var(--muted);
+		font-size: var(--fs-sm);
 	}
 	.cambar {
 		display: flex;
@@ -350,6 +355,10 @@
 	@media (pointer: coarse) {
 		.camhead {
 			min-height: 44px;
+		}
+		.unavail .btn {
+			min-height: 44px;
+			min-width: 44px;
 		}
 		.camdlg-close {
 			min-height: 44px;

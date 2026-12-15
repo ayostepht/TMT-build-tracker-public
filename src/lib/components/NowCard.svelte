@@ -92,7 +92,9 @@
 	const slicerShown = $derived(item.slicerGrams);
 	const gramsHint = $derived(
 		item.gramsPerRun
-			? `${item.gramsSource === 'bom' ? 'BOM ' : item.gramsUnknown.length ? '≥ ' : ''}~${fmt(item.gramsPerRun)}`
+			? item.gramsSource === 'bom'
+				? `~${fmt(item.gramsPerRun)} g kit estimate`
+				: `${item.gramsUnknown.length ? '≥ ' : ''}~${fmt(item.gramsPerRun)}`
 			: 'g'
 	);
 	// Pace-adjusted when the time is the slicer's, learned or an estimate and no printer reports its own.
@@ -118,6 +120,19 @@
 		})
 	);
 	let editing = $state(false);
+	// A partial run, said out loud next to the actions (it used to hide behind the figures): what is on
+	// the printer and what Success / Failed will do with it (same rules as the log sheet and `logrun.ts`).
+	const partialNote = $derived.by(() => {
+		if (item.jobOnly) return '';
+		if (item.pieces.length) {
+			const x = item.pieces.length === 1 ? item.pieces[0] : null;
+			const which = x ? `${x.picked.length} of ${x.of} pieces are` : 'some pieces are';
+			return `Only ${which} printing. Success marks just those pieces printed and the rest stay to print; Failed flags the part for reprint.`;
+		}
+		if (item.subset && plate && item.parts.length < plate.parts.length)
+			return `Only ${item.parts.length} of ${plate.parts.length} parts are printing. Success marks those parts printed; Failed sends them back to reprint.`;
+		return '';
+	});
 	const status = $derived(plate ? plateStatusWord(ctx.view, plate) : 'Printing');
 	// "Plate 12 · Connectors"; a plate with no name of its own is just "Plate 12".
 	const named = $derived(item.name !== `Plate ${item.plate}`);
@@ -242,6 +257,10 @@
 			print was logged or taken off while it ran). Its progress is shown above; nothing needs
 			starting or finishing.
 		</p>
+	{/if}
+
+	{#if partialNote}
+		<p class="nc-row nc-note nc-partial" data-testid="now-partial">{partialNote}</p>
 	{/if}
 
 	{#if !item.jobOnly || (compact && plate)}
@@ -530,6 +549,21 @@
 	@media (max-width: 760px) {
 		.nc-acts {
 			justify-self: start;
+		}
+	}
+	/* Phones: the action row comes right after the title, above the printer status and camera, so
+	   "Log result" is not pushed under the bottom tab bar by a tall camera. */
+	@media (max-width: 760px) {
+		.nc {
+			display: flex;
+			flex-direction: column;
+		}
+		.nc-head {
+			order: -2;
+		}
+		.nc-partial,
+		.nc-ra {
+			order: -1;
 		}
 	}
 	/* Text-style link in the action row: no inline padding, so it lines up like the other text actions. */

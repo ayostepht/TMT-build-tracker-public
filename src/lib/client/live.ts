@@ -6,7 +6,7 @@ export interface BuildChangeEvent {
 }
 /** Minimum gap between resync refreshes. */
 export const RESYNC_THROTTLE_MS = 2000;
-export type LiveStatus = 'live' | 'reconnecting';
+export type LiveStatus = 'live' | 'reconnecting' | 'offline';
 
 /**
  * Subscribe to a build's server-sent events. EventSource reconnects by itself
@@ -39,9 +39,23 @@ export function subscribeBuild(
 		}
 	};
 	const canListen = typeof document !== 'undefined' && typeof window !== 'undefined';
+	const isOffline = () => typeof navigator !== 'undefined' && navigator.onLine === false;
+	const goOffline = () => opts.onStatus?.('offline');
+	// Back online: reopen the stream at once (do not wait for the 5 s retry) so `onopen` reports
+	// 'live' again and the resync runs.
+	const goOnline = () => {
+		if (closed) return;
+		if (!es || es.readyState !== EventSource.OPEN) {
+			clearTimeout(retry);
+			es?.close();
+			open();
+		} else opts.onStatus?.('live');
+		resync();
+	};
 	if (canListen) {
 		document.addEventListener('visibilitychange', resync);
-		window.addEventListener('online', resync);
+		window.addEventListener('online', goOnline);
+		window.addEventListener('offline', goOffline);
 		window.addEventListener('focus', resync);
 	}
 
@@ -62,7 +76,7 @@ export function subscribeBuild(
 			}
 		};
 		es.onerror = () => {
-			opts.onStatus?.('reconnecting');
+			opts.onStatus?.(isOffline() ? 'offline' : 'reconnecting');
 			// CLOSED means the browser gave up (e.g. 401/404 or server error): retry manually.
 			if (es && es.readyState === EventSource.CLOSED) {
 				es.close();
@@ -72,11 +86,13 @@ export function subscribeBuild(
 		};
 	};
 	open();
+	if (isOffline()) goOffline();
 	return () => {
 		closed = true;
 		if (canListen) {
 			document.removeEventListener('visibilitychange', resync);
-			window.removeEventListener('online', resync);
+			window.removeEventListener('online', goOnline);
+			window.removeEventListener('offline', goOffline);
 			window.removeEventListener('focus', resync);
 		}
 		clearTimeout(retry);

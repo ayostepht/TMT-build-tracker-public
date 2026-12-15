@@ -51,7 +51,7 @@ describe('describeActivity', () => {
 	it('build lifecycle', () => {
 		expect(say('build.create', { name: 'x' })).toBe('Steph started this build');
 		expect(say('build.update', { phase: 'printing', name: 'Mia' })).toBe(
-			'Steph renamed it to "Mia" and moved it to the printing phase'
+			'Steph renamed it to "Mia" and moved it to Printing'
 		);
 		expect(say('build.update', {})).toBe('Steph edited the build details');
 		expect(
@@ -234,7 +234,9 @@ describe('describeActivity', () => {
 		expect(say('filament.spools', { role: f.key, spools: 4.5 })).toBe(
 			`Steph set ${filamentLabel(f)} starting spools to 4.5 kg`
 		);
-		expect(say('filament.update', { role: f.key, hex: '#112233' })).toContain('#112233');
+		expect(say('filament.update', { role: f.key, hex: '#112233' })).toContain('changed the color');
+		expect(say('filament.update', { role: f.key, hex: '#112233' })).not.toContain('#112233');
+		expect(say('build.update', { phase: 'done' })).toBe('Steph moved it to Handed off');
 	});
 	it('falls back gracefully', () => {
 		expect(say('weird.kind', {}, null)).toBe('Someone made a change (weird.kind)');
