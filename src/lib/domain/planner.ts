@@ -28,6 +28,17 @@
  * horizon) are released once nothing else can be placed. A pin with no `pinPos` (the plain "pin to printer"
  * of the plan list) behaves as before: it only fixes the printer.
  *
+ * Reprint priority (maintainer, 2026-12-15): a unit with `reprintAt` (a plate waiting for a reprint after a
+ * failed print) is chosen before units not yet started, on a printer that can print it; several reprints go
+ * oldest failure first. It only reorders the AUTOMATIC units that are open on the printer being filled:
+ *  - a manual pin (`pinPos`) still takes its printer first, and a `pinAfter` unit still waits for its anchor,
+ *    so a reprint never jumps a hand-made order or an anchor chain;
+ *  - a plain pin (printer only) keeps its printer; the reprint rule then orders it like any other unit;
+ *  - eligibility is untouched (TPU refusals, bed, slots, preferences, print hours, filament on hand): a
+ *    reprint nobody can print is unplaced, one short of filament waits, one a printer refuses never goes there;
+ *  - across builds the build priority still decides first: reprints go first WITHIN each build's turn, and a
+ *    lower-priority build's non-reprint never gap-fills ahead of a higher-priority build's reprint.
+ *
  * Printer preferences (`PlannerPrinter.prefer`, see printer-prefs.ts): soft. A plate that matches a printer's
  * preferences scores `PREFER_SLACK_MS` better there, and a printer that does NOT match leaves the plate to a
  * matching printer that can finish it no more than `PREFER_SLACK_MS` later than itself; when the matching
@@ -90,9 +101,17 @@ export interface PlanUnit {
 	buildName?: string;
 	/** Build priority, 0 = first (default 0). */
 	priority?: number;
+	/**
+	 * Reprint priority: set on the next run of a plate with a part waiting for a reprint after a failed
+	 * print. The value is when that print failed (ms; `REPRINT_UNKNOWN_AT` when no failed run is known).
+	 */
+	reprintAt?: number;
 	/** Grams of each filament one run needs (absent or empty = unknown, never blocks). */
 	filaments?: UnitFilament[];
 }
+
+/** `PlanUnit.reprintAt` of a reprint with no known failure time: it goes after the dated ones. */
+export const REPRINT_UNKNOWN_AT = Number.MAX_SAFE_INTEGER;
 
 /** One filament a unit needs. `key` is the stock key (see `stockKeyOf` in plan-input.ts). */
 export interface UnitFilament {
@@ -567,6 +586,7 @@ export function planPrints(
 		}
 		open.sort(
 			(a, b) =>
+				(a.u.reprintAt ?? Infinity) - (b.u.reprintAt ?? Infinity) ||
 				a.score - b.score ||
 				b.sec - a.sec ||
 				Number(b.u.pinned === p.id) - Number(a.u.pinned === p.id) ||
@@ -593,6 +613,8 @@ export function planPrints(
 			chosen = open.find((o) => prio(o.u) === tiers[0])!;
 			for (const t of tiers.slice(1)) {
 				const best = open.find((o) => prio(o.u) === t)!;
+				// a reprint is not gap-filled past by a lower build's plate that is not a reprint
+				if (chosen.u.reprintAt != null && best.u.reprintAt == null) continue;
 				if (chosen.score - best.score > GAP_FILL_MS) chosen = best;
 			}
 		}
@@ -678,6 +700,39 @@ export function planPrints(
 		projectedFinish: projected,
 		complete: !unplaced.length && !beyond.length
 	};
+}
+
+/**
+ * Where each plate sits in the plan: its printer and its position among that printer's rows (0 = next), by the
+ * plate's earliest row. `buildId` is '' for the build the plan is for. The one reading of "what is next on a
+ * printer" that the chapter page card, the Print tab's Next up line and the Plan all share.
+ */
+export function plannedRanks(
+	plan: PlanResult
+): { buildId: string; plate: number; printerId: string; rank: number }[] {
+	const first = new Map<
+		string,
+		{ start: number; buildId: string; plate: number; printerId: string; rank: number }
+	>();
+	for (const l of plan.lanes)
+		l.rows.forEach((r, rank) => {
+			const k = `${r.buildId ?? ''}\u0001${r.plate}`;
+			const cur = first.get(k);
+			if (cur && cur.start <= r.start) return;
+			first.set(k, {
+				start: r.start,
+				buildId: r.buildId ?? '',
+				plate: r.plate,
+				printerId: l.printerId,
+				rank
+			});
+		});
+	return [...first.values()].map((x) => ({
+		buildId: x.buildId,
+		plate: x.plate,
+		printerId: x.printerId,
+		rank: x.rank
+	}));
 }
 
 const grams = (g: number) => `${Math.round(Math.max(0, g))} g`;

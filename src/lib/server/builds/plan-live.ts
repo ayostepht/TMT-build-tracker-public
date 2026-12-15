@@ -24,7 +24,7 @@
  * not pinned; the Plan screen is always right about itself.
  */
 import { combineStock } from '#lib/domain/plan-input.ts';
-import { planPrints } from '#lib/domain/planner.ts';
+import { planPrints, plannedRanks } from '#lib/domain/planner.ts';
 import type { Db } from '../db';
 import { getMemberActor } from '../printers/system';
 import { listPublic } from '../printers/store';
@@ -32,12 +32,19 @@ import { TtlMemo, PLAN_UNITS_TTL_MS, MAX_MEMO_ENTRIES, collectPlan } from './pla
 
 /** buildId -> plate number -> printer id. */
 export type LivePlanned = Map<string, Map<number, string>>;
+/** buildId -> plate number -> position among its printer's rows (0 = next): what "Next up" reads. */
+export type LiveRanks = Map<string, Map<number, number>>;
+/** The live plan's answer: each plate's printer and its place in that printer's queue. */
+export interface LiveResult {
+	printers: LivePlanned;
+	ranks: LiveRanks;
+}
 
 /** Created on first use: plan-units.ts and this file import each other. */
-let cache: TtlMemo<LivePlanned> | null = null;
-const memo = () => (cache ??= new TtlMemo<LivePlanned>(PLAN_UNITS_TTL_MS, MAX_MEMO_ENTRIES));
+let cache: TtlMemo<LiveResult> | null = null;
+const memo = () => (cache ??= new TtlMemo<LiveResult>(PLAN_UNITS_TTL_MS, MAX_MEMO_ENTRIES));
 /** Misses being computed right now, so concurrent requests for one workspace share one computation. */
-const inflight = new Map<string, Promise<LivePlanned>>();
+const inflight = new Map<string, Promise<LiveResult>>();
 
 /** Keys start with the workspace id (`TtlMemo` groups by it): one workspace's answer never reaches another. */
 const keyOf = (orgId: string) => `${orgId}\u0001live`;
@@ -53,8 +60,9 @@ export function clearLivePlan(orgId?: string): void {
 export const livePlanInflight = (): number => inflight.size;
 
 /** The plan's answer, or empty when there is nothing to plan or the computation failed. Never throws. */
-async function compute(db: Db, orgId: string, now: number): Promise<LivePlanned> {
+async function compute(db: Db, orgId: string, now: number): Promise<LiveResult> {
 	const out: LivePlanned = new Map();
+	const ranks: LiveRanks = new Map();
 	try {
 		const actor = await getMemberActor(db, orgId);
 		if (actor && (await listPublic(db, orgId)).some((p) => p.enabled)) {
@@ -63,43 +71,38 @@ async function compute(db: Db, orgId: string, now: number): Promise<LivePlanned>
 			if (c.units.length) {
 				const { stock, holds } = combineStock(c.stock, minute, 'UTC');
 				const plan = planPrints(c.units, c.printers, { now: minute, stock, holds });
-				const earliest = new Map<string, number>();
-				for (const l of plan.lanes)
-					for (const r of l.rows) {
-						if (!r.buildId) continue;
-						const k = `${r.buildId}\u0001${r.plate}`;
-						if ((earliest.get(k) ?? Infinity) <= r.start) continue;
-						earliest.set(k, r.start); // the plate's earliest run decides
-						let m = out.get(r.buildId);
-						if (!m) out.set(r.buildId, (m = new Map()));
-						m.set(r.plate, l.printerId);
-					}
+				for (const r of plannedRanks(plan)) {
+					if (!r.buildId) continue;
+					let m = out.get(r.buildId);
+					if (!m) out.set(r.buildId, (m = new Map()));
+					m.set(r.plate, r.printerId);
+					let k = ranks.get(r.buildId);
+					if (!k) ranks.set(r.buildId, (k = new Map()));
+					k.set(r.plate, r.rank);
+				}
 			}
 		}
 	} catch {
 		// A failing plan must not take every build view down: pins only until the answer expires (the
 		// same time a good answer lives). No id and no message: the error may carry either.
 		out.clear();
+		ranks.clear();
 		console.error('[tmt] live plan failed; showing pinned plates only');
 	}
-	return out;
+	return { printers: out, ranks };
 }
 
 /**
- * Which printer the live plan puts each plate on, for every active build of the workspace. Empty without
- * printers. `db` is the pool (never a transaction).
+ * The live plan for every active build of the workspace: which printer each plate is on and its place in that
+ * printer's queue. Empty without printers. `db` is the pool (never a transaction).
  */
-export function livePlannedPrinters(
-	db: Db,
-	orgId: string,
-	now: number = Date.now()
-): Promise<LivePlanned> {
+export function livePlan(db: Db, orgId: string, now: number = Date.now()): Promise<LiveResult> {
 	const key = keyOf(orgId);
 	const hit = memo().get(key, now);
 	if (hit) return Promise.resolve(hit);
 	const pending = inflight.get(key);
 	if (pending) return pending;
-	const p: Promise<LivePlanned> = compute(db, orgId, now).then((out) => {
+	const p: Promise<LiveResult> = compute(db, orgId, now).then((out) => {
 		// Still the registered computation? A clear (a mutation) in the meantime means it is stale.
 		if (inflight.get(key) === p) {
 			inflight.delete(key);
@@ -109,4 +112,22 @@ export function livePlannedPrinters(
 	});
 	inflight.set(key, p);
 	return p;
+}
+
+/** Which printer the live plan puts each plate on. */
+export async function livePlannedPrinters(
+	db: Db,
+	orgId: string,
+	now: number = Date.now()
+): Promise<LivePlanned> {
+	return (await livePlan(db, orgId, now)).printers;
+}
+
+/** Where the live plan puts each plate in its printer's queue (0 = next). */
+export async function livePlannedRanks(
+	db: Db,
+	orgId: string,
+	now: number = Date.now()
+): Promise<LiveRanks> {
+	return (await livePlan(db, orgId, now)).ranks;
 }

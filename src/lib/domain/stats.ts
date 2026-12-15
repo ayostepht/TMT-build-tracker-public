@@ -219,6 +219,8 @@ export interface FilamentUse {
 	haveG: number;
 	/** Grams missing when what is used plus what is left exceeds the stock; 0 otherwise. */
 	shortG: number;
+	/** Marked "Not on hand": never reported as short (`shortG` is 0). */
+	notOnHand: boolean;
 }
 
 /** Filament per color slot: kept, lost, still to print and on hand, in whole grams. */
@@ -235,7 +237,8 @@ export function filamentBreakdown(view: BuildView): FilamentUse[] {
 			lostG: Math.round(s?.lostG ?? 0),
 			toPrintG: Math.round(s?.need ?? 0),
 			haveG: Math.round(stockKg(f) * 1000),
-			shortG: Math.round(s?.shortByGrams ?? 0)
+			shortG: f.notOnHand ? 0 : Math.round(s?.shortByGrams ?? 0),
+			notOnHand: !!f.notOnHand
 		};
 	});
 }

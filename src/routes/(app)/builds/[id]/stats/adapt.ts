@@ -227,7 +227,8 @@ export function buildStats(view: BuildView, now: Date): BuildStats {
 
 	// ---- filament
 	const filUsed = fil.filter((f) => f.keptG + f.lostG + f.toPrintG > 0);
-	const short = filUsed.filter((f) => f.shortG > 0);
+	const short = filUsed.filter((f) => !f.notOnHand && f.shortG > 0);
+	const away = filUsed.filter((f) => f.notOnHand);
 	const filament: BuildStats['filament'] = filUsed.length
 		? {
 				title: 'Filament by colour',
@@ -237,7 +238,11 @@ export function buildStats(view: BuildView, now: Date): BuildStats {
 								? `, and ${short.length - 1} more colour${short.length > 2 ? 's' : ''} too`
 								: ''
 						}.`
-					: `${grams(useG)} used so far and ${grams(toPrintG)} still to print; your stock covers it.`,
+					: away.length
+						? `${grams(useG)} used so far and ${grams(toPrintG)} still to print; ${away[0].name} is not on hand${
+								away.length > 1 ? ` (and ${away.length - 1} more)` : ''
+							}.`
+						: `${grams(useG)} used so far and ${grams(toPrintG)} still to print; your stock covers it.`,
 				rows: filUsed.map((f) => {
 					const spare = f.haveG - f.keptG - f.lostG - f.toPrintG;
 					return {
@@ -249,7 +254,14 @@ export function buildStats(view: BuildView, now: Date): BuildStats {
 							{ value: f.toPrintG, tone: 'neutral' as const, label: 'to print' }
 						],
 						marker: { value: f.haveG, label: 'Stock' },
-						note: spare >= 0 ? `${grams(spare)} spare` : `short by ${grams(-spare)}`
+						// Not on hand is never "short"; no spools entered says so instead of a negative figure
+						note: f.notOnHand
+							? 'not on hand'
+							: f.haveG <= 0
+								? 'no spools entered'
+								: spare >= 0
+									? `${grams(spare)} spare`
+									: `short by ${grams(-spare)}`
 					};
 				}),
 				table: {

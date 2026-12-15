@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { makeView, run } from '#lib/domain/fixtures.ts';
+import type { BuildView } from '#lib/domain/types.ts';
 import { buildStats } from './adapt.ts';
 
 const NOW = new Date(2026, 10, 15, 12);
@@ -57,5 +58,31 @@ describe('build stats adapter', () => {
 		const bad = rows('red;background:url(x)');
 		expect(bad.length).toBeGreaterThan(0);
 		expect(bad.every((r) => r.swatch === undefined)).toBe(true);
+	});
+
+	describe('filament notes', () => {
+		const notes = (patch: (f: BuildView['filaments'][number]) => object) => {
+			const v = makeView();
+			const runs = [run({ plateNumber: 1, date: '2026-11-10', result: 'Success', hours: 5 })];
+			const f = buildStats(
+				{ ...v, runs, filaments: v.filaments.map((x) => ({ ...x, ...patch(x) })) },
+				NOW
+			).filament;
+			return f ?? { rows: [], summary: '' };
+		};
+		it('says "not on hand", never "short", for a colour marked Not on hand', () => {
+			const f = notes(() => ({ spools: 0, notOnHand: true }));
+			expect(f.rows.length).toBeGreaterThan(0);
+			for (const r of f.rows) expect(r.note).toBe('not on hand');
+			expect(f.summary).not.toMatch(/short/);
+		});
+		it('says "no spools entered" for 0 spools, with no negative figure', () => {
+			const f = notes(() => ({ spools: 0, spoolAdds: [], notOnHand: false }));
+			expect(f.rows.length).toBeGreaterThan(0);
+			for (const r of f.rows) {
+				expect(r.note).toBe('no spools entered');
+				expect(r.note).not.toMatch(/-|short/);
+			}
+		});
 	});
 });

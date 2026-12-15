@@ -287,3 +287,44 @@ describe('kept and lost, stock and what is left after a Partial', () => {
 		expect([t.keptHours, t.lostHours, t.loggedHours]).toEqual([5, 3, 8]);
 	});
 });
+
+describe('0 spools and Not on hand', () => {
+	const at = (spools: number, extra: Record<string, unknown> = {}) => {
+		const v = makeView();
+		return {
+			...v,
+			filaments: v.filaments.map((f) => ({ ...f, spools, spoolAdds: [], ...extra }))
+		} as BuildView;
+	};
+	it('with no stock entered, a colour is short by exactly what is left to print', () => {
+		const s = stat(at(0), 'primary');
+		expect(s.need).toBeGreaterThan(0);
+		expect(s.short).toBe(true);
+		expect(s.shortByGrams).toBeCloseTo(s.need);
+		expect(s.spareG).toBeCloseTo(-s.need);
+	});
+	it('prints already logged do not add to the shortfall of stock that was never entered', () => {
+		const v = at(0);
+		const plate = v.plates[0].number;
+		const logged: BuildView = { ...v, runs: [run({ plateNumber: plate, grams: 50 })] };
+		const s = stat(logged, 'primary');
+		expect(s.used).toBeGreaterThan(0);
+		expect(s.usedForSpare).toBe(0);
+		expect(s.shortByGrams).toBeCloseTo(s.need);
+		expect(s.shortByGrams).toBeGreaterThanOrEqual(0);
+	});
+	it('a colour marked Not on hand is Not on hand only, never also short', () => {
+		const s = stat(at(0, { notOnHand: true }), 'primary');
+		expect(s.notOnHand).toBe(true);
+		expect(s.short).toBe(false);
+		expect(s.shortByGrams).toBe(0);
+	});
+	it('a colour on hand with too little stays short; with enough it is neither', () => {
+		const a = stat(at(0.1), 'primary');
+		expect(a.notOnHand).toBe(false);
+		expect(a.short).toBe(true);
+		const b = stat(at(50), 'primary');
+		expect(b.short).toBe(false);
+		expect(b.shortByGrams).toBe(0);
+	});
+});

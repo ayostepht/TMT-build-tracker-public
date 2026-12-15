@@ -85,7 +85,8 @@ describe('createBuild', () => {
 		for (const r of d.roles) {
 			const f = view.filaments.find((x) => x.key === r.key)!;
 			expect([f.name, f.material, f.hex]).toEqual([r.name, r.material, r.hex]);
-			expect(f.spools).toBe(f.recommendedSpools);
+			expect(f.spools).toBe(0);
+			expect(f.recommendedSpools).toBeGreaterThan(0);
 		}
 		for (const [slug, role] of Object.entries(d.partRoles)) {
 			expect(view.parts.find((p) => p.slug === slug)!.role).toBe(role);
