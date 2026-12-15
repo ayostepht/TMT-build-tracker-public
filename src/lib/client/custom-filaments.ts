@@ -1,31 +1,35 @@
 // Browser side of a workspace's custom filaments.
+import { ApiError, call as baseCall } from './api/core.ts';
 import type { CustomFilament, CustomFilamentInput } from '#lib/domain/custom-filaments.ts';
 
-export class DuplicateError extends Error {
+/** A 409 whose body names the existing filament (`existingId`). */
+export class DuplicateError extends ApiError {
+	existingId: string;
 	constructor(
 		message: string,
-		public existingId: string
+		existingId: string,
+		status = 409,
+		body: Record<string, unknown> = {}
 	) {
-		super(message);
+		super(message, status, body);
+		this.name = 'DuplicateError';
+		this.existingId = existingId;
 	}
 }
 
 async function call<T>(method: string, url: string, body?: unknown): Promise<T> {
-	const res = await fetch(url, {
-		method,
-		headers: body === undefined ? undefined : { 'content-type': 'application/json' },
-		body: body === undefined ? undefined : JSON.stringify(body)
-	});
-	let data: { error?: string; existingId?: string } & Record<string, unknown> = {};
 	try {
-		data = await res.json();
-	} catch {
-		/* non-JSON error body */
+		return await baseCall<T>(method, url, body);
+	} catch (e) {
+		if (e instanceof ApiError && e.status === 409 && e.body.existingId)
+			throw new DuplicateError(
+				typeof e.body.error === 'string' ? e.message : 'Already exists',
+				String(e.body.existingId),
+				e.status,
+				e.body
+			);
+		throw e;
 	}
-	if (res.status === 409 && data.existingId)
-		throw new DuplicateError(data.error ?? 'Already exists', data.existingId);
-	if (!res.ok) throw new Error(data.error ?? `Request failed (${res.status})`);
-	return data as T;
 }
 
 export const listCustomFilaments = (organizationId: string) =>
