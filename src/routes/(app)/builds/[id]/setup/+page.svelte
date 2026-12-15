@@ -261,7 +261,7 @@
 						aria-label="Start from a saved or shared design"
 						data-testid="design-start-select"
 					>
-						<option value="">Start from a saved or shared design…</option>
+						<option value="">Start from a design…</option>
 						{#each data.designs as d (d.id)}
 							<option value={d.id}>{d.name}{d.mine ? ' (mine)' : ''}</option>
 						{/each}

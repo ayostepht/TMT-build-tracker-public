@@ -5,6 +5,7 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { BUILD_PHASES, type BuildPhase, type FilamentRole } from '#lib/domain/types.ts';
+	import { phaseLabel } from '#lib/domain/phase-labels.ts';
 	import { filamentLabel } from '#lib/domain/labels.ts';
 	import { updateBuild, updateFilament, deleteBuild } from '#lib/client/api.ts';
 	import { getBuildCtx } from '#lib/components/build-context.svelte.ts';
@@ -23,9 +24,13 @@
 	let deliveryDate = $derived(b.deliveryDate ?? '');
 	let phase = $derived<BuildPhase>(b.phase);
 	let saved = $state('');
+	let saving = $state(false);
+	let deleting = $state(false);
 
 	async function saveBuild(e: SubmitEvent) {
 		e.preventDefault();
+		if (saving) return;
+		saving = true;
 		const ok = await ctx.act(() =>
 			updateBuild(ctx.id, {
 				name: name.trim() || b.name,
@@ -35,6 +40,7 @@
 				phase
 			})
 		);
+		saving = false;
 		saved = ok ? 'Saved' : '';
 		setTimeout(() => (saved = ''), 2000);
 	}
@@ -50,8 +56,11 @@
 	let confirmText = $state('');
 	let trigger = $state<HTMLButtonElement>();
 	async function remove() {
-		if (confirmText !== b.name) return;
-		if (await ctx.act(() => deleteBuild(ctx.id))) await goto(resolve('/(app)/workspace'));
+		if (confirmText !== b.name || deleting) return;
+		deleting = true;
+		const ok = await ctx.act(() => deleteBuild(ctx.id));
+		if (ok) await goto(resolve('/(app)/workspace'));
+		else deleting = false;
 	}
 </script>
 
@@ -74,7 +83,7 @@
 			<label class="field"
 				>Phase
 				<select bind:value={phase} disabled={!ctx.canEdit}>
-					{#each BUILD_PHASES as p (p)}<option value={p}>{p}</option>{/each}
+					{#each BUILD_PHASES as p (p)}<option value={p}>{phaseLabel(p)}</option>{/each}
 				</select>
 			</label>
 			<label class="field"
@@ -101,7 +110,9 @@
 		</div>
 		{#if ctx.canEdit}
 			<div>
-				<button class="btn primary" type="submit">Save details</button>
+				<button class="btn primary" type="submit" disabled={saving} aria-busy={saving}
+					>{saving ? 'Saving…' : 'Save details'}</button
+				>
 				<span class="muted" role="status">{saved}</span>
 			</div>
 		{/if}
@@ -159,13 +170,19 @@
 				>Choose the kit files, options, colors and printer again, step by step.</InfoTip
 			>
 		</div>
-		<div>
-			<a
-				class="btn"
-				href={resolve('/(app)/builds/[id]/setup', { id: ctx.id })}
-				data-testid="rerun-setup">Open the setup steps</a
-			>
-		</div>
+		{#if ctx.canEdit}
+			<div>
+				<a
+					class="btn"
+					href={resolve('/(app)/builds/[id]/setup', { id: ctx.id })}
+					data-testid="rerun-setup">Open the setup steps</a
+				>
+			</div>
+		{:else}
+			<p class="muted" data-testid="setup-readonly-note">
+				Only editors and owners can change the setup.
+			</p>
+		{/if}
 	</section>
 
 	<MoveToChapter />
@@ -210,8 +227,9 @@
 						<button
 							class="btn danger solid"
 							type="button"
-							disabled={confirmText !== b.name}
-							onclick={remove}>Delete forever</button
+							disabled={confirmText !== b.name || deleting}
+							aria-busy={deleting}
+							onclick={remove}>{deleting ? 'Deleting…' : 'Delete forever'}</button
 						>
 						<button
 							class="btn"
@@ -222,6 +240,8 @@
 				</div>
 			{/if}
 		</section>
+	{:else}
+		<p class="muted" data-testid="delete-owner-note">Only an owner can delete this build.</p>
 	{/if}
 {/if}
 

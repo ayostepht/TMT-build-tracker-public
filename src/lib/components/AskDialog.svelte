@@ -18,7 +18,7 @@
 				onclick={() => q.resolve(false)}>{q.cancelLabel}</button
 			>
 			<button
-				class="btn primary"
+				class="btn {q.danger ? 'danger solid' : 'primary'}"
 				type="button"
 				data-testid="ask-confirm"
 				onclick={() => q.resolve(true)}>{q.confirmLabel}</button

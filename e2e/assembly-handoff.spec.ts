@@ -280,7 +280,7 @@ test('handoff: fill the form, mark handed off, and the summary leaves the contac
 	await expect(page.getByTestId('ask-cancel')).not.toBeFocused();
 	await page.getByTestId('ask-confirm').click();
 	await expect(page.getByRole('heading', { name: 'Handed off' })).toBeVisible();
-	await expect(page.getByTestId('build-phase')).toHaveText('done');
+	await expect(page.getByTestId('build-phase')).toHaveText('Handed off');
 	await page.goto(`/builds/${buildId}/activity`);
 	await expect(page.locator('.activity')).toContainText(
 		'marked the chair as handed off to Riverside Clinic'

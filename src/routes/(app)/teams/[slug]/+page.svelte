@@ -2,6 +2,7 @@
 	import Icon from '#lib/components/Icon.svelte';
 	import { resolve } from '$app/paths';
 	import LandingBoard from '#lib/components/landing/LandingBoard.svelte';
+	import { phaseLabel } from '#lib/domain/phase-labels.ts';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -15,7 +16,7 @@
 		<a class="bl-link" href={resolve('/(app)/builds/[id]', { id: b.id })}>{b.name}</a>
 		<span class="bl-go" aria-hidden="true"><Icon name="chevron" size={18} /></span>
 		<div class="bl-meta">
-			<span class="ds-badge ds-badge--sm">{b.phase}</span>
+			<span class="ds-badge ds-badge--sm">{phaseLabel(b.phase)}</span>
 			<span class="bl-prog">{b.progress}% printed ({b.printed}/{b.total})</span>
 			{#if b.deliveryDate}<span class="bl-prog">Due {b.deliveryDate}</span>{/if}
 			{#if b.setupStep !== null && canEdit}
