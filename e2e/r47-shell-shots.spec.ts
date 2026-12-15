@@ -1,9 +1,9 @@
 import { test } from './fixtures';
-import { ownerWithBuild } from './helpers';
+import { ownerWithBuild, shot, SHOTS_ON } from './helpers';
 
-test.skip(!process.env.R47_SHOTS, 'set R47_SHOTS=1');
+test.skip(!SHOTS_ON, 'set SHOTS_DIR to write screenshots');
 
-const OUT = 'data/r47-shots-shell';
+const OUT = 'r47-shots-shell';
 
 for (const [w, h] of [
 	[390, 844],
@@ -16,18 +16,18 @@ for (const [w, h] of [
 			await page.emulateMedia({ colorScheme: scheme });
 			await page.goto(`/builds/${buildId}`);
 			await page.waitForLoadState('networkidle');
-			await page.screenshot({ path: `${OUT}/overview-${w}-${scheme}.png`, fullPage: true });
+			await shot(page, `${OUT}/overview-${w}-${scheme}.png`, { fullPage: true });
 			if (w === 390) {
 				await page.getByTestId('filament-tile').first().getByRole('button').click();
-				await page.screenshot({ path: `${OUT}/overview-${w}-${scheme}-open.png`, fullPage: true });
+				await shot(page, `${OUT}/overview-${w}-${scheme}-open.png`, { fullPage: true });
 			}
 		}
 		await page.emulateMedia({ colorScheme: 'light' });
 		await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-		await page.screenshot({ path: `${OUT}/footer-build-${w}.png` });
+		await shot(page, `${OUT}/footer-build-${w}.png`);
 		await page.goto('/builds');
 		await page.waitForLoadState('networkidle');
 		await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-		await page.screenshot({ path: `${OUT}/footer-builds-${w}.png` });
+		await shot(page, `${OUT}/footer-builds-${w}.png`);
 	});
 }

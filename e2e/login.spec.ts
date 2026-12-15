@@ -1,11 +1,11 @@
 import { expect, test } from './fixtures';
-import { signUp, uniqueEmail } from './helpers';
+import { signUp, uniqueEmail, shot, SHOTS_ON } from './helpers';
 import type { Page } from '@playwright/test';
 
 // The SSO-only login page. The e2e server has only the (dummy) Google app configured; no spec
 // reaches a real provider: the request to Google's authorization page is intercepted.
 
-const SHOTS = process.env.WAVE3_SHOTS;
+const SHOTS = 'wave3-login';
 const settled = (page: Page) => page.waitForLoadState('networkidle');
 
 test('login: one button per enabled provider, no password field, demo and legal links', async ({
@@ -22,7 +22,7 @@ test('login: one button per enabled provider, no password field, demo and legal 
 	await expect(page.getByTestId('terms-link')).toHaveAttribute('href', '/terms');
 	await expect(page.getByTestId('privacy-link')).toHaveAttribute('href', '/privacy');
 	await expect(page.locator('main')).toContainText('creates your account');
-	if (SHOTS)
+	if (SHOTS_ON)
 		for (const scheme of ['light', 'dark'] as const) {
 			await page.emulateMedia({ colorScheme: scheme });
 			for (const [w, h] of [
@@ -30,7 +30,7 @@ test('login: one button per enabled provider, no password field, demo and legal 
 				[1440, 900]
 			] as const) {
 				await page.setViewportSize({ width: w, height: h });
-				await page.screenshot({ path: `${SHOTS}/login-${w}-${scheme}.png`, fullPage: true });
+				await shot(page, `${SHOTS}/login-${w}-${scheme}.png`, { fullPage: true });
 			}
 		}
 });

@@ -1,8 +1,15 @@
-import { mkdirSync } from 'node:fs';
 import { expect, test } from './fixtures';
-import { createChapter, invite, joinViaInvite, signUp, uniqueEmail } from './helpers';
+import {
+	createChapter,
+	invite,
+	joinViaInvite,
+	signUp,
+	uniqueEmail,
+	SHOTS_ON,
+	shot
+} from './helpers';
 
-const SHOTS = process.env.TLD_SHOTS;
+const SHOTS = 'team-leave-delete';
 
 /** Invites `email` as `role` and joins in a new browser context. */
 async function addMember(
@@ -183,48 +190,42 @@ test('phone layout: leave and delete sections do not overflow', async ({ page, b
 		await page.getByTestId('leave-heir').selectOption({ index: 1 });
 		await expect(page.getByTestId('delete-team-section')).toBeVisible();
 		expect(await overflow()).toBeLessThanOrEqual(0);
-		if (SHOTS) {
-			mkdirSync(SHOTS, { recursive: true });
-			await page.getByTestId('leave-section').screenshot({ path: `${SHOTS}/leave-picker-390.png` });
-			await page
-				.getByTestId('delete-team-section')
-				.screenshot({ path: `${SHOTS}/delete-card-390.png` });
+		if (SHOTS_ON) {
+			await shot(page.getByTestId('leave-section'), `${SHOTS}/leave-picker-390.png`);
+			await shot(page.getByTestId('delete-team-section'), `${SHOTS}/delete-card-390.png`);
 		}
 		await page.getByTestId('delete-team-open').click();
 		await expect(page.getByTestId('delete-team-dialog')).toBeVisible();
 		expect(await overflow()).toBeLessThanOrEqual(0);
-		if (SHOTS) await page.screenshot({ path: `${SHOTS}/delete-dialog-390.png` });
+		if (SHOTS_ON) await shot(page, `${SHOTS}/delete-dialog-390.png`);
 		await page.getByRole('button', { name: 'Cancel' }).click();
 		await page.getByTestId('leave-open').click();
 		await expect(page.getByTestId('leave-dialog')).toBeVisible();
 		expect(await overflow()).toBeLessThanOrEqual(0);
-		if (SHOTS) await page.screenshot({ path: `${SHOTS}/leave-dialog-390.png` });
+		if (SHOTS_ON) await shot(page, `${SHOTS}/leave-dialog-390.png`);
 	} finally {
 		await ed.context.close();
 	}
 });
 
 test('screenshots at 1440 px', async ({ page, browser }) => {
-	test.skip(!SHOTS, 'set TLD_SHOTS to a folder to take screenshots');
+	test.skip(!SHOTS_ON, 'set SHOTS_DIR to write screenshots');
 	await page.setViewportSize({ width: 1440, height: 900 });
 	const team = await newTeam(page, 'shots');
 	const ed = await addMember(browser, page, team.url, 'Edie Editor', 'editor');
 	try {
-		mkdirSync(SHOTS!, { recursive: true });
 		await page.goto(`${team.url}/members`);
 		await page.waitForLoadState('networkidle');
-		await page.screenshot({ path: `${SHOTS}/members-1440.png`, fullPage: true });
+		await shot(page, `${SHOTS}/members-1440.png`, { fullPage: true });
 		await page.getByTestId('leave-heir').selectOption({ index: 1 });
-		await page.getByTestId('leave-section').screenshot({ path: `${SHOTS}/leave-picker-1440.png` });
+		await shot(page.getByTestId('leave-section'), `${SHOTS}/leave-picker-1440.png`);
 		await page.getByTestId('delete-team-open').click();
-		await page.screenshot({ path: `${SHOTS}/delete-dialog-1440.png` });
+		await shot(page, `${SHOTS}/delete-dialog-1440.png`);
 		await page.getByRole('button', { name: 'Cancel' }).click();
 		await ed.page.goto(`${team.url}/members`);
 		await ed.page.waitForLoadState('networkidle');
 		await ed.page.setViewportSize({ width: 1440, height: 900 });
-		await ed.page
-			.getByTestId('leave-section')
-			.screenshot({ path: `${SHOTS}/leave-plain-1440.png` });
+		await shot(ed.page.getByTestId('leave-section'), `${SHOTS}/leave-plain-1440.png`);
 	} finally {
 		await ed.context.close();
 	}

@@ -1,8 +1,8 @@
 import { expect, newClientContext, test } from './fixtures';
-import { openNav, ownerWithBuild, signUp, startBuild, uniqueEmail } from './helpers';
+import { openNav, ownerWithBuild, signUp, startBuild, uniqueEmail, shot } from './helpers';
 import { registerSyntheticGeometry, removeSyntheticGeometry } from './print-geometry-helper';
 
-const SHOTS = 'data/shots-ia';
+const SHOTS = 'shots-ia';
 
 // The e2e DB is shared across specs; don't leave synthetic geometry behind for them.
 test.afterAll(() => removeSyntheticGeometry());
@@ -34,7 +34,7 @@ test('new build walks the setup wizard: template, options, colors, files, export
 		'PDF: assembly guide pictures (optional)'
 	])
 		await expect(page.getByText(line)).toBeVisible();
-	await page.screenshot({ path: `${SHOTS}/wizard-step1-template.png`, fullPage: true });
+	await shot(page, `${SHOTS}/wizard-step1-template.png`, { fullPage: true });
 
 	// Leaving and coming back: Overview offers to continue.
 	await page.goto(`/builds/${id}`);
@@ -92,7 +92,7 @@ test('new build walks the setup wizard: template, options, colors, files, export
 	await page.getByTestId('arrange-bed').click();
 	await expect(page.getByTestId('layout-name')).toContainText('Arranged for');
 	await expect(page.getByTestId('plate-diagram').first()).toBeVisible();
-	await page.screenshot({ path: `${SHOTS}/wizard-step4-print.png`, fullPage: false });
+	await shot(page, `${SHOTS}/wizard-step4-print.png`, { fullPage: false });
 
 	// Done steps can be revisited from the step bar.
 	await page.getByTestId('setup-step-2').click();
@@ -111,7 +111,7 @@ test('new build walks the setup wizard: template, options, colors, files, export
 	await page.reload();
 	await expect(page.getByTestId('export-count')).toBeVisible();
 	await expect(page.getByTestId('export-download')).toBeVisible();
-	await page.screenshot({ path: `${SHOTS}/wizard-step5-export.png`, fullPage: false });
+	await shot(page, `${SHOTS}/wizard-step5-export.png`, { fullPage: false });
 
 	// Finish: the Done screen, then the build's Overview without the continue banner.
 	await page.getByTestId('wizard-done').click();
@@ -146,7 +146,7 @@ test('"Upload your own files" makes a workspace-owned copy of the kit', async ({
 	expect(own.build.templateOwned).toBe(true);
 	expect(own.build.templateId).not.toBe(before.build.templateId);
 	expect(own.parts).toHaveLength(before.parts.length);
-	await page.screenshot({ path: `${SHOTS}/wizard-step1-own-files.png`, fullPage: true });
+	await shot(page, `${SHOTS}/wizard-step1-own-files.png`, { fullPage: true });
 
 	// Import rights: the owner passes the guard for their copy (a junk file is a 400, not a 404);
 	// the built-in kit stays site-admin only and outsiders get a 404 on the copy.
@@ -298,7 +298,7 @@ test('navigation: Builds menu, back to the build on phones, chapter tabs', async
 	await expect(menu).toContainText('Test chair');
 	await expect(menu.getByTestId('all-builds')).toBeVisible();
 	await expect(menu.getByTestId('menu-new-build')).toBeVisible();
-	await page.screenshot({ path: `${SHOTS}/nav-builds-menu-390.png` });
+	await shot(page, `${SHOTS}/nav-builds-menu-390.png`);
 	await page.getByTestId('builds-menu').click();
 	await expect(page.getByRole('banner').getByTestId('nav-printers')).toBeVisible();
 	await expect(page.getByRole('banner').getByTestId('nav-designs')).toBeVisible();

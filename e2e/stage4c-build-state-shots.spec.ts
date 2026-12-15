@@ -1,12 +1,11 @@
 import { test } from './fixtures';
-import { ownerWithBuild, rows, setGroupBy } from './helpers';
+import { ownerWithBuild, rows, setGroupBy, shot, SHOTS_ON } from './helpers';
 import { loggablePlates, plateMenu } from './status-helpers';
 
 // Visual guard for the Stage 4 third design-system wave (build state). Runs only with
-// STAGE4C_SHOTS=1; files land in the gitignored .playwright-mcp/stage4c-build-state/.
-const ON = !!process.env.STAGE4C_SHOTS;
-const DIR = '.playwright-mcp/stage4c-build-state';
-test.skip(!ON, 'set STAGE4C_SHOTS=1');
+// SHOTS_DIR set (pictures go to SHOTS_DIR/stage4c-build-state).
+const DIR = 'stage4c-build-state';
+test.skip(!SHOTS_ON, 'set SHOTS_DIR to write screenshots');
 
 const SIZES = [
 	{ w: 390, h: 844 },
@@ -25,25 +24,21 @@ test('stage 4c build-state screenshots', async ({ page }) => {
 		await page.emulateMedia({ colorScheme: scheme });
 		for (const { w, h } of SIZES) {
 			await page.setViewportSize({ width: w, height: h });
-			const shot = async (name: string) => {
+			const snap = async (name: string) => {
 				await page.waitForTimeout(350);
-				await page.screenshot({ path: `${DIR}/${name}-${w}-${scheme}.png` });
+				await shot(page, `${DIR}/${name}-${w}-${scheme}.png`);
 			};
 			await page.goto(`/builds/${buildId}/print`);
 			await page.waitForLoadState('networkidle');
-			await shot('print-tab');
-			await rows(page)
-				.first()
-				.screenshot({
-					path: `${DIR}/partrow-status-${w}-${scheme}.png`
-				});
+			await snap('print-tab');
+			await shot(rows(page).first(), `${DIR}/partrow-status-${w}-${scheme}.png`);
 
 			// Filter sheet (phone) as ds-modal
 			const filter = page.getByTestId('print-filter-open');
 			if (await filter.isVisible()) {
 				await filter.click();
 				await page.getByRole('dialog').waitFor();
-				await shot('filter-sheet');
+				await snap('filter-sheet');
 				await page.keyboard.press('Escape');
 			}
 
@@ -53,9 +48,9 @@ test('stage 4c build-state screenshots', async ({ page }) => {
 				await plateMenu(plate, 'plate-log');
 				const sheet = page.getByRole('dialog');
 				await sheet.waitFor();
-				await shot('log-sheet');
+				await snap('log-sheet');
 				await sheet.getByRole('button', { name: 'Failed' }).click();
-				await shot('log-sheet-results');
+				await snap('log-sheet-results');
 				await sheet.getByRole('button', { name: 'Success' }).click();
 				await sheet.getByRole('button', { name: 'Save', exact: true }).click();
 				await page
@@ -67,7 +62,7 @@ test('stage 4c build-state screenshots', async ({ page }) => {
 				if (await next.isVisible()) {
 					await plateMenu(next, 'plate-log');
 					await page.getByRole('dialog').waitFor();
-					await shot('toast-over-sheet');
+					await snap('toast-over-sheet');
 					await page.keyboard.press('Escape');
 				}
 				await page
@@ -79,7 +74,7 @@ test('stage 4c build-state screenshots', async ({ page }) => {
 
 			await page.goto(`/builds/${buildId}`);
 			await page.waitForLoadState('networkidle');
-			await shot('overview-nowcard');
+			await snap('overview-nowcard');
 		}
 	}
 });

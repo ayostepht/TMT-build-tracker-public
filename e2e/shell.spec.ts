@@ -14,14 +14,16 @@ import {
 	ownerWithBuild,
 	rows,
 	signUp,
-	uniqueEmail
+	uniqueEmail,
+	shot,
+	SHOTS_ON
 } from './helpers';
 import { badgeOf, chooseStatus, closeSheets } from './status-helpers';
 import type { Page } from '@playwright/test';
 
 // Phone shell (Stage 2): one-row top bar, one-line build header, bottom tab bar, error page,
-// "All builds", completed steps folded on Finish. Screenshots go to SHOTS (gitignored).
-const SHOTS = '.playwright-mcp/stage2-app-shell';
+// "All builds", completed steps folded on Finish. Screenshots (SHOTS_DIR set) go to the stage2-app-shell folder.
+const SHOTS = 'stage2-app-shell';
 
 const overflow = (page: Page) =>
 	page.evaluate(() => ({
@@ -75,7 +77,7 @@ test.describe('phone', () => {
 		// Content share while scrolled: the bottom bar and the sticky toolbar are the pinned parts.
 		const share = (m.vh - m.barH - m.toolbarH) / m.vh;
 		console.log('PRINT-CONTENT-SHARE', share.toFixed(3));
-		await page.screenshot({ path: `${SHOTS}/print-390-light.png` });
+		await shot(page, `${SHOTS}/print-390-light.png`);
 	});
 
 	test('"About this build" opens on tap; menu panel reaches every nav item', async ({ page }) => {
@@ -97,7 +99,7 @@ test.describe('phone', () => {
 		const tip = await openTip(page, 'About this build');
 		await expect(page.getByTestId('header-details-list')).toContainText('1 printing');
 		await expect(tip).toBeVisible();
-		await page.screenshot({ path: `${SHOTS}/overview-details-390-light.png` });
+		await shot(page, `${SHOTS}/overview-details-390-light.png`);
 		// A second tap on the button closes it again.
 		await page.getByRole('button', { name: 'About this build', exact: true }).click();
 		await expect(page.getByTestId('header-details-list')).toBeHidden();
@@ -106,7 +108,7 @@ test.describe('phone', () => {
 		await openNav(page);
 		for (const id of ['builds-menu', 'nav-studio', 'nav-designs', 'account-menu'])
 			await expect(page.getByTestId(id)).toBeVisible();
-		await page.screenshot({ path: `${SHOTS}/menu-390-light.png` });
+		await shot(page, `${SHOTS}/menu-390-light.png`);
 		// A tap outside closes the panel.
 		await page.mouse.click(195, 770);
 		await expect(page.getByTestId('nav-studio')).toBeHidden();
@@ -136,7 +138,7 @@ test.describe('phone', () => {
 					expect(l.h).toBeGreaterThanOrEqual(40);
 				}
 			}
-			await page.screenshot({ path: `${SHOTS}/settings-${width}-light.png` });
+			await shot(page, `${SHOTS}/settings-${width}-light.png`);
 		});
 	}
 });
@@ -156,11 +158,11 @@ test('error page: styled 404 inside the app and outside it, no stack trace', asy
 		page.getByRole('banner').getByRole('link', { name: 'TMT Build Tracker' })
 	).toBeVisible();
 	await expect(err).not.toContainText(/at \w+ \(|\.ts:\d+|Error:/);
-	await page.screenshot({ path: `${SHOTS}/error-1440-light.png` });
+	await shot(page, `${SHOTS}/error-1440-light.png`);
 	await page.setViewportSize({ width: 390, height: 844 });
-	await page.screenshot({ path: `${SHOTS}/error-390-light.png` });
+	await shot(page, `${SHOTS}/error-390-light.png`);
 	await page.emulateMedia({ colorScheme: 'dark' });
-	await page.screenshot({ path: `${SHOTS}/error-390-dark.png` });
+	await shot(page, `${SHOTS}/error-390-dark.png`);
 	await err.getByTestId('error-home').click();
 	await expect(page).toHaveURL(/\/teams\//);
 
@@ -190,7 +192,7 @@ test('All builds lists every chapter and My builds, grouped; Designs is in the n
 	await expect(groups.nth(0)).toContainText('Shared chair');
 	await expect(groups.nth(1)).toContainText('My builds');
 	await expect(groups.nth(1)).toContainText('Solo chair');
-	await page.screenshot({ path: `${SHOTS}/all-builds-1440-light.png` });
+	await shot(page, `${SHOTS}/all-builds-1440-light.png`);
 
 	await page.getByTestId('builds-menu').click();
 	await page.getByTestId('all-builds').click();
@@ -222,9 +224,9 @@ test('Finish folds steps that were done when the page opened', async ({ page }) 
 	await expect(page.locator(`.astep[data-step="${key}"]`)).toBeVisible();
 });
 
-// Screenshots of the shell across sizes and themes: SHELL_SHOTS=1 npx playwright test shell
+// Screenshots of the shell across sizes and themes: SHOTS_DIR=<folder> npx playwright test shell
 test('screenshots: builds list, Overview, Print, error, toast', async ({ page }) => {
-	test.skip(!process.env.SHELL_SHOTS, 'set SHELL_SHOTS=1 to take screenshots');
+	test.skip(!SHOTS_ON, 'set SHOTS_DIR to write screenshots');
 	test.setTimeout(240_000);
 	const { buildId, chapterUrl } = await ownerWithBuild(page, 'shots');
 	const sizes: [number, number][] = [
@@ -250,7 +252,7 @@ test('screenshots: builds list, Overview, Print, error, toast', async ({ page })
 			]) {
 				await page.goto(url);
 				await page.waitForLoadState('networkidle');
-				await page.screenshot({ path: `${SHOTS}/${name}-${tag}.png` });
+				await shot(page, `${SHOTS}/${name}-${tag}.png`);
 			}
 		}
 	}
@@ -267,13 +269,13 @@ test('screenshots: builds list, Overview, Print, error, toast', async ({ page })
 		await chooseStatus(await badgeOf(rows(page).first()), 'Printed');
 		await closeSheets(page);
 		await expect(page.locator('.toast').first()).toBeVisible();
-		await page.screenshot({ path: `${SHOTS}/toast-${w}-light.png` });
+		await shot(page, `${SHOTS}/toast-${w}-light.png`);
 		await page.locator('.toast-x').first().click();
 	}
 });
 
 // ---- Stage 2 wave B ----
-const SHOTS_B = '.playwright-mcp/stage2b-app-shell';
+const SHOTS_B = 'stage2b-app-shell';
 
 test('invites default to editor, copy the link, and removing a member asks first', async ({
 	page,
@@ -286,14 +288,14 @@ test('invites default to editor, copy the link, and removing a member asks first
 	await page.getByRole('link', { name: 'Members', exact: true }).click();
 	await page.waitForLoadState('networkidle');
 	await expect(page.locator('form[action="?/invite"]').getByLabel('Role')).toHaveValue('editor');
-	await page.screenshot({ path: `${SHOTS_B}/invite-form-${page.viewportSize()!.width}.png` });
+	await shot(page, `${SHOTS_B}/invite-form-${page.viewportSize()!.width}.png`);
 
 	const email = uniqueEmail('invitee');
 	const link = await invite(page, email, 'editor');
 	await page.getByTestId('copy-invite').click();
 	await expect(page.getByTestId('copy-invite')).toHaveText('Copied');
 	expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(link);
-	await page.screenshot({ path: `${SHOTS_B}/invite-copied-${page.viewportSize()!.width}.png` });
+	await shot(page, `${SHOTS_B}/invite-copied-${page.viewportSize()!.width}.png`);
 
 	const joined = await joinViaInvite(browser, link, 'Ed Editor', email);
 	await joined.context.close();
@@ -309,7 +311,7 @@ test('invites default to editor, copy the link, and removing a member asks first
 	await expect(row).toHaveCount(1);
 	await expect(row.getByTestId('remove-member')).toBeFocused();
 	await row.getByTestId('remove-member').click();
-	await page.screenshot({ path: `${SHOTS_B}/remove-member-${page.viewportSize()!.width}.png` });
+	await shot(page, `${SHOTS_B}/remove-member-${page.viewportSize()!.width}.png`);
 	await dlg.getByRole('button', { name: 'Cancel' }).click();
 	await expect(dlg).toHaveCount(0);
 	await expect(row).toHaveCount(1);
@@ -387,9 +389,7 @@ test('wizard: the default MakeGood profile counts as the bed, so Continue works 
 	await expect(page.getByTestId('printer-line')).not.toContainText('No bed chosen yet');
 	await expect(page.getByTestId('wizard-blocker')).toHaveCount(0);
 	await expect(page.getByTestId('wizard-next')).toBeEnabled();
-	await page.screenshot({
-		path: `${SHOTS_B}/wizard-profile-bed-${page.viewportSize()!.width}.png`
-	});
+	await shot(page, `${SHOTS_B}/wizard-profile-bed-${page.viewportSize()!.width}.png`);
 	// Continue reaches Export, and the wizard can finish.
 	await page.getByTestId('wizard-next').click();
 	await expect(page.getByTestId('wizard-done')).toBeEnabled();
@@ -451,14 +451,16 @@ test('Settings: spools fit their card, colors point to Design', async ({ page })
 		).length;
 	});
 	expect(bad).toBe(0);
-	for (const scheme of ['light', 'dark'] as const) {
-		await page.emulateMedia({ colorScheme: scheme });
-		await page.screenshot({ path: `${SHOTS_B}/settings-1440-${scheme}.png`, fullPage: true });
+	if (SHOTS_ON) {
+		for (const scheme of ['light', 'dark'] as const) {
+			await page.emulateMedia({ colorScheme: scheme });
+			await shot(page, `${SHOTS_B}/settings-1440-${scheme}.png`, { fullPage: true });
+		}
+		await page.setViewportSize({ width: 390, height: 844 });
+		await shot(page, `${SHOTS_B}/settings-390-dark.png`, { fullPage: true });
+		await page.emulateMedia({ colorScheme: 'light' });
+		await shot(page, `${SHOTS_B}/settings-390-light.png`, { fullPage: true });
 	}
-	await page.setViewportSize({ width: 390, height: 844 });
-	await page.screenshot({ path: `${SHOTS_B}/settings-390-dark.png`, fullPage: true });
-	await page.emulateMedia({ colorScheme: 'light' });
-	await page.screenshot({ path: `${SHOTS_B}/settings-390-light.png`, fullPage: true });
 });
 
 test.describe('toast on a phone', () => {
@@ -480,9 +482,11 @@ test.describe('toast on a phone', () => {
 		expect(m.toastBottom).toBeLessThanOrEqual(m.barTop);
 		expect(m.toastBottom).toBeGreaterThan(m.barTop - 24);
 		expect(m.toastTop).toBeGreaterThan(m.headBottom);
-		await page.screenshot({ path: `${SHOTS_B}/toast-390-light.png` });
-		await page.emulateMedia({ colorScheme: 'dark' });
-		await page.screenshot({ path: `${SHOTS_B}/toast-390-dark.png` });
+		await shot(page, `${SHOTS_B}/toast-390-light.png`);
+		if (SHOTS_ON) {
+			await page.emulateMedia({ colorScheme: 'dark' });
+			await shot(page, `${SHOTS_B}/toast-390-dark.png`);
+		}
 	});
 });
 
@@ -491,7 +495,7 @@ test('the app mark sits beside the name and the top bar stays one row at 360 px'
 }) => {
 	test.setTimeout(90_000);
 	const { buildId } = await ownerWithBuild(page, 'mark');
-	const dir = '.playwright-mcp/stage3-app-shell';
+	const dir = 'stage3-app-shell';
 	for (const [w, h] of [
 		[360, 844],
 		[390, 844],
@@ -526,8 +530,7 @@ test('the app mark sits beside the name and the top bar stays one row at 360 px'
 			expect(m.mark).toBe(w >= 1440 ? 32 : 28);
 			const o = await overflow(page);
 			expect(o.scroll).toBeLessThanOrEqual(o.client);
-			await page.screenshot({
-				path: `${dir}/topbar-${w}-${scheme}.png`,
+			await shot(page, `${dir}/topbar-${w}-${scheme}.png`, {
 				clip: { x: 0, y: 0, width: w, height: 140 }
 			});
 		}
@@ -692,7 +695,7 @@ test('Help is a top-level item after Stats on phones, 44px tall, current on /hel
 test.describe('desktop top bar fit', () => {
 	test('one row at 1024, 1100, 1280, 1440 and 1920 px', async ({ page }) => {
 		test.setTimeout(150_000);
-		const OUT = 'data/r49-shots-shell';
+		const OUT = 'r49-shots-shell';
 		await page.setViewportSize({ width: 1440, height: 900 });
 		await signUp(page, 'Helpful Maker With Long Name', uniqueEmail('helpfit'));
 		await createChapter(page, 'Northern Valley Volunteers Chapter of Makers');
@@ -717,11 +720,7 @@ test.describe('desktop top bar fit', () => {
 					sw: document.documentElement.scrollWidth
 				};
 			});
-			if (process.env.R49_SHOTS)
-				await page.screenshot({
-					path: `${OUT}/topbar-${w}.png`,
-					clip: { x: 0, y: 0, width: w, height: 140 }
-				});
+			await shot(page, `${OUT}/topbar-${w}.png`, { clip: { x: 0, y: 0, width: w, height: 140 } });
 			if (w >= 1440)
 				expect
 					.soft(m.selectW, `chapter select uses the spare room at ${w}`)
@@ -734,35 +733,30 @@ test.describe('desktop top bar fit', () => {
 });
 
 test('r48 shell shots', async ({ page }) => {
-	test.skip(!process.env.R48_SHOTS, 'set R48_SHOTS=1');
-	const OUT = 'data/r48-shots-shell';
+	test.skip(!SHOTS_ON, 'set SHOTS_DIR to write screenshots');
+	const OUT = 'r48-shots-shell';
 	await signUp(page, 'Helpful Maker With Long Name', uniqueEmail('r48shots'));
 	await createChapter(page, 'Northern Valley Volunteers Chapter of Makers');
 	await page.setViewportSize({ width: 390, height: 844 });
 	await page.goto('/builds');
 	await page.waitForLoadState('networkidle');
 	await openNav(page);
-	await page.screenshot({ path: `${OUT}/phone-menu-390.png` });
+	await shot(page, `${OUT}/phone-menu-390.png`);
 	for (const w of [1024, 1280, 1440]) {
 		await page.setViewportSize({ width: w, height: 700 });
 		await page.goto('/help');
 		await page.waitForLoadState('networkidle');
-		await page.screenshot({
-			path: `${OUT}/topbar-${w}.png`,
-			clip: { x: 0, y: 0, width: w, height: 140 }
-		});
+		await shot(page, `${OUT}/topbar-${w}.png`, { clip: { x: 0, y: 0, width: w, height: 140 } });
 	}
 });
 
 test('r49 Help shots', async ({ page }) => {
-	test.skip(!process.env.R49_SHOTS, 'set R49_SHOTS=1');
+	test.skip(!SHOTS_ON, 'set SHOTS_DIR to write screenshots');
 	await signUp(page, 'Help Shots', uniqueEmail('r49help'));
 	await page.setViewportSize({ width: 390, height: 844 });
 	await page.goto('/help#connect-printer');
 	await page.waitForLoadState('networkidle');
 	await page.locator('#connect-printer').scrollIntoViewIfNeeded();
-	await page.screenshot({ path: 'data/r49-shots-shell/help-connect-390.png', fullPage: false });
-	await page
-		.locator('#connect-printer')
-		.screenshot({ path: 'data/r49-shots-shell/help-connect-section-390.png' });
+	await shot(page, 'r49-shots-shell/help-connect-390.png', { fullPage: false });
+	await shot(page.locator('#connect-printer'), 'r49-shots-shell/help-connect-section-390.png');
 });

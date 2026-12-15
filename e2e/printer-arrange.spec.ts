@@ -1,8 +1,8 @@
 import { expect, test } from './fixtures';
-import { ownerWithBuild, startBuild, toSetupStep } from './helpers';
+import { ownerWithBuild, startBuild, toSetupStep, shot } from './helpers';
 
 // Seed footprints make this work without any MakeGood file in CI.
-const SHOTS = 'data/shots-bed';
+const SHOTS = 'shots-bed';
 
 test('pick a printer, arrange plates, recolor a part, then try a small custom bed', async ({
 	page
@@ -33,7 +33,7 @@ test('pick a printer, arrange plates, recolor a part, then try a small custom be
 		await expect(presets.getByTestId(`bed-preset-${s}`)).toBeVisible();
 	await expect(presets.getByTestId('bed-custom')).toBeVisible();
 	await expect(presets.getByTestId('bed-pick-printer')).toBeVisible();
-	await page.screenshot({ path: `${SHOTS}/plates-picker-390.png`, fullPage: true });
+	await shot(page, `${SHOTS}/plates-picker-390.png`, { fullPage: true });
 
 	// Choose the Elegoo Centauri Carbon with CANVAS from the catalog.
 	await page.getByTestId('bed-pick-printer').click();
@@ -83,7 +83,7 @@ test('pick a printer, arrange plates, recolor a part, then try a small custom be
 
 	const wing = page.locator('section.plate-card [data-slug="wing-left"]').first();
 	const before = await wing.getAttribute('fill');
-	await page.screenshot({ path: `${SHOTS}/plates-390.png`, fullPage: true });
+	await shot(page, `${SHOTS}/plates-390.png`, { fullPage: true });
 
 	// Move Wing Left to the Primary color through the design API: plates re-arrange on their own.
 	const res = await page.request.patch(`/api/builds/${buildId}/design`, {
@@ -109,7 +109,7 @@ test('pick a printer, arrange plates, recolor a part, then try a small custom be
 	] as const) {
 		await page.setViewportSize({ width: w, height: h });
 		await expect(page.getByTestId('plate-diagram').first()).toBeVisible();
-		await page.screenshot({ path: `${SHOTS}/${name}.png`, fullPage: false });
+		await shot(page, `${SHOTS}/${name}.png`, { fullPage: false });
 	}
 	await page.setViewportSize({ width: 390, height: 844 });
 
@@ -127,7 +127,7 @@ test('pick a printer, arrange plates, recolor a part, then try a small custom be
 	const w2 = page.getByTestId('arrange-warnings');
 	await expect(w2).toContainText("doesn't fit a 180×180 mm bed");
 	await expect(w2).toContainText('Wheel Mount Left');
-	await page.screenshot({ path: `${SHOTS}/plates-small-bed-390.png`, fullPage: true });
+	await shot(page, `${SHOTS}/plates-small-bed-390.png`, { fullPage: true });
 
 	// No horizontal scroll on the phone.
 	const overflow = await page.evaluate(
@@ -143,7 +143,7 @@ test('the setup wizard arranges the plates for the printer you choose', async ({
 	await startBuild(page, 'Arranged chair');
 	await toSetupStep(page, 4);
 	await page.getByTestId('plate-layout').selectOption({ label: 'Arrange for my bed' });
-	await page.screenshot({ path: `${SHOTS}/setup-print-390.png`, fullPage: true });
+	await shot(page, `${SHOTS}/setup-print-390.png`, { fullPage: true });
 	await page.getByTestId('bed-pick-printer').click();
 	await page.getByTestId('printer-brand').selectOption('Bambu Lab');
 	await page.getByTestId('printer-model').selectOption({ label: 'H2D' });

@@ -1,8 +1,16 @@
 import { expect, test } from './fixtures';
-import { arrangeForCentauri, createBuild, createChapter, signUp, uniqueEmail } from './helpers';
+import {
+	arrangeForCentauri,
+	createBuild,
+	createChapter,
+	signUp,
+	uniqueEmail,
+	shot,
+	SHOTS_ON
+} from './helpers';
 import { makeProjectThreeMf } from '../src/lib/server/threemf/fixtures';
 
-const SHOTS = 'data/shots-files';
+const SHOTS = 'shots-files';
 
 const sliced = () =>
 	makeProjectThreeMf({
@@ -93,7 +101,7 @@ test('own sliced file: visible button, select option and drop all open the uploa
 		window.dispatchEvent(new DragEvent('dragover', { dataTransfer: dt, cancelable: true }));
 	});
 	await expect(page.getByTestId('sliced-drop-overlay')).toBeVisible();
-	await page.screenshot({ path: `${SHOTS}/drop-overlay-390.png` });
+	await shot(page, `${SHOTS}/drop-overlay-390.png`);
 	await page.evaluate(() => {
 		const dt = new DataTransfer();
 		dt.items.add(new File(['x'], 'dropped.3mf'));
@@ -229,7 +237,7 @@ test('compact printer summary, switching layouts asks first, printers from other
 	await expect(page.getByTestId('printer-summary-text')).toContainText('256 × 256 × 256');
 	await expect(page.getByTestId('bed-picker')).toHaveCount(0);
 	await page.evaluate(() => window.scrollTo(0, 0));
-	await page.screenshot({ path: `${SHOTS}/compact-390.png` });
+	await shot(page, `${SHOTS}/compact-390.png`);
 	await page.getByTestId('change-bed').click();
 	await expect(page.getByTestId('bed-picker')).toBeVisible();
 	await page.getByTestId('hide-bed').click();
@@ -251,6 +259,8 @@ test('compact printer summary, switching layouts asks first, printers from other
 });
 
 test('Files tab screenshots: no printer (expanded) and printer set (compact)', async ({ page }) => {
+	test.skip(!SHOTS_ON, 'set SHOTS_DIR to write screenshots');
+	// Its one check (the compact bed line) is asserted by the compact-summary test above.
 	test.setTimeout(150_000);
 	await signUp(page, 'Shot Maker', uniqueEmail('fshots'));
 	const id = await createBuild(page, 'Shots chair');
@@ -273,16 +283,14 @@ test('Files tab screenshots: no printer (expanded) and printer set (compact)', a
 				if (!set)
 					await page.getByTestId('plate-layout').selectOption({ label: 'Arrange for my bed' });
 				await page.evaluate(() => window.scrollTo(0, 0));
-				await page.screenshot({
-					path: `${SHOTS}/${set ? 'printer' : 'noprinter'}-${w}-${scheme}.png`
-				});
+				await shot(page, `${SHOTS}/${set ? 'printer' : 'noprinter'}-${w}-${scheme}.png`);
 				if (set) {
 					await page.evaluate(() => {
 						const dt = new DataTransfer();
 						dt.items.add(new File(['x'], 'a.3mf'));
 						window.dispatchEvent(new DragEvent('dragover', { dataTransfer: dt, cancelable: true }));
 					});
-					await page.screenshot({ path: `${SHOTS}/drop-${w}-${scheme}.png` });
+					await shot(page, `${SHOTS}/drop-${w}-${scheme}.png`);
 				}
 			}
 		}

@@ -1,8 +1,8 @@
 import { expect, test } from './fixtures';
-import { ownerWithBuild, signInAsAdmin, signUp, uniqueEmail } from './helpers';
+import { ownerWithBuild, signInAsAdmin, signUp, uniqueEmail, shot } from './helpers';
 import { newClientContext } from './fixtures';
 
-const SHOTS = 'data/shots-gallery';
+const SHOTS = 'shots-gallery';
 
 test('share a design to the gallery, another user uses it, unsharing keeps their copy', async ({
 	page,
@@ -64,13 +64,13 @@ test('share a design to the gallery, another user uses it, unsharing keeps their
 	await b.goto(`/gallery?q=${encodeURIComponent(name.slice(0, 12))}`);
 	await expect(cardB).toBeVisible();
 	await b.setViewportSize({ width: 390, height: 844 });
-	await b.screenshot({ path: `${SHOTS}/gallery-390.png`, fullPage: true });
+	await shot(b, `${SHOTS}/gallery-390.png`, { fullPage: true });
 	await cardB.getByRole('link', { name }).click();
 	await expect(b.getByRole('heading', { level: 1, name })).toBeVisible();
 	await expect(b.getByText('Shared by Olive Owner')).toBeVisible();
 	// A cannot be hidden by a normal user, and there is no hide button for B.
 	await expect(b.getByTestId('hide-from-gallery')).toHaveCount(0);
-	await b.screenshot({ path: `${SHOTS}/gallery-detail-390.png`, fullPage: true });
+	await shot(b, `${SHOTS}/gallery-detail-390.png`, { fullPage: true });
 	await b.getByTestId('use-gallery-design').click();
 	await expect(b).toHaveURL(/\/designs\/[^/]+#use/);
 	await expect(b.getByTestId('copied-from')).toContainText(`Copied from ${name} by Olive Owner`);
@@ -156,7 +156,7 @@ test('a site admin hides a design, the author sees why, and the admin allows sha
 	await expect(entry).toContainText('by Olive Owner');
 	await expect(entry).not.toContainText('@');
 	await admin.setViewportSize({ width: 390, height: 844 });
-	await admin.screenshot({ path: `${SHOTS}/gallery-hidden-admin-390.png`, fullPage: true });
+	await shot(admin, `${SHOTS}/gallery-hidden-admin-390.png`, { fullPage: true });
 	await entry.getByRole('button', { name: 'Allow sharing again' }).click();
 	await admin
 		.getByTestId('allow-sharing-dialog')
@@ -167,7 +167,7 @@ test('a site admin hides a design, the author sees why, and the admin allows sha
 	// The author can share again.
 	await page.goto(designUrl);
 	await expect(page.getByTestId('gallery-hidden-notice')).toHaveCount(0);
-	await page.screenshot({ path: `${SHOTS}/design-hidden-1440.png`, fullPage: true });
+	await shot(page, `${SHOTS}/design-hidden-1440.png`, { fullPage: true });
 	await page.getByRole('button', { name: 'Share to the gallery…' }).click();
 	await page
 		.getByTestId('share-gallery-dialog')

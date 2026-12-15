@@ -1,7 +1,7 @@
 import { expect, test } from './fixtures';
-import { ownerWithBuild } from './helpers';
+import { ownerWithBuild, shot } from './helpers';
 
-const SHOTS = 'data/shots-tabs';
+const SHOTS = 'shots-tabs';
 
 // Tab bar on Overview, Print, Files and Activity: the active tab is visible (scrolled into view on
 // phones) and marked current; screenshots at 360, 390 and 1440, light and dark.
@@ -36,7 +36,7 @@ test('build tab bar: order, active tab in view, screenshots', async ({ page }) =
 						})
 					)
 					.toBe(true);
-				await page.screenshot({ path: `${SHOTS}/tabs-${tab}-${width}-${scheme}.png` });
+				await shot(page, `${SHOTS}/tabs-${tab}-${width}-${scheme}.png`);
 			}
 		}
 	}

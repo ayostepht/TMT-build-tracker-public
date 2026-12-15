@@ -1,12 +1,12 @@
 import { test, newClientContext } from './fixtures';
-import { ownerWithBuild, invite, signInAsAdmin } from './helpers';
+import { ownerWithBuild, invite, signInAsAdmin, shot, SHOTS_ON } from './helpers';
 
 // Visual regression guard for the Stage 4 second design-system wave (app shell). Runs only with
-// STAGE4_SHOTS=before|after; screenshots land in the gitignored .playwright-mcp/stage4b-app-shell/<phase>/.
-const PHASE = process.env.STAGE4_SHOTS;
-const DIR = `.playwright-mcp/stage4b-app-shell/${PHASE}`;
+// SHOTS_DIR set; pictures go to SHOTS_DIR/stage4b-app-shell/<phase> (STAGE4_SHOTS=before|after picks the phase, default after).
+const PHASE = process.env.STAGE4_SHOTS === 'before' ? 'before' : 'after';
+const DIR = `stage4b-app-shell/${PHASE}`;
 
-test.skip(!PHASE, 'set STAGE4_SHOTS=before|after');
+test.skip(!SHOTS_ON, 'set SHOTS_DIR to write screenshots');
 
 const SIZES = [
 	{ w: 390, h: 844 },
@@ -69,17 +69,17 @@ test('stage 4b shell screenshots', async ({ page, browser }) => {
 		for (const { w, h } of SIZES) {
 			await page.setViewportSize({ width: w, height: h });
 			await inv.setViewportSize({ width: w, height: h });
-			const shot = async (p: typeof page, name: string) => {
+			const snap = async (p: typeof page, name: string) => {
 				await p.waitForTimeout(350);
-				await p.screenshot({ path: `${DIR}/${name}-${w}-${scheme}.png`, fullPage: true });
+				await shot(p, `${DIR}/${name}-${w}-${scheme}.png`, { fullPage: true });
 			};
 			await inv.goto(invitePath);
 			await inv.waitForLoadState('networkidle');
-			await shot(inv, 'invite');
+			await snap(inv, 'invite');
 			for (const s of signedOut) {
 				await inv.goto(s === 'no-such-page' ? '/zzz-missing' : `/${s}`);
 				await inv.waitForLoadState('networkidle');
-				await shot(inv, s);
+				await snap(inv, s);
 			}
 			for (const [name, path] of paths) {
 				await page.goto(path);
@@ -110,16 +110,13 @@ test('stage 4b admin screenshots', async ({ browser }) => {
 			await page.goto('/admin/templates');
 			await page.waitForLoadState('networkidle');
 			await page.waitForTimeout(350);
-			await page.screenshot({ path: `${DIR}/admin-${w}-${scheme}.png`, fullPage: true });
+			await shot(page, `${DIR}/admin-${w}-${scheme}.png`, { fullPage: true });
 			const first = page.locator('a[href^="/admin/templates/"]').first();
 			if (await first.count()) {
 				await first.click();
 				await page.waitForLoadState('networkidle');
 				await page.waitForTimeout(350);
-				await page.screenshot({
-					path: `${DIR}/admin-template-${w}-${scheme}.png`,
-					fullPage: true
-				});
+				await shot(page, `${DIR}/admin-template-${w}-${scheme}.png`, { fullPage: true });
 			}
 		}
 	}

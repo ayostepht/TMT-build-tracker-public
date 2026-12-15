@@ -1,5 +1,5 @@
 import { expect, test } from './fixtures';
-import { keepPrintedVisible, ownerWithBuild, row } from './helpers';
+import { keepPrintedVisible, ownerWithBuild, row, shot, SHOTS_ON } from './helpers';
 import type { Page } from '@playwright/test';
 
 /**
@@ -41,15 +41,14 @@ test('Printed without a log ticks every piece, and To print takes them off again
 	await expect(tag(page, 'tires')).toHaveText('16/16 pieces');
 	await expect(tag(page, 'harness')).toHaveText('9/9 pieces');
 	// Screenshots for a review: set SHOTS_DIR (not used in CI).
-	const dir = process.env.SHOTS_DIR;
-	if (dir) {
+	if (SHOTS_ON) {
 		for (const [name, size] of [
 			['desktop', { width: 1440, height: 900 }],
 			['phone', { width: 390, height: 844 }]
 		] as const) {
 			await page.setViewportSize(size);
 			await row(page, 'tires').scrollIntoViewIfNeeded();
-			await page.screenshot({ path: `${dir}/fix-ticks-${name}.png` });
+			await shot(page, `printed-ticks-pieces/fix-ticks-${name}.png`);
 		}
 	}
 
