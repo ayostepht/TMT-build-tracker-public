@@ -164,21 +164,86 @@ describe('planPrints: reprint priority', () => {
 		expect(r.waiting.map((w) => w.unitKey)).toEqual(['3:1']);
 	});
 
-	it('across builds a higher-priority build keeps its turn; reprints go first within each build', () => {
+	const order = (r: PlanResult) => r.lanes[0].rows.map((x) => `${x.buildId}${x.unitKey}`);
+
+	it("a lower-priority build's reprint goes before a higher-priority build's unstarted plates", () => {
 		const r = planPrints(
 			[
 				unit('1:1', { a: 4 * H }, { buildId: 'A', priority: 0 }),
-				unit('2:1', { a: 1 * H }, { buildId: 'A', priority: 0, reprintAt: NOW - H }),
-				unit('1:1', { a: 2 * H }, { buildId: 'B', priority: 1, reprintAt: NOW - 40 * H })
+				unit('2:1', { a: 3 * H }, { buildId: 'A', priority: 0 }),
+				unit('1:1', { a: 2 * H }, { buildId: 'B', priority: 1, reprintAt: NOW - H })
 			],
 			[printer('a')],
 			OPTS
 		);
-		expect(r.lanes[0].rows.map((x) => `${x.buildId}${x.unitKey}`)).toEqual([
-			'A2:1',
-			'A1:1',
-			'B1:1'
-		]);
+		expect(order(r)).toEqual(['B1:1', 'A1:1', 'A2:1']);
+	});
+
+	it('reprints of several builds go oldest failure first, then by build priority', () => {
+		const r = planPrints(
+			[
+				unit('1:1', { a: 4 * H }, { buildId: 'A', priority: 0 }),
+				unit('2:1', { a: 1 * H }, { buildId: 'A', priority: 0, reprintAt: NOW - H }),
+				unit('1:1', { a: 2 * H }, { buildId: 'B', priority: 1, reprintAt: NOW - 40 * H }),
+				unit('3:1', { a: 2 * H }, { buildId: 'C', priority: 2, reprintAt: NOW - H })
+			],
+			[printer('a')],
+			OPTS
+		);
+		expect(order(r)).toEqual(['B1:1', 'A2:1', 'C3:1', 'A1:1']);
+	});
+
+	it("a hand-moved plate of a higher-priority build still wins over another build's reprint", () => {
+		const r = planPrints(
+			[
+				unit('1:1', { a: 3 * H }, { buildId: 'A', priority: 0, pinned: 'a', pinPos: 0 }),
+				unit('2:1', { a: 9 * H }, { buildId: 'A', priority: 0 }),
+				unit('1:1', { a: 1 * H }, { buildId: 'B', priority: 1, reprintAt: NOW - H })
+			],
+			[printer('a')],
+			OPTS
+		);
+		expect(order(r)).toEqual(['A1:1', 'B1:1', 'A2:1']);
+	});
+
+	it('a reprint of another build does not jump a "print after" anchor chain', () => {
+		const r = planPrints(
+			[
+				unit('2:1', { a: 5 * H }, { buildId: 'A', priority: 0 }),
+				unit(
+					'1:1',
+					{ a: 3 * H },
+					{
+						buildId: 'A',
+						priority: 0,
+						pinned: 'a',
+						pinPos: 0,
+						pinAfter: { buildId: 'A', unitKey: '2:1' }
+					}
+				),
+				unit('3:1', { a: 1 * H }, { buildId: 'B', priority: 1, reprintAt: NOW - H })
+			],
+			[printer('a')],
+			{ ...OPTS, selfBuildId: 'A' }
+		);
+		expect(order(r)).toEqual(['B3:1', 'A2:1', 'A1:1']);
+	});
+
+	it("a lower-priority build's reprint never goes to a printer that cannot print it", () => {
+		const r = planPrints(
+			[
+				unit('1:1', { a: 2 * H, b: 2 * H }, { buildId: 'A', priority: 0 }),
+				unit(
+					'1:1',
+					{ b: 1 * H },
+					{ buildId: 'B', priority: 1, reprintAt: NOW - H, ineligible: { a: 'does not print TPU' } }
+				)
+			],
+			[printer('a'), printer('b')],
+			OPTS
+		);
+		expect(r.lanes.find((l) => l.printerId === 'a')!.rows.map((x) => x.buildId)).toEqual(['A']);
+		expect(r.lanes.find((l) => l.printerId === 'b')!.rows.map((x) => x.buildId)).toEqual(['B']);
 	});
 });
 
