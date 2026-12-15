@@ -5,6 +5,7 @@
 	import StackedBars from '#lib/components/charts/StackedBars.svelte';
 	import StatTile from '#lib/components/charts/StatTile.svelte';
 	import { formatValue } from '#lib/components/charts/scale.ts';
+	import { phaseLabel } from '#lib/domain/phase-labels.ts';
 	import type { PageProps } from './$types';
 	import { MONTH_CHOICES, workspaceCharts } from './adapt.ts';
 
@@ -15,7 +16,7 @@
 	const base = $derived(resolve('/(app)/teams/[slug]/stats', { slug: params.slug }));
 	const buildHref = (id: string) => resolve('/(app)/builds/[id]/stats', { id });
 	const status = (b: { finished: boolean; phase: string }) =>
-		b.finished ? 'Handed off' : b.phase.charAt(0).toUpperCase() + b.phase.slice(1);
+		b.finished ? 'Handed off' : phaseLabel(b.phase);
 </script>
 
 <svelte:head><title>Stats · TMT Build Tracker</title></svelte:head>

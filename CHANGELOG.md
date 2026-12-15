@@ -57,6 +57,7 @@ The hosted edition starts from the self-hosted 0.9.2 release and turns it into a
 
 ### Changed
 
+- **Small fixes across build and team screens.** The members page has a full-size role menu that says "Role changed" when it saves (a refused change snaps back and shows the error), roles read Owner, Editor and Viewer (also on the invite page), and members who can't invite see who can. Build phases read Design, Plates, Printing, Assembly, Handoff and Handed off in the build header, the build lists and Settings. The Overview shows the deliver-by date and how many parts have no weight. Moving a build to a team says before you confirm that the team's members will see it and can work on it. The "Start from a design" menu in setup is shorter. No database migration.
 - **A color's filament can no longer change to a material its parts cannot use.** Picking a new filament for a color, applying a palette or undoing one is refused when a part on that color needs another material (for example a rigid part on a color that would become TPU), with a sentence that names the parts and what they need. Before, only moving a single part was checked. On the Design tab a refused palette keeps its preview and shows the reason next to Apply; a refused swatch pick keeps the tapped swatch in view below the message and puts the detail row back as it was. The reason is shown once, where you are working, not also in the banner at the top of the page. No database migration.
 - The activity entry for undoing a palette now says when it removed color slots that were added for locked parts.
 - **A calmer, denser look across the app.** The same features, with less on screen at once. No database migration.
@@ -91,6 +92,9 @@ The hosted edition starts from the self-hosted 0.9.2 release and turns it into a
 
 ### Fixed
 
+- Save, Delete and Move buttons in build and draft Settings can't be pressed twice while they work, and the confirm dialogs for deleting or removing use the red button.
+- Viewers no longer see a "setup steps" button that leads nowhere, and members who can't delete a build are told that only an owner can.
+- Finish says "Ready to assemble" only once every part is printed; before that it reads "Parts for assembly".
 - **An option part set to "Not printing" no longer leaves a gap in the 3D chair.** When you choose another option (for example the foaming TPU bucket seat or the one-piece push handle) and mark its part as not printing, the Design tab and Studio draw the standard option's shapes in its place, in that part's color, also when the part has a 3D model of its own. Tapping one of those shapes shows the part; bring it back and it is drawn as itself again. For display only: nothing is saved by it. No database migration.
 - **Print tab on a phone: every control is a full touch target.** The "N parts without weight" link under a plate no longer shares its tap area with the Start button or the part row below it (plates that show it are slightly taller on touch screens), and the weight fields behind it, the filament chips, "Hide printed" and "Group by" in the Filter sheet and "Other prints on this printer" on the Printers page are 44 px high.
 - The "unlogged print" notice now appears once per plate, naming every unlogged print, instead of repeating when two printer jobs are linked to the same plate.

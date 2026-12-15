@@ -20,10 +20,13 @@
 	let trigger = $state<HTMLButtonElement>();
 	const target = $derived(targets.find((t) => t.id === (choice || targets[0]?.id)));
 
+	let moving = $state(false);
 	async function move() {
-		if (!target) return;
-		if (await ctx.act(() => moveBuild(ctx.id, target.id)))
-			await goto(resolve('/(app)/teams/[slug]', { slug: target.slug }));
+		if (!target || moving) return;
+		moving = true;
+		const ok = await ctx.act(() => moveBuild(ctx.id, target.id));
+		if (ok) await goto(resolve('/(app)/teams/[slug]', { slug: target.slug }));
+		else moving = false;
 	}
 </script>
 
@@ -32,7 +35,7 @@
 		<div class="mc-title">
 			<h2>Move to team</h2>
 			{#if targets.length}<InfoTip label="About moving to a team"
-					>Share this build with a team you own or edit. Its members will see it and can work on it.</InfoTip
+					>Share this build with a team you own or edit.</InfoTip
 				>{/if}
 		</div>
 		{#if targets.length}
@@ -63,9 +66,20 @@
 					style="display:grid;gap:10px"
 				>
 					<strong>Move "{ctx.view.build.name}" to {target?.name}?</strong>
+					<p class="muted mc-note" data-testid="move-consequence">
+						The team's members will see it and can work on it.
+					</p>
 					<div>
-						<button class="btn primary" type="button" onclick={move}>Move build</button>
-						<button class="btn" type="button" onclick={() => (confirming = false)}>Cancel</button>
+						<button
+							class="btn primary"
+							type="button"
+							disabled={moving}
+							aria-busy={moving}
+							onclick={move}>{moving ? 'Moving…' : 'Move build'}</button
+						>
+						<button class="btn" type="button" disabled={moving} onclick={() => (confirming = false)}
+							>Cancel</button
+						>
 					</div>
 				</div>
 			{/if}
@@ -85,6 +99,9 @@
 		gap: var(--sp-2);
 	}
 	.mc-title h2 {
+		margin: 0;
+	}
+	.mc-note {
 		margin: 0;
 	}
 </style>

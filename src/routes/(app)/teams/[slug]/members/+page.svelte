@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import { page } from '$app/state';
+	import { roleLabel } from '#lib/domain/role-labels.ts';
 	import Dialog from '#lib/components/design/share/Dialog.svelte';
 	import type { PageProps } from './$types';
 
@@ -19,6 +20,15 @@
 		} catch {
 			// Dismissed the share sheet, or sharing failed: nothing to do, the link is still on screen.
 		}
+	}
+
+	/** "Role changed" confirmation after a role select saves; clears itself after a few seconds. */
+	let roleChanged = $state(false);
+	let roleTimer: ReturnType<typeof setTimeout> | undefined;
+	function flashRoleChanged() {
+		roleChanged = true;
+		clearTimeout(roleTimer);
+		roleTimer = setTimeout(() => (roleChanged = false), 3500);
 	}
 
 	/** Member being removed: asked about in a dialog, not a browser confirm(). */
@@ -58,6 +68,14 @@
 {#if form?.error}<div class="error" role="alert">{form.error}</div>{/if}
 
 <h2>Members</h2>
+<div class="mem-status" role="status">
+	{#if roleChanged}<span data-testid="role-changed">Role changed</span>{/if}
+</div>
+{#if !isOwner}
+	<p class="muted" data-testid="members-owner-note">
+		Only owners of this team can invite people and change roles.
+	</p>
+{/if}
 <ul class="tpl-list">
 	{#each data.members as m (m.id)}
 		<li class="ds-card ds-card--compact" data-testid="member-row">
@@ -66,15 +84,18 @@
 				<form
 					method="post"
 					action="?/setRole"
-					use:enhance={({ formElement }) =>
-						async ({ result, update }) => {
-							await update();
-							// A refused change leaves the menu showing the role it still has.
-							if (result.type !== 'success') {
+					use:enhance={({ formElement }) => {
+						roleChanged = false;
+						return async ({ result, update }) => {
+							// Keep the chosen value in the menu (no form reset); a refused change snaps back.
+							await update({ reset: false });
+							if (result.type === 'success') flashRoleChanged();
+							else {
 								const sel = formElement.elements.namedItem('role') as HTMLSelectElement | null;
 								if (sel) sel.value = m.role;
 							}
-						}}
+						};
+					}}
 				>
 					<input type="hidden" name="memberId" value={m.id} />
 					<select
@@ -84,9 +105,9 @@
 						aria-label="Role of {m.name}"
 						onchange={(e) => e.currentTarget.form?.requestSubmit()}
 					>
-						<option value="owner">owner</option>
-						<option value="editor">editor</option>
-						<option value="viewer">viewer</option>
+						<option value="owner">Owner</option>
+						<option value="editor">Editor</option>
+						<option value="viewer">Viewer</option>
 					</select>
 				</form>
 				{#if m.userId === data.me.userId}
@@ -100,7 +121,7 @@
 					>
 				{/if}
 			{:else}
-				<span class="ds-badge ds-badge--sm">{m.role}</span>
+				<span class="ds-badge ds-badge--sm">{roleLabel(m.role)}</span>
 			{/if}
 		</li>
 	{/each}
@@ -148,8 +169,8 @@
 		<label class="field"
 			>Role
 			<select name="role">
-				<option value="editor" selected>editor</option>
-				<option value="viewer">viewer</option>
+				<option value="editor" selected>Editor</option>
+				<option value="viewer">Viewer</option>
 			</select>
 		</label>
 		<button class="btn primary">Create invite link</button>
@@ -159,7 +180,7 @@
 		<ul class="tpl-list">
 			{#each data.invites as i (i.id)}
 				<li class="ds-card ds-card--compact">
-					{i.email} ({i.role})
+					{i.email} ({roleLabel(i.role)})
 					<div class="mem-link">
 						<input
 							bind:this={pendingLinks[i.id]}
@@ -210,7 +231,7 @@
 				<select bind:value={heir} data-testid="leave-heir">
 					<option value="">Choose a member…</option>
 					{#each data.leave.heirs as h (h.userId)}
-						<option value={h.userId}>{h.name} ({h.role})</option>
+						<option value={h.userId}>{h.name} ({roleLabel(h.role)})</option>
 					{/each}
 				</select>
 			</label>
@@ -373,7 +394,7 @@
 			<input type="hidden" name="memberId" value={who.id} />
 			<button class="btn" type="button" data-cancel onclick={() => (removing = null)}>Cancel</button
 			>
-			<button class="btn primary" data-testid="confirm-remove-member">Remove member</button>
+			<button class="btn danger solid" data-testid="confirm-remove-member">Remove member</button>
 		</form>
 	</Dialog>
 {/if}
@@ -383,17 +404,18 @@
 		margin: 0;
 		font-size: var(--fs-sm);
 	}
+	.mem-status {
+		min-height: 1.4em;
+		color: var(--ok);
+		font-size: var(--fs-sm);
+	}
 	.mem-role {
 		padding: var(--sp-3) var(--sp-5);
 		border: 1px solid var(--field-line);
 		border-radius: var(--r-md);
 		background: var(--paper);
-		min-height: 40px;
-	}
-	@media (pointer: coarse) {
-		.mem-role {
-			min-height: 44px;
-		}
+		min-height: 44px;
+		font-size: var(--fs-base);
 	}
 	.mem-link {
 		display: flex;

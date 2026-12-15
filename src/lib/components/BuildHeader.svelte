@@ -4,6 +4,7 @@
 	import { resolve } from '$app/paths';
 	import { buildKpis } from '#lib/domain/kpis.ts';
 	import type { BuildPhase } from '#lib/domain/types.ts';
+	import { phaseLabel } from '#lib/domain/phase-labels.ts';
 	import InfoTip from './InfoTip.svelte';
 	import { getBuildCtx } from './build-context.svelte.ts';
 
@@ -84,7 +85,9 @@
 <header class="head bh" class:compact class:quiet>
 	<div class="bh-row">
 		<h1 class="bh-h1"><span class="bh-name">{b.name}</span></h1>
-		<span class="ds-state {phaseTone(b.phase)} bh-phase" data-testid="build-phase">{b.phase}</span>
+		<span class="ds-state {phaseTone(b.phase)} bh-phase" data-testid="build-phase"
+			>{phaseLabel(b.phase)}</span
+		>
 		<InfoTip label="About this build">
 			{#if kicker}<p class="bh-tip-kicker">{kicker}</p>{/if}
 			<div class="bh-tip-list" data-testid="header-details-list">
