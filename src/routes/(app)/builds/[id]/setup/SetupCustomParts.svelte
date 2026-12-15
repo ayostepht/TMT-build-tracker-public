@@ -4,6 +4,7 @@
 	import { applyLibraryPiece, removeCustomPiece } from '#lib/client/api.ts';
 	import { fmt, fmtHM } from '#lib/domain/format.ts';
 	import { getBuildCtx } from '#lib/components/build-context.svelte.ts';
+	import Dialog from '#lib/components/design/share/Dialog.svelte';
 	import CustomPieceUpload from '#lib/components/CustomPieceUpload.svelte';
 	import CustomReplacesPicker, { kitGroupsOf } from '#lib/components/CustomReplacesPicker.svelte';
 	import type { LibraryPiece } from '#lib/client/api.ts';
@@ -90,15 +91,48 @@
 	let confirmPre = $state<string[]>([]);
 	const groups = $derived(kitGroupsOf(ctx.view));
 
+	/** The part waiting for the "Remove?" answer; null when no confirm is open. */
+	let removing = $state<(typeof pieces)[number] | null>(null);
+	let listEl = $state<HTMLElement>();
+	let addEl = $state<HTMLElement>();
+
 	async function remove(id: string) {
+		const ids = pieces.map((c) => c.id);
+		const at = ids.indexOf(id);
 		busy = id;
 		notice = null;
+		let ok: unknown;
 		try {
-			await ctx.act(() => removeCustomPiece(ctx.id, id, true));
+			ok = await ctx.act(() => removeCustomPiece(ctx.id, id, true));
 		} finally {
 			busy = '';
 		}
+		if (ok === false) return;
+		// Focus goes to the row that took its place, else the one before, else the add button.
+		await tick();
+		const left = ids.filter((x) => x !== id);
+		const next = left[at] ?? left[at - 1];
+		const btn = next
+			? [...(listEl?.querySelectorAll<HTMLElement>('[data-piece-id]') ?? [])]
+					.find((el) => el.dataset.pieceId === next)
+					?.querySelector<HTMLElement>('[data-testid="setup-custom-remove"]')
+			: null;
+		(btn ?? addEl)?.focus();
 	}
+	function confirmRemove() {
+		const c = removing;
+		removing = null;
+		if (c) void remove(c.id);
+	}
+	const removeText = (c: NonNullable<typeof removing>) => {
+		const n = c.plates.length;
+		const lines = [`Remove the custom part "${c.name}"?`];
+		if (n)
+			lines.push(`Its ${n === 1 ? 'plate is' : `${n} plates are`} deleted from this build too.`);
+		if (c.replaces.length)
+			lines.push(`The kit parts it replaced (${c.replaces.map(nameOf).join(', ')}) come back.`);
+		return lines.join('\n');
+	};
 	async function bringBack(slug: string) {
 		busy = slug;
 		notice = null;
@@ -146,9 +180,14 @@
 
 	{#if pieces.length}
 		<h3 class="scp-sub">In this build</h3>
-		<ul class="scp-list" aria-label="Custom parts in this build">
+		<ul class="scp-list" aria-label="Custom parts in this build" bind:this={listEl}>
 			{#each pieces as c (c.id)}
-				<li class="scp-row" data-testid="setup-custom-piece" data-name={c.name}>
+				<li
+					class="scp-row"
+					data-testid="setup-custom-piece"
+					data-name={c.name}
+					data-piece-id={c.id}
+				>
 					<div class="scp-info">
 						<b>{c.name}</b>
 						<span class="muted scp-meta">
@@ -162,7 +201,7 @@
 						class="btn sm"
 						disabled={busy === c.id || !c.removable}
 						data-testid="setup-custom-remove"
-						onclick={() => remove(c.id)}>Remove</button
+						onclick={() => (removing = c)}>Remove</button
 					>
 				</li>
 			{/each}
@@ -238,8 +277,12 @@
 	{#if notice}<p class="ok-note" role="status">{notice}</p>{/if}
 
 	<div>
-		<button type="button" class="btn" data-testid="setup-add-custom" onclick={open}
-			>Add a custom part</button
+		<button
+			type="button"
+			class="btn"
+			data-testid="setup-add-custom"
+			bind:this={addEl}
+			onclick={open}>Add a custom part</button
 		>
 	</div>
 </section>
@@ -262,6 +305,33 @@
 		</div>
 	{/if}
 {/snippet}
+
+{#if removing}
+	{@const c = removing}
+	<Dialog
+		title="Remove this custom part?"
+		onclose={() => (removing = null)}
+		testid="setup-custom-remove-dialog"
+		danger
+	>
+		<p class="scp-ask" data-testid="setup-custom-remove-message">{removeText(c)}</p>
+		<div class="scp-ask-actions">
+			<button
+				class="btn"
+				type="button"
+				data-cancel
+				data-testid="setup-custom-remove-cancel"
+				onclick={() => (removing = null)}>Cancel</button
+			>
+			<button
+				class="btn danger solid"
+				type="button"
+				data-testid="setup-custom-remove-confirm"
+				onclick={confirmRemove}>Remove part</button
+			>
+		</div>
+	</Dialog>
+{/if}
 
 {#if adding}
 	<dialog
@@ -352,6 +422,17 @@
 	.scp-confirm-actions {
 		display: flex;
 		flex-wrap: wrap;
+		gap: 8px;
+	}
+	.scp-ask {
+		margin: 0;
+		white-space: pre-line;
+		overflow-wrap: anywhere;
+	}
+	.scp-ask-actions {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: flex-end;
 		gap: 8px;
 	}
 	@media (min-width: 761px) {

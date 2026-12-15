@@ -10,6 +10,7 @@ import {
 import { applyPatches, setStatus, startPrinting, stopPrinting } from '#lib/domain/actions.ts';
 import { snapshotParts, type PartSnapshot } from '#lib/domain/logrun.ts';
 import { filamentLabel } from '#lib/domain/labels.ts';
+import { ApiError } from '#lib/client/api/core.ts';
 import { toasts } from './toast.svelte.ts';
 
 /** How long the Undo toast for a build action stays (ms). Long enough to notice a slip. */
@@ -67,7 +68,10 @@ export class BuildCtx {
 	 * the touched parts back before showing the server's sentence. The server stays the authority:
 	 * the re-fetched view always replaces the optimistic one.
 	 */
-	async act(fn: () => Promise<unknown>, opts: { patches?: PartPatch[] } = {}): Promise<boolean> {
+	async act(
+		fn: () => Promise<unknown>,
+		opts: { patches?: PartPatch[]; quiet?: boolean } = {}
+	): Promise<boolean> {
 		this.error = null;
 		const rollback = opts.patches?.length ? this.#applyOptimistic(opts.patches) : null;
 		try {
@@ -76,10 +80,22 @@ export class BuildCtx {
 			return true;
 		} catch (e) {
 			rollback?.();
-			this.error = e instanceof Error ? e.message : 'That did not save.';
+			this.#fail(e, opts.quiet);
 			await this.refresh();
 			return false;
 		}
+	}
+
+	/**
+	 * A change did not save: keep the sentence in `error` (the build banner) and, unless `quiet`
+	 * (the caller shows the failure itself), raise a toast where the maker is looking. A network
+	 * failure also marks the live connection `off`, so the header does not claim "Live".
+	 */
+	#fail(e: unknown, quiet = false) {
+		const text = e instanceof Error ? e.message : 'That did not save.';
+		this.error = text;
+		if (e instanceof ApiError && e.isNetwork) this.sync = 'off';
+		if (!quiet) toasts.error(text);
 	}
 
 	#applyOptimistic(patches: PartPatch[]): () => void {
@@ -104,15 +120,24 @@ export class BuildCtx {
 			{
 				label: 'Undo',
 				run: async () => {
-					if (await this.restoreParts(before)) toasts.push('Undone', undefined, 4000);
+					if (await this.restoreParts(before, true)) toasts.push('Undone', undefined, 4000);
+					else return this.undoFailedText();
 				}
 			},
 			UNDO_MS
 		);
 	}
 
-	/** Put parts back to a snapshot taken before a status change. Optimistic, like the change itself. */
-	restoreParts(before: PartSnapshot[]): Promise<boolean> {
+	/** The sentence a failed Undo toast shows (the toast stays; the button retries). */
+	undoFailedText(): string {
+		const why = this.error ?? '';
+		return /^No connection\./.test(why)
+			? 'No connection. Undo did not save; try again.'
+			: `Undo did not save: ${why || 'try again.'}`;
+	}
+
+	/** Put parts back to a snapshot taken before a status change. Optimistic, like the change itself. `quiet`: the caller (an Undo toast) shows a failure itself. */
+	restoreParts(before: PartSnapshot[], quiet = false): Promise<boolean> {
 		const patches: PartPatch[] = before.map((s) => ({
 			slug: s.slug,
 			status: s.status,
@@ -150,7 +175,7 @@ export class BuildCtx {
 					}
 				}
 			},
-			{ patches }
+			{ patches, quiet }
 		);
 	}
 
@@ -189,7 +214,7 @@ export class BuildCtx {
 			await skipPartsApi(this.id, slugs, true);
 		} catch (e) {
 			this.view = before;
-			this.error = e instanceof Error ? e.message : 'That did not save.';
+			this.#fail(e);
 			await this.refresh();
 			return false;
 		}
@@ -199,7 +224,8 @@ export class BuildCtx {
 			{
 				label: 'Undo',
 				run: async () => {
-					if (await this.restoreSkipped(slugs)) toasts.push('Undone', undefined, 4000);
+					if (await this.restoreSkipped(slugs, true)) toasts.push('Undone', undefined, 4000);
+					else return this.undoFailedText();
 				}
 			},
 			UNDO_MS
@@ -208,8 +234,8 @@ export class BuildCtx {
 	}
 
 	/** Bring "Not printing" parts back; their stored status comes back with them. */
-	restoreSkipped(slugs: string[]): Promise<boolean> {
-		return this.act(() => skipPartsApi(this.id, slugs, false));
+	restoreSkipped(slugs: string[], quiet = false): Promise<boolean> {
+		return this.act(() => skipPartsApi(this.id, slugs, false), { quiet });
 	}
 
 	/** Set one part's status (the per-part control): optimistic, with an Undo toast. */

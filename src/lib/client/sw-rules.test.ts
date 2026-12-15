@@ -125,9 +125,9 @@ describe('401 clears private caches', () => {
 		vi.stubGlobal('caches', { delete: del });
 		vi.stubGlobal(
 			'fetch',
-			vi.fn().mockResolvedValue({ ok: false, status: 401, json: async () => ({ error: 'no' }) })
+			vi.fn().mockResolvedValue({ ok: false, status: 401, json: async () => ({}) })
 		);
-		await expect(getView('b1')).rejects.toThrow('no');
+		await expect(getView('b1')).rejects.toThrow(/signed out/);
 		await Promise.resolve();
 		expect(del).toHaveBeenCalledWith(RUNTIME_CACHE);
 	});
@@ -145,8 +145,8 @@ describe('401 clears private caches', () => {
 		vi.stubGlobal('caches', undefined);
 		vi.stubGlobal(
 			'fetch',
-			vi.fn().mockResolvedValue({ ok: false, status: 401, json: async () => ({ error: 'x' }) })
+			vi.fn().mockResolvedValue({ ok: false, status: 401, json: async () => ({}) })
 		);
-		await expect(getView('b1')).rejects.toThrow('x');
+		await expect(getView('b1')).rejects.toThrow(/signed out/);
 	});
 });

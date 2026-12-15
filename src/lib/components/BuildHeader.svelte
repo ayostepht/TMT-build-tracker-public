@@ -71,17 +71,21 @@
 	const meterLabel = $derived(
 		`${prog.printed} of ${prog.total} parts printed, ${prog.printing} printing, ${prog.reprint} to reprint`
 	);
+	let online = $state(typeof navigator === 'undefined' ? true : navigator.onLine);
 	const syncText = $derived(
 		!ctx.canEdit && ctx.sync === 'on'
 			? 'Live · read only'
 			: ctx.sync === 'on'
 				? 'Live'
 				: ctx.sync === 'off'
-					? 'Reconnecting…'
+					? online
+						? 'Reconnecting…'
+						: 'Offline'
 					: 'Connecting…'
 	);
 </script>
 
+<svelte:window ononline={() => (online = true)} onoffline={() => (online = false)} />
 <header class="head bh" class:compact class:quiet>
 	<div class="bh-row">
 		<h1 class="bh-h1"><span class="bh-name">{b.name}</span></h1>
@@ -131,6 +135,7 @@
 			class:off={ctx.sync === 'off'}
 			role="status"
 			aria-live="polite"
+			data-testid="sync-state"
 		>
 			<span class="dot"></span><span class="sync-t">{syncText}</span>
 		</div>

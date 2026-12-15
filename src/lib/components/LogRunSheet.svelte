@@ -37,7 +37,7 @@
 	import { printerStoreFor } from '#lib/client/printer-store.svelte.ts';
 	import Icon from './Icon.svelte';
 	import PartialParts from './PartialParts.svelte';
-	import { getBuildCtx, filLabel } from './build-context.svelte.ts';
+	import { getBuildCtx, filLabel, UNDO_MS } from './build-context.svelte.ts';
 	import { toasts } from './toast.svelte.ts';
 
 	let {
@@ -544,13 +544,19 @@
 			const { id: runId, ids } = await logRun(ctx.id, input);
 			await ctx.refresh();
 			open = false;
-			toasts.push(`Logged ${what} · ${result}`, {
-				label: 'Undo',
-				run: async () => {
-					const ok = await ctx.act(() => undoRun(buildId, runId, before, ids));
-					if (ok) toasts.push('Undone');
-				}
-			});
+			toasts.push(
+				`Logged ${what} · ${result}`,
+				{
+					label: 'Undo',
+					run: async () => {
+						const ok = await ctx.act(() => undoRun(buildId, runId, before, ids), { quiet: true });
+						if (ok) toasts.push('Undone');
+						// A failed Undo keeps its toast and says so (the button tries again).
+						else return ctx.undoFailedText();
+					}
+				},
+				UNDO_MS
+			);
 		} catch (err) {
 			void showError(err instanceof Error ? err.message : 'That did not save.');
 			await ctx.refresh();
@@ -756,7 +762,9 @@
 							placeholder={result === 'Failed'
 								? 'optional'
 								: gramsInfo.perRun > 0
-									? `${gramsInfo.source === 'bom' ? 'BOM ' : gramsInfo.unknown.length ? '≥ ' : ''}~${fmt(gramsInfo.perRun)}`
+									? gramsInfo.source === 'bom'
+										? `~${fmt(gramsInfo.perRun)} g kit estimate`
+										: `${gramsInfo.unknown.length ? '≥ ' : ''}~${fmt(gramsInfo.perRun)}`
 									: 'g'}
 							aria-invalid={gramsInvalid}
 							aria-describedby={gramsInvalid ? `${uid}-gerr` : undefined}

@@ -297,7 +297,60 @@ test('Wizard on a fresh workspace: add a custom part from a file, see its plate,
 	await page.waitForLoadState('networkidle');
 	await expect(card.getByTestId('setup-custom-piece')).toHaveCount(1);
 	await card.getByTestId('setup-custom-remove').click();
+	await page
+		.getByTestId('setup-custom-remove-dialog')
+		.getByTestId('setup-custom-remove-confirm')
+		.click();
 	await expect(card.getByTestId('setup-custom-piece')).toHaveCount(0);
+	expect((await view(page, id)).customPieces).toHaveLength(0);
+});
+
+test('Wizard Remove asks first: Cancel keeps the part and focus, Remove moves focus on', async ({
+	page
+}) => {
+	await ownerOnChapter(page, 'r2-wizrm');
+	const id = await startBuild(page, 'Remove chair');
+	cleanupOrg = (await view(page, id)).build.organizationId;
+	await toSetupStep(page, 2);
+	const card = page.getByTestId('setup-saved-parts');
+	for (const name of ['Cup A', 'Cup B', 'Cup C']) {
+		const dlg = await openSheet(page, 'setup-add-custom', cupHolder(), `${name}.3mf`);
+		await dlg.getByTestId('custom-name').fill(name);
+		await fillColours(dlg);
+		await finishAdd(page, dlg, name);
+	}
+	const pieces = card.getByTestId('setup-custom-piece');
+	await expect(pieces).toHaveCount(3);
+	const confirmDlg = page.getByTestId('setup-custom-remove-dialog');
+	const removeOf = (name: string) =>
+		pieces.filter({ hasText: name }).getByTestId('setup-custom-remove');
+
+	// Cancel: the part stays, the dialog names it, and focus returns to its Remove button.
+	await removeOf('Cup B').click();
+	await expect(confirmDlg).toBeVisible();
+	await expect(confirmDlg.getByTestId('setup-custom-remove-message')).toContainText('Cup B');
+	await confirmDlg.getByTestId('setup-custom-remove-cancel').click();
+	await expect(confirmDlg).toBeHidden();
+	await expect(pieces).toHaveCount(3);
+	await expect(removeOf('Cup B')).toBeFocused();
+
+	// Confirm on the middle row: focus goes to the next row's Remove.
+	await removeOf('Cup B').click();
+	await confirmDlg.getByTestId('setup-custom-remove-confirm').click();
+	await expect(pieces).toHaveCount(2);
+	await expect(removeOf('Cup C')).toBeFocused();
+
+	// Confirm on the last row: focus goes to the previous row's Remove.
+	await removeOf('Cup C').click();
+	await confirmDlg.getByTestId('setup-custom-remove-confirm').click();
+	await expect(pieces).toHaveCount(1);
+	await expect(removeOf('Cup A')).toBeFocused();
+
+	// Confirm on the only row: focus goes to the add button.
+	await removeOf('Cup A').click();
+	await confirmDlg.getByTestId('setup-custom-remove-confirm').click();
+	await expect(pieces).toHaveCount(0);
+	await expect(page.getByTestId('setup-add-custom')).toBeFocused();
 	expect((await view(page, id)).customPieces).toHaveLength(0);
 });
 
