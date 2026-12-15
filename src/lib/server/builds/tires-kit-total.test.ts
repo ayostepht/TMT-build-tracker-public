@@ -4,7 +4,7 @@
  * what a seed install plans: two plates of 8, 450.5 g per print, "n of 16". Plans of planner 3 and older
  * are unchanged, and arrangements stored by them are neither flagged stale nor rewritten.
  */
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { and, eq } from 'drizzle-orm';
 import type { ArrangedPlate } from '#lib/domain/arrange.ts';
 import { catalogPrinter } from '#lib/printers/catalog.ts';
@@ -164,24 +164,43 @@ const TWO_PLATES = [
 	{ parts: [T], tires: 8, runs: 1, gramsPerPrint: 450.5 }
 ];
 
+/**
+ * Each arranger run costs about 0.3-1 s on an idle machine and several times that on a loaded one (`mk`,
+ * `kitPlan` and `fallback` each run the real arranger; measured on a Mac with load averages of 5-45). One test per
+ * install keeps every test to a few runs, and the 30 s test timeout (set for this file) is headroom for a busy
+ * machine, not an allowance for slow code: a test that needs more than that is broken, not slow.
+ */
+vi.setConfig({ testTimeout: 30_000 });
+
+const installEntries = Object.entries(installs);
+const packEntries = installEntries.filter(([k]) => k !== 'seed');
+
+type Baseline = { fallback: ReturnType<typeof tiresOf>; kit: ReturnType<typeof tiresOf> };
+/** What a seed install plans (kit layout printing the tires once): computed once, by whichever test needs it first. */
+let seedBaseline: Baseline | undefined;
+async function baselineOnce(): Promise<Baseline> {
+	if (seedBaseline) return seedBaseline;
+	await layoutTiresRuns(1);
+	const seedId = await mk();
+	seedBaseline = {
+		fallback: tiresOf((await fallback(seedId)).result.plates),
+		kit: tiresOf((await kitPlan(seedId)).result.plates)
+	};
+	await reset(); // the caller goes on from a clean install
+	return seedBaseline;
+}
+
 describe('planner 4 plans all 16 tires on every install', () => {
-	it('the kit totals are what the build view counts', async () => {
-		for (const setup of Object.values(installs)) {
-			await reset();
+	for (const [name, setup] of installEntries)
+		it(`the kit totals are what the build view counts: ${name}`, async () => {
 			await setup();
 			expect((await kitTotalsOf(db, templateId)).get(T)).toBe(16);
 			expect((await view(await mk())).parts.find((p) => p.slug === T)!.copies).toBe(16);
-		}
-	});
+		});
 
 	// a layout that prints the tires plate once (the H series': all 16 on one plate) and the plain arranger
-	it('kit layout printing the tires once and the fallback arranger: the same plates on a seed and a kit pack install', async () => {
-		await layoutTiresRuns(1);
-		const seedId = await mk();
-		const seed = {
-			fallback: tiresOf((await fallback(seedId)).result.plates),
-			kit: tiresOf((await kitPlan(seedId)).result.plates)
-		};
+	it('kit layout printing the tires once and the fallback arranger: a seed install', async () => {
+		const seed = await baselineOnce();
 		// the kit layout keeps the tires alone on their plates
 		expect(seed.kit.plates).toEqual(TWO_PLATES);
 		expect(seed.kit.tires).toBe(16);
@@ -192,20 +211,21 @@ describe('planner 4 plans all 16 tires on every install', () => {
 			[8, 1]
 		]);
 		expect(seed.fallback.tires).toBe(16);
-		for (const [name, setup] of Object.entries(installs).filter(([k]) => k !== 'seed')) {
-			await reset();
+	});
+
+	for (const [name, setup] of packEntries)
+		it(`kit layout printing the tires once and the fallback arranger: the same plates on a seed and on ${name}`, async () => {
+			const seed = await baselineOnce();
 			await layoutTiresRuns(1);
 			await setup();
 			const id = await mk();
-			expect(tiresOf((await kitPlan(id)).result.plates), name).toEqual(seed.kit);
+			const kit = (await kitPlan(id)).result.plates;
+			expect(tiresOf(kit), name).toEqual(seed.kit);
 			expect(tiresOf((await fallback(id)).result.plates), name).toEqual(seed.fallback);
 			// nothing else moved: the other plates are the ones planner 3 plans
 			const rest = (pl: ArrangedPlate[]) => signature(pl.filter((p) => !p.parts.includes(T)));
-			expect(rest((await kitPlan(id)).result.plates), name).toBe(
-				rest((await kitPlan(id, 3)).result.plates)
-			);
-		}
-	});
+			expect(rest(kit), name).toBe(rest((await kitPlan(id, 3)).result.plates));
+		});
 
 	it('what the version 3 planner made of the same kit pack install: one plate of 8, 901 g', async () => {
 		await layoutTiresRuns(1);
@@ -219,37 +239,33 @@ describe('planner 4 plans all 16 tires on every install', () => {
 });
 
 describe('what stays as it was', () => {
-	it('a kit layout whose tires plate prints twice: one plate of 8, runs 2, 450.5 g per print (all installs)', async () => {
-		for (const setup of [PACK_NO_RUNS, PACK_RUNS_2]) {
-			await reset();
+	for (const [name, setup] of [
+		['no stored runs', PACK_NO_RUNS],
+		['runs 2', PACK_RUNS_2]
+	] as const)
+		it(`a kit layout whose tires plate prints twice: one plate of 8, runs 2, 450.5 g per print (kit pack, ${name})`, async () => {
 			await setup();
 			const id = await mk();
-			const t = tiresOf((await kitPlan(id)).result.plates);
+			const plan = (await kitPlan(id)).result;
+			const t = tiresOf(plan.plates);
 			expect(t.plates).toEqual([{ parts: [T], tires: 8, runs: 2, gramsPerPrint: 450.5 }]);
 			expect(t.tires).toBe(16);
 			expect(t.grams).toBe(901);
-			expect(JSON.stringify((await kitPlan(id)).result)).toBe(
-				JSON.stringify((await kitPlan(id, 3)).result)
-			);
-		}
-	});
+			expect(JSON.stringify(plan)).toBe(JSON.stringify((await kitPlan(id, 3)).result));
+		});
 
-	it('a seed install plans the same under 3 and 4 (kit layout of runs 1 and 2, and the fallback)', async () => {
-		for (const runs of [1, 2]) {
-			await reset();
+	for (const runs of [1, 2])
+		it(`a seed install plans the same under 3 and 4 (kit layout of runs ${runs}, and the fallback)`, async () => {
 			await layoutTiresRuns(runs);
 			const id = await mk();
-			expect(JSON.stringify((await kitPlan(id)).result), `kit layout, runs ${runs}`).toBe(
-				JSON.stringify((await kitPlan(id, 3)).result)
-			);
+			const k4 = (await kitPlan(id)).result;
+			const k3 = (await kitPlan(id, 3)).result;
+			expect(JSON.stringify(k4), `kit layout, runs ${runs}`).toBe(JSON.stringify(k3));
 			expect(JSON.stringify((await fallback(id)).result), `fallback, runs ${runs}`).toBe(
 				JSON.stringify((await fallback(id, 3)).result)
 			);
-			expect(signature((await kitPlan(id)).result.plates)).toBe(
-				signature((await kitPlan(id, 3)).result.plates)
-			);
-		}
-	});
+			expect(signature(k4.plates)).toBe(signature(k3.plates));
+		});
 
 	it('planner 3 and older never get the total, whatever is passed', async () => {
 		await layoutTiresRuns(1);

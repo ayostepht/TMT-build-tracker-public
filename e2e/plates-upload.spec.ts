@@ -1,5 +1,5 @@
 import { expect, test } from './fixtures';
-import { ownerWithBuild } from './helpers';
+import { ownerWithBuild, shot, SHOTS_ON } from './helpers';
 import { makeProjectThreeMf } from '../src/lib/server/threemf/fixtures';
 import { syntheticGcode, withEntries } from '../src/lib/server/threemf/gcode-fixtures';
 
@@ -225,9 +225,9 @@ test('a file the browser cannot slim says so in a sentence and sends nothing', a
 test('Use these plates is preselected; a started build shows the warning, the template choice hides it', async ({
 	page
 }) => {
-	const shots = process.env.SHOTS_DIR;
+	const shots = 'plates-upload';
 	const shoot = async (name: string, focus = 'apply-upload') => {
-		if (!shots) return;
+		if (!SHOTS_ON) return;
 		for (const [w, h] of [
 			[390, 844],
 			[1440, 900]
@@ -236,7 +236,7 @@ test('Use these plates is preselected; a started build shows the warning, the te
 				await page.setViewportSize({ width: w, height: h });
 				await page.emulateMedia({ colorScheme: scheme });
 				await page.getByTestId(focus).scrollIntoViewIfNeeded();
-				await page.screenshot({ path: `${shots}/${name}-${w}-${scheme}.png` });
+				await shot(page, `${shots}/${name}-${w}-${scheme}.png`);
 			}
 		}
 		await page.setViewportSize({ width: 390, height: 844 });

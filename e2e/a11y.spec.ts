@@ -1,11 +1,18 @@
 import { expect, test } from './fixtures';
-import { ownerWithBuild, openNav, keepPrintedVisible, plateBlock, setGroupBy } from './helpers';
+import {
+	ownerWithBuild,
+	openNav,
+	keepPrintedVisible,
+	plateBlock,
+	setGroupBy,
+	shot
+} from './helpers';
 import { loggablePlates, logSheet, plateMenu, plateNo } from './status-helpers';
 import type { Locator, Page } from '@playwright/test';
 
 // Shell accessibility guard (no axe dependency): landmarks, headings, skip link, accessible
 // names, top-bar menu behaviour and dialog focus handling, at phone and desktop widths.
-const SHOTS = '.playwright-mcp/stage4-app-shell';
+const SHOTS = 'stage4-app-shell';
 
 /** Whether a click at the element's centre would reach it (an inert element behind a modal is skipped by hit testing). */
 async function reachable(loc: Locator): Promise<boolean> {
@@ -112,7 +119,7 @@ for (const [width, height] of [
 			await expect(skip).toBeFocused();
 			const box = await skip.boundingBox();
 			expect(box && box.y >= 0 && box.y + box.height <= height).toBe(true);
-			await page.screenshot({ path: `${SHOTS}/skip-link-${width}.png` });
+			await shot(page, `${SHOTS}/skip-link-${width}.png`);
 			await page.keyboard.press('Enter');
 			await expect(page.locator('main#main')).toBeFocused();
 			// Next Tab lands inside the page content, not the top bar.
@@ -183,7 +190,7 @@ for (const [width, height] of [
 			expect(await reachable(page.locator('header.topbar'))).toBe(false);
 			expect(await reachable(page.locator('main h1'))).toBe(false);
 			expect(await reachable(dlg.getByRole('button').first())).toBe(true);
-			await page.screenshot({ path: `${SHOTS}/dialog-${width}.png` });
+			await shot(page, `${SHOTS}/dialog-${width}.png`);
 			await page.keyboard.press('Escape');
 			await expect(dlg).toHaveCount(0);
 			await expect(open).toBeFocused();

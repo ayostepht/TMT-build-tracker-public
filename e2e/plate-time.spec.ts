@@ -1,5 +1,5 @@
 import { expect, test } from './fixtures';
-import { ownerWithBuild } from './helpers';
+import { ownerWithBuild, shot, SHOTS_ON } from './helpers';
 import { makeElegooSlicedThreeMf, makeProjectThreeMf } from '../src/lib/server/threemf/fixtures';
 
 test('an uploaded sliced plate shows its own time next to its grams on the Print tab', async ({
@@ -41,15 +41,14 @@ test('an uploaded sliced plate shows its own time next to its grams on the Print
 
 	// The slicer's seconds are the plate's time, and the build's total is their sum (48774 + 48552 s).
 	await expect(page.getByTestId('plate-time').nth(1)).toContainText('~13 h');
-	const dir = process.env.TIME_SHOTS;
-	if (dir) {
+	if (SHOTS_ON) {
 		for (const [name, size] of [
 			['print-1440', { width: 1440, height: 900 }],
 			['print-390', { width: 390, height: 844 }]
 		] as const) {
 			await page.setViewportSize(size);
 			await plate.scrollIntoViewIfNeeded();
-			await page.screenshot({ path: `${dir}/${name}.png` });
+			await shot(page, `plate-time/${name}.png`);
 		}
 	}
 });
@@ -73,15 +72,14 @@ test('the review says how much of the file the build will count', async ({ page 
 	await expect(note).toContainText('add up to 30 h; the build will count 1 plate and 10 h');
 	await expect(note).toContainText('1 plate with no matched part (2, 20 h) will be skipped');
 	await expect(panel.getByTestId('plate-not-used')).toHaveCount(1);
-	const dir = process.env.TIME_SHOTS;
-	if (dir) {
+	if (SHOTS_ON) {
 		for (const [name, size] of [
 			['review-1440', { width: 1440, height: 900 }],
 			['review-390', { width: 390, height: 844 }]
 		] as const) {
 			await page.setViewportSize(size);
 			await note.scrollIntoViewIfNeeded();
-			await page.screenshot({ path: `${dir}/${name}.png` });
+			await shot(page, `plate-time/${name}.png`);
 		}
 	}
 	await panel.getByTestId('outcome-template').check();
@@ -137,15 +135,14 @@ test('an unsliced project as plates, then the sliced file as print template: the
 	// slicer time, not as a learned per-part share.
 	await expect(plate.getByTestId('plate-time')).toHaveAttribute('title', 'Time from slicer');
 	await expect(plate.getByTestId('plate-time')).not.toContainText('from your slice');
-	const dir = process.env.TIME_SHOTS;
-	if (dir) {
+	if (SHOTS_ON) {
 		for (const [name, size] of [
 			['fixed-1440', { width: 1440, height: 900 }],
 			['fixed-390', { width: 390, height: 844 }]
 		] as const) {
 			await page.setViewportSize(size);
 			await plate.scrollIntoViewIfNeeded();
-			await page.screenshot({ path: `${dir}/${name}.png` });
+			await shot(page, `plate-time/${name}.png`);
 		}
 	}
 });

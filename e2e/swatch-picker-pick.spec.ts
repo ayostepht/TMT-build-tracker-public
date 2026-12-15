@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
-import { ownerWithBuild } from './helpers';
+import { ownerWithBuild, shot, SHOTS_ON } from './helpers';
 
 // Regression: on a phone a tap on a swatch must recolor the slot at once and save it, every time
 // (twice in a row, from "Recently used", after a palette), and a failed save must show the truth.
@@ -146,13 +146,13 @@ test('phone: a refused pick scrolls the tapped swatch below the pinned sentence'
 	await expect.poll(() => savedHex(page, buildId)).toBe(before);
 });
 
-// Screenshots for review: SHOTS_DIR=/some/dir npx playwright test e2e/swatch-picker-pick.spec.ts -g shots
+// Screenshots for review: SHOTS_DIR=<folder> npx playwright test e2e/swatch-picker-pick.spec.ts -g shots
 for (const [name, w, h, scheme] of [
 	['phone-dark', 390, 844, 'dark'],
 	['desktop', 1440, 900, 'light']
 ] as const) {
 	test(`shots: picker after a pick, ${name}`, async ({ page }) => {
-		test.skip(!process.env.SHOTS_DIR, 'set SHOTS_DIR to write screenshots');
+		test.skip(!SHOTS_ON, 'set SHOTS_DIR to write screenshots');
 		await page.setViewportSize({ width: w, height: h });
 		await page.emulateMedia({ colorScheme: scheme });
 		const { picker } = await openPrimary(page, `pickshot${w}`);
@@ -168,6 +168,6 @@ for (const [name, w, h, scheme] of [
 		await target.tap();
 		await expect(target).toHaveAttribute('aria-pressed', 'true');
 		await page.waitForTimeout(800);
-		await page.screenshot({ path: `${process.env.SHOTS_DIR}/picker-${name}.png` });
+		await shot(page, `swatch-picker-pick/picker-${name}.png`);
 	});
 }

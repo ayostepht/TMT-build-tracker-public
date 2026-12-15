@@ -1,6 +1,6 @@
 import { expect, newClientContext, test } from './fixtures';
 import { checkKitRowTips, checkPlacementEditor } from './kit-admin-helpers';
-import { signInAsAdmin, signUp, startBuild, uniqueEmail } from './helpers';
+import { signInAsAdmin, signUp, startBuild, uniqueEmail, shot, SHOTS_ON } from './helpers';
 import { strToU8, zipSync } from 'fflate';
 import { makeProjectThreeMf } from '../src/lib/server/threemf/fixtures';
 import { insertable, withE2eDb } from './db';
@@ -359,7 +359,7 @@ test('a member who is not an admin can read the checklist but gets no import rig
 // A sliced project (G-code, slicer times) is a build's own plates, never kit geometry.
 test('a sliced 3MF in the kit drop zone is offered to the build plates', async ({ page }) => {
 	test.setTimeout(120_000);
-	const shots = process.env.SHOTS_DIR;
+	const shots = 'kit-import';
 	await signInAsAdmin(page);
 	await page.goto('/workspace');
 	await page.waitForLoadState('networkidle');
@@ -408,14 +408,14 @@ test('a sliced 3MF in the kit drop zone is offered to the build plates', async (
 			() => document.documentElement.scrollWidth - document.documentElement.clientWidth
 		);
 	expect(await overflow()).toBeLessThanOrEqual(0);
-	if (shots) {
+	if (SHOTS_ON) {
 		for (const [w, h] of [
 			[390, 844],
 			[1440, 900]
 		]) {
 			await page.setViewportSize({ width: w, height: h });
 			await root.scrollIntoViewIfNeeded();
-			await root.screenshot({ path: `${shots}/dropzone-sliced-${w}.png` });
+			await shot(root, `${shots}/dropzone-sliced-${w}.png`);
 		}
 		await page.setViewportSize({ width: 1280, height: 800 });
 	}
@@ -427,14 +427,14 @@ test('a sliced 3MF in the kit drop zone is offered to the build plates', async (
 	await expect(
 		panel.locator('li', { hasText: '3DTMT A1 HANDLE LEFT' }).locator('select')
 	).toHaveValue('handle-left');
-	if (shots) {
+	if (SHOTS_ON) {
 		for (const [w, h] of [
 			[390, 844],
 			[1440, 900]
 		]) {
 			await page.setViewportSize({ width: w, height: h });
 			await panel.scrollIntoViewIfNeeded();
-			await panel.screenshot({ path: `${shots}/plates-review-${w}.png` });
+			await shot(panel, `${shots}/plates-review-${w}.png`);
 		}
 		await page.setViewportSize({ width: 1280, height: 800 });
 	}
@@ -451,7 +451,7 @@ test('a sliced 3MF in the kit drop zone is offered to the build plates', async (
 	await expect(page.locator('header.head')).not.toContainText('(estimate)');
 	await expect(page.getByTestId('header-kpi-time')).toHaveAccessibleName(/^Printing time: /);
 	await expect(page.getByTestId('header-kpi-time')).toHaveText(/of ~[\d,.]+ h/);
-	if (shots) {
+	if (SHOTS_ON) {
 		for (const [w, h] of [
 			[390, 844],
 			[1440, 900]
@@ -459,7 +459,7 @@ test('a sliced 3MF in the kit drop zone is offered to the build plates', async (
 			await page.setViewportSize({ width: w, height: h });
 			await page.goto(`/builds/${buildId}/files`);
 			await page.waitForLoadState('networkidle');
-			await page.screenshot({ path: `${shots}/files-plates-sliced-${w}.png`, fullPage: false });
+			await shot(page, `${shots}/files-plates-sliced-${w}.png`, { fullPage: false });
 		}
 	}
 });

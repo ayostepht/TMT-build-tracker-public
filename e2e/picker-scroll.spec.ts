@@ -1,5 +1,5 @@
 import { expect, test } from './fixtures';
-import { ownerWithBuild } from './helpers';
+import { ownerWithBuild, shot, SHOTS_ON } from './helpers';
 
 // Short desktop windows (tall browser toolbars): scrolling the swatches with the wheel while the
 // pointer hovers them must be steady. Hovering used to change the height of the block above the
@@ -102,11 +102,11 @@ for (const size of [
 	});
 }
 
-// Screenshots for review: PICKER_SHOTS=<dir> PICKER_TAG=before|after
+// Screenshots for review: SHOTS_DIR=<dir> (PICKER_TAG=before|after names the files, PICKER_DARK=1 for dark).
 test('picker screenshots', async ({ page }) => {
 	if (process.env.PICKER_DARK) await page.emulateMedia({ colorScheme: 'dark' });
-	const dir = process.env.PICKER_SHOTS;
-	test.skip(!dir, 'only with PICKER_SHOTS');
+	test.skip(!SHOTS_ON, 'set SHOTS_DIR to write screenshots');
+	const tag = process.env.PICKER_TAG || 'picker';
 	const { buildId } = await ownerWithBuild(page, 'pickshots');
 	for (const [w, h] of [
 		[1650, 830],
@@ -125,10 +125,10 @@ test('picker screenshots', async ({ page }) => {
 		const picker = page.getByTestId('swatch-picker');
 		await expect(picker.getByTestId('swatch').first()).toBeVisible();
 		await page.waitForTimeout(500);
-		await page.screenshot({ path: `${dir}/${process.env.PICKER_TAG}-${w}x${h}.png` });
+		await shot(page, `picker-scroll/${tag}-${w}x${h}.png`);
 		if (w > 900) {
 			await picker.getByTestId('swatch').nth(3).hover();
-			await page.screenshot({ path: `${dir}/${process.env.PICKER_TAG}-hover-${w}x${h}.png` });
+			await shot(page, `picker-scroll/${tag}-hover-${w}x${h}.png`);
 		}
 	}
 });

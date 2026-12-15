@@ -1,3 +1,5 @@
+import { mkdirSync } from 'node:fs';
+import { dirname, isAbsolute, resolve } from 'node:path';
 import { newClientContext } from './fixtures';
 import {
 	expect,
@@ -372,4 +374,34 @@ export async function openRunFields(card: Locator) {
 	await expect(btn).toBeVisible();
 	if ((await btn.getAttribute('aria-expanded')) !== 'true') await btn.click();
 	await expect(btn).toHaveAttribute('aria-expanded', 'true');
+}
+
+/**
+ * Screenshots are opt-in: set `SHOTS_DIR` (relative to the repo root, or absolute on your machine) to
+ * write pictures for a review. Unset or empty, `shot()` does nothing, so a default run (local and CI)
+ * writes no image files. Specs never build a path of their own and never call `.screenshot({ path })`.
+ */
+export const SHOTS_ON = !!process.env.SHOTS_DIR?.trim();
+
+/** The folder `shot()` writes into, or null when screenshots are off. */
+export function shotsDir(): string | null {
+	const dir = process.env.SHOTS_DIR?.trim();
+	return dir ? resolve(dir) : null;
+}
+
+export type ShotOptions = Omit<NonNullable<Parameters<Page['screenshot']>[0]>, 'path'>;
+
+/**
+ * Save a picture of a page or a locator as `<SHOTS_DIR>/<name>` (`.png` is added when missing; `name`
+ * may hold sub-folders such as `stage4b/before/overview-1440`). No-op without `SHOTS_DIR`.
+ */
+export async function shot(target: Page | Locator, name: string, options: ShotOptions = {}) {
+	const dir = shotsDir();
+	if (!dir) return;
+	if (!name || isAbsolute(name) || name.split(/[\\/]/).includes('..')) {
+		throw new Error(`shot(): the name must be relative and stay inside SHOTS_DIR, got "${name}"`);
+	}
+	const path = resolve(dir, name.endsWith('.png') ? name : `${name}.png`);
+	mkdirSync(dirname(path), { recursive: true });
+	await (target as Page).screenshot({ ...options, path });
 }

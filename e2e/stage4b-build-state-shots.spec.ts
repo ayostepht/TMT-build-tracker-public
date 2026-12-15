@@ -1,12 +1,12 @@
 import { expect, test } from './fixtures';
-import { keepPrintedVisible, ownerWithBuild, plateBlock, rows } from './helpers';
+import { keepPrintedVisible, ownerWithBuild, plateBlock, rows, shot, SHOTS_ON } from './helpers';
 import { chooseStatus, loggablePlates, plateMenu, plateNo, toPrintPlates } from './status-helpers';
 
 // Visual guard for the Stage 4 second wave (build-state components). Runs only with
-// STAGE4_SHOTS=before|after; files land in the gitignored .playwright-mcp/stage4b-build-state/.
-const PHASE = process.env.STAGE4_SHOTS;
-const DIR = `.playwright-mcp/stage4b-build-state/${PHASE}`;
-test.skip(!PHASE, 'set STAGE4_SHOTS=before|after');
+// SHOTS_DIR set (pictures go to SHOTS_DIR/stage4b-build-state/<phase>; STAGE4_SHOTS=before|after picks the phase, default after).
+const PHASE = process.env.STAGE4_SHOTS === 'before' ? 'before' : 'after';
+const DIR = `stage4b-build-state/${PHASE}`;
+test.skip(!SHOTS_ON, 'set SHOTS_DIR to write screenshots');
 
 test('stage 4b build-state screenshots', async ({ page }) => {
 	test.setTimeout(300_000);
@@ -33,9 +33,9 @@ test('stage 4b build-state screenshots', async ({ page }) => {
 			{ w: 1440, h: 900 }
 		]) {
 			await page.setViewportSize({ width: w, height: h });
-			const shot = async (name: string, full = false) => {
+			const snap = async (name: string, full = false) => {
 				await page.waitForTimeout(350);
-				await page.screenshot({ path: `${DIR}/${name}-${w}-${scheme}.png`, fullPage: full });
+				await shot(page, `${DIR}/${name}-${w}-${scheme}.png`, { fullPage: full });
 			};
 			await page.goto(`/builds/${buildId}/print`);
 			await page.waitForLoadState('networkidle');
@@ -44,30 +44,30 @@ test('stage 4b build-state screenshots', async ({ page }) => {
 				.first()
 				.getByRole('button', { name: /^Details for / })
 				.click();
-			await shot('print', true);
+			await snap('print', true);
 			if (w === 390) {
 				await page.getByTestId('print-filter-open').click();
-				await shot('filter-sheet');
+				await snap('filter-sheet');
 				await page.getByRole('button', { name: 'Done' }).click();
 			}
 			// log sheet (quick, from the Finish button)
 			await page.getByTestId('plate-log-result').first().click();
-			await shot('log-sheet');
+			await snap('log-sheet');
 			await page.keyboard.press('Escape');
 			// edit sheet and delete confirmation
 			await page.getByRole('button', { name: 'Edit entry' }).first().click();
-			await shot('edit-sheet');
+			await snap('edit-sheet');
 			await page.getByRole('dialog').getByRole('button', { name: 'Delete', exact: true }).click();
-			await shot('delete-confirm');
+			await snap('delete-confirm');
 			await page.getByRole('button', { name: 'Keep it' }).click();
 			await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).last().click();
 			// overview + landing
 			await page.goto(`/builds/${buildId}`);
 			await page.waitForLoadState('networkidle');
-			await shot('overview', true);
+			await snap('overview', true);
 			await page.goto(chapterUrl);
 			await page.waitForLoadState('networkidle');
-			await shot('landing', true);
+			await snap('landing', true);
 		}
 	}
 });

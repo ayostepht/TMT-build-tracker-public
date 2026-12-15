@@ -1,12 +1,12 @@
 import { expect, test } from './fixtures';
-import { arrangeForCentauri, ownerWithBuild } from './helpers';
+import { arrangeForCentauri, ownerWithBuild, shot, SHOTS_ON } from './helpers';
 import { makeProjectThreeMf } from '../src/lib/server/threemf/fixtures';
 
-// Visual guard for the Stage 4 design-system pass on the Files tab. Off unless
-// STAGE4_SHOTS=before|after (files land in a gitignored folder).
-const MODE = process.env.STAGE4_SHOTS;
-const DIR = `.playwright-mcp/stage4b-plates-3mf/${MODE}`;
-test.skip(!MODE, 'screenshot run only');
+// Visual guard for the Stage 4 design-system pass on the Files tab. Off unless SHOTS_DIR is set; STAGE4_SHOTS=before|after picks the phase folder (default after).
+// (pictures go under SHOTS_DIR/stage4b-plates-3mf/<phase>).
+const MODE = process.env.STAGE4_SHOTS === 'before' ? 'before' : 'after';
+const DIR = `stage4b-plates-3mf/${MODE}`;
+test.skip(!SHOTS_ON, 'set SHOTS_DIR to write screenshots');
 test.use({ actionTimeout: 15_000 });
 
 const sliced = () =>
@@ -43,29 +43,29 @@ test('Files tab screens', async ({ page }) => {
 		await page.goto(`/builds/${buildId}/files`);
 		await page.waitForLoadState('networkidle');
 	};
-	const shot = (name: string, w: number, scheme: string, full = true) =>
-		page.screenshot({ path: `${DIR}/${name}-${w}-${scheme}.png`, fullPage: full });
+	const snap = (name: string, w: number, scheme: string, full = true) =>
+		shot(page, `${DIR}/${name}-${w}-${scheme}.png`, { fullPage: full });
 
 	// Phase 1: no bed yet
 	for (const [w, h, scheme] of COMBOS) {
 		await go(w, h, scheme);
-		await shot('default', w, scheme);
+		await snap('default', w, scheme);
 		await page.getByTestId('plate-layout').selectOption({ label: 'Arrange for my bed' });
 		await page.getByTestId('bed-custom').click();
 		await page.getByText('Advanced: keep-out areas').click();
 		await page.getByRole('button', { name: 'Add keep-out area' }).click();
-		await shot('bed-custom', w, scheme);
+		await snap('bed-custom', w, scheme);
 		await page.getByTestId('use-own-sliced').click();
 		const dlg = page.getByRole('dialog', { name: 'Use my own sliced file' });
 		await expect(dlg).toBeVisible();
-		await shot('upload-pick', w, scheme, false);
+		await snap('upload-pick', w, scheme, false);
 		await dlg.getByTestId('3mf-file').setInputFiles({
 			name: 'my chair.3mf',
 			mimeType: 'model/3mf',
 			buffer: Buffer.from(sliced())
 		});
 		await expect(dlg.getByTestId('apply-upload')).toBeVisible();
-		await shot('upload-review', w, scheme, false);
+		await snap('upload-review', w, scheme, false);
 		await dlg.getByRole('button', { name: 'Cancel' }).first().click();
 		await expect(dlg).toBeHidden();
 	}
@@ -76,19 +76,19 @@ test('Files tab screens', async ({ page }) => {
 	await expect(page.getByTestId('layout-name')).toHaveText('Arranged for Elegoo Centauri Carbon');
 	for (const [w, h, scheme] of COMBOS) {
 		await go(w, h, scheme);
-		await shot('arranged', w, scheme);
+		await snap('arranged', w, scheme);
 		const legend = page.getByTestId('legend-row').first();
 		await legend.scrollIntoViewIfNeeded();
 		await legend.click();
 		await page.getByTestId('plate-diagram').first().scrollIntoViewIfNeeded();
-		await shot('arranged-pinned', w, scheme, false);
+		await snap('arranged-pinned', w, scheme, false);
 		await page.getByTestId('change-bed').click();
-		await shot('change-bed', w, scheme);
+		await snap('change-bed', w, scheme);
 		await page.getByTestId('hide-bed').click();
 		await page.getByTestId('plate-layout').selectOption({ label: 'Bambu H2D / H2S (22 plates)' });
 		await expect(page.getByTestId('layout-confirm')).toBeVisible();
 		await page.getByTestId('layout-confirm').scrollIntoViewIfNeeded();
-		await shot('layout-confirm', w, scheme, false);
+		await snap('layout-confirm', w, scheme, false);
 		await page.getByTestId('layout-confirm-cancel').click();
 	}
 });

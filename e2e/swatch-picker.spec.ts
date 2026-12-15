@@ -1,5 +1,5 @@
 import { expect, test } from './fixtures';
-import { ownerWithBuild } from './helpers';
+import { ownerWithBuild, shot } from './helpers';
 
 test('swatch picker: opens inside the panel, one tab stop for the swatches, arrow keys, color families', async ({
 	page
@@ -121,10 +121,8 @@ for (const [w, scheme] of [
 		await expect(picker).toBeVisible();
 		await expect(picker.getByTestId('swatch').first()).toBeVisible();
 		await page.waitForTimeout(400);
-		const shots = process.env.R48_SHOTS ? 'data/r48-shots-design' : '';
-		const shot = (n: string) =>
-			shots ? page.screenshot({ path: `${shots}/${n}-${w}-${scheme}.png` }) : Promise.resolve();
-		await shot('top');
+		const snap = (n: string) => shot(page, `r48-shots-design/${n}-${w}-${scheme}.png`);
+		await snap('top');
 
 		// Shorter chair while picking, about 30% of the screen.
 		const stageOpen = (await page.locator('.stagebox').boundingBox())!.height;
@@ -171,7 +169,7 @@ for (const [w, scheme] of [
 		// Scroll to the end: every descendant lies within the card, the footer is below it.
 		await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
 		await page.waitForTimeout(250);
-		await shot('end');
+		await snap('end');
 		const fit = await picker.evaluate((el) => {
 			const c = el.getBoundingClientRect();
 			let bad = 0;
@@ -214,6 +212,5 @@ test('desktop picker keeps the brand chips and hides the phone Brand select', as
 	const picker = page.getByTestId('swatch-picker');
 	await expect(picker.getByRole('group', { name: 'Brands' })).toBeVisible();
 	await expect(picker.getByTestId('brand-select')).toBeHidden();
-	if (process.env.R48_SHOTS)
-		await page.screenshot({ path: 'data/r48-shots-design/top-1440-light.png' });
+	await shot(page, 'r48-shots-design/top-1440-light.png');
 });

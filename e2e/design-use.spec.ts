@@ -1,7 +1,7 @@
 import { expect, test } from './fixtures';
-import { ownerWithBuild } from './helpers';
+import { ownerWithBuild, shot } from './helpers';
 
-const SHOTS = 'data/shots-use-design';
+const SHOTS = 'shots-use-design';
 
 test('design page: "Use this design" focuses the build name and highlights the card, every click', async ({
 	page
@@ -51,7 +51,7 @@ test('design page: "Use this design" focuses the build name and highlights the c
 			await expect(card).not.toHaveClass(/flash/, { timeout: 4000 });
 			await clickAndCheck();
 			await page.waitForTimeout(700); // let the smooth scroll settle, highlight still on
-			await page.screenshot({ path: `${SHOTS}/${label}-${scheme}.png` });
+			await shot(page, `${SHOTS}/${label}-${scheme}.png`);
 
 			// A URL that already ends in #use: the deep link lands on the card, clicks still respond.
 			await page.goto(`${designUrl}#use`);
