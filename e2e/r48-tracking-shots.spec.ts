@@ -1,11 +1,11 @@
 import { expect, test } from './fixtures';
-import { invite, joinViaInvite, ownerWithBuild, rows, uniqueEmail } from './helpers';
+import { invite, joinViaInvite, ownerWithBuild, rows, uniqueEmail, shot } from './helpers';
 import { chooseStatus, closeSheets, openSheetOf, partBadge } from './status-helpers';
 
 // r48 tracking UI: one actionable status badge per plate and part. Touch sizes, no horizontal
 // overflow, menu placement, the viewer's plain badge and the shots (invented names only) in
-// data/r48-shots-tracking/ (gitignored).
-const DIR = 'data/r48-shots-tracking';
+// SHOTS_DIR/r48-shots-tracking (written only when SHOTS_DIR is set).
+const DIR = 'r48-shots-tracking';
 
 test.describe('touch', () => {
 	test.use({ hasTouch: true, isMobile: true });
@@ -114,13 +114,13 @@ test('shots: Print tab closed / menu open / dialog open, Files plate, landing Ne
 				await page.waitForLoadState('networkidle');
 				await expect(page.getByTestId('plate-status').first()).toBeVisible();
 				const badge = page.getByTestId('plate-more').first();
-				await page.screenshot({ path: `${DIR}/print-closed-${tag}.png` });
+				await shot(page, `${DIR}/print-closed-${tag}.png`);
 				await badge.click();
 				await expect(page.getByTestId('status-menu')).toBeVisible();
-				await page.screenshot({ path: `${DIR}/print-menu-${tag}.png` });
+				await shot(page, `${DIR}/print-menu-${tag}.png`);
 				await page.getByTestId('status-option-Printing').click();
 				await expect(page.getByTestId('where-printing')).toBeVisible();
-				await page.screenshot({ path: `${DIR}/print-dialog-${tag}.png` });
+				await shot(page, `${DIR}/print-dialog-${tag}.png`);
 				await page.getByTestId('where-printing').getByRole('button', { name: 'Cancel' }).click();
 				await expect(page.getByTestId('where-printing')).toBeHidden();
 
@@ -129,13 +129,13 @@ test('shots: Print tab closed / menu open / dialog open, Files plate, landing Ne
 				const card = page.locator('section.plate-card').first();
 				if (await card.count()) {
 					await card.scrollIntoViewIfNeeded();
-					await page.screenshot({ path: `${DIR}/files-plate-${tag}.png` });
+					await shot(page, `${DIR}/files-plate-${tag}.png`);
 				}
 
 				await page.goto(chapterUrl);
 				await page.waitForLoadState('networkidle');
 				await expect(page.getByTestId('next-up-card').first()).toBeVisible();
-				await page.screenshot({ path: `${DIR}/landing-next-${tag}.png`, fullPage: true });
+				await shot(page, `${DIR}/landing-next-${tag}.png`, { fullPage: true });
 			}
 		}
 

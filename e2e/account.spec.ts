@@ -7,11 +7,13 @@ import {
 	joinViaInvite,
 	signInAsAdmin,
 	signUp,
-	uniqueEmail
+	uniqueEmail,
+	shot,
+	SHOTS_ON
 } from './helpers';
 
 // Own users only: nothing shared with other specs is touched.
-const SHOTS = process.env.ACCOUNT_SHOTS;
+const SHOTS = 'account';
 
 test('export my data, then delete my account', async ({ page, browser }) => {
 	const adminCtx = await browser.newContext({
@@ -29,13 +31,13 @@ test('export my data, then delete my account', async ({ page, browser }) => {
 	await page.waitForLoadState('networkidle');
 	await expect(page.getByRole('heading', { level: 1, name: 'Ada Account' })).toBeVisible();
 
-	if (SHOTS) {
+	if (SHOTS_ON) {
 		for (const [w, h] of [
 			[390, 844],
 			[1440, 900]
 		] as const) {
 			await page.setViewportSize({ width: w, height: h });
-			await page.screenshot({ path: `${SHOTS}/account-${w}.png`, fullPage: true });
+			await shot(page, `${SHOTS}/account-${w}.png`, { fullPage: true });
 		}
 	}
 
@@ -62,7 +64,7 @@ test('export my data, then delete my account', async ({ page, browser }) => {
 	await expect(page).toHaveURL(/\/account/);
 	await openDelete.click();
 	await expect(dlg).toBeVisible();
-	if (SHOTS) await page.screenshot({ path: `${SHOTS}/account-dialog.png` });
+	if (SHOTS_ON) await shot(page, `${SHOTS}/account-dialog.png`);
 	const confirm = page.getByTestId('delete-account-confirm');
 	await expect(confirm).toBeDisabled();
 	// A wrong address keeps the button off; the right one turns it on.

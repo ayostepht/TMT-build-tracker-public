@@ -1,7 +1,7 @@
 import { expect, test } from './fixtures';
-import { ownerWithBuild } from './helpers';
+import { ownerWithBuild, shot, SHOTS_ON } from './helpers';
 
-const SHOTS = '.playwright-mcp/stage2-design';
+const SHOTS = 'stage2-design';
 
 // The server's stale rule (arrangement.stale) is covered by printer-arrange / print-template; here the
 // Design tab's notice is checked against a stubbed arrangement so no sliced file is needed.
@@ -33,7 +33,7 @@ test('design tab: plates-out-of-date notice links to Files and dismisses per cha
 	await page.reload();
 	const note = page.getByTestId('design-stale');
 	await expect(note).toContainText('Plates and export are out of date');
-	await page.screenshot({ path: `${SHOTS}/design-stale-${page.viewportSize()?.width}.png` });
+	await shot(page, `${SHOTS}/design-stale-${page.viewportSize()?.width}.png`);
 
 	await page.getByTestId('design-stale-dismiss').click();
 	await expect(note).toHaveCount(0);
@@ -50,6 +50,8 @@ test('design tab: plates-out-of-date notice links to Files and dismisses per cha
 });
 
 test('design tab: notice screenshots (phone, desktop; light and dark)', async ({ page }) => {
+	test.skip(!SHOTS_ON, 'set SHOTS_DIR to write screenshots');
+	// The notice itself is asserted by the test above; this one is for the pictures.
 	const { buildId } = await ownerWithBuild(page, 'design-stale-shots');
 	await page.route(`**/api/builds/${buildId}/arrangement`, async (route) => {
 		const res = await route.fetch();
@@ -73,7 +75,7 @@ test('design tab: notice screenshots (phone, desktop; light and dark)', async ({
 			await page.emulateMedia({ colorScheme: scheme });
 			await page.goto(`/builds/${buildId}/design`);
 			await expect(page.getByTestId('design-stale')).toBeVisible();
-			await page.screenshot({ path: `${SHOTS}/design-stale-${w}-${scheme}.png` });
+			await shot(page, `${SHOTS}/design-stale-${w}-${scheme}.png`);
 		}
 	}
 	await page.unrouteAll({ behavior: 'ignoreErrors' });

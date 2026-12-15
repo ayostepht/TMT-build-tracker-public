@@ -1,10 +1,10 @@
 import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './fixtures';
-import { arrangeForCentauri, ownerWithBuild } from './helpers';
+import { arrangeForCentauri, ownerWithBuild, shot, SHOTS_ON } from './helpers';
 import { makeProjectThreeMf } from '../src/lib/server/threemf/fixtures';
 
 // Synthetic sliced file (no MakeGood data): the left wing alone on a plate, and both handles together.
-const SHOTS = 'data/shots-printtemplate';
+const SHOTS = 'shots-printtemplate';
 const sliced = () =>
 	makeProjectThreeMf({
 		sliced: true,
@@ -34,6 +34,7 @@ const sliced = () =>
 	});
 
 async function shoot(page: Page, name: string, target?: Locator) {
+	if (!SHOTS_ON) return;
 	for (const [w, h, tag] of [
 		[390, 844, '390'],
 		[1440, 900, '1440']
@@ -41,9 +42,9 @@ async function shoot(page: Page, name: string, target?: Locator) {
 		await page.setViewportSize({ width: w, height: h });
 		for (const scheme of ['light', 'dark'] as const) {
 			await page.emulateMedia({ colorScheme: scheme });
-			const path = `${SHOTS}/${name}-${tag}-${scheme}.png`;
-			if (target) await target.screenshot({ path });
-			else await page.screenshot({ path, fullPage: true });
+			const file = `${SHOTS}/${name}-${tag}-${scheme}.png`;
+			if (target) await shot(target, file);
+			else await shot(page, file, { fullPage: true });
 		}
 	}
 	await page.emulateMedia({ colorScheme: 'light' });

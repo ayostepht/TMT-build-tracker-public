@@ -1,12 +1,12 @@
 import { test } from './fixtures';
-import { ownerWithBuild } from './helpers';
+import { ownerWithBuild, shot, SHOTS_ON } from './helpers';
 
-// Visual guard for the Stage 4 wave 2 (design-studio-ui). Runs only with STAGE4_SHOTS=before|after;
-// screenshots land in the gitignored .playwright-mcp/stage4b-design-studio-ui/<phase>/.
-const PHASE = process.env.STAGE4_SHOTS;
-const DIR = `.playwright-mcp/stage4b-design-studio-ui/${PHASE}`;
+// Visual guard for the Stage 4 wave 2 (design-studio-ui). Runs only with SHOTS_DIR set;
+// pictures go to SHOTS_DIR/stage4b-design-studio-ui/<phase> (STAGE4_SHOTS=before|after picks the phase, default after).
+const PHASE = process.env.STAGE4_SHOTS === 'before' ? 'before' : 'after';
+const DIR = `stage4b-design-studio-ui/${PHASE}`;
 
-test.skip(!PHASE, 'set STAGE4_SHOTS=before|after');
+test.skip(!SHOTS_ON, 'set SHOTS_DIR to write screenshots');
 
 const SIZES = [
 	{ w: 390, h: 844 },
@@ -21,17 +21,17 @@ test('stage 4b design-studio screenshots', async ({ page }) => {
 		await page.emulateMedia({ colorScheme: scheme });
 		for (const { w, h } of SIZES) {
 			await page.setViewportSize({ width: w, height: h });
-			const shot = async (name: string) => {
+			const snap = async (name: string) => {
 				await page.waitForTimeout(350);
-				await page.screenshot({ path: `${DIR}/${name}-${w}-${scheme}.png` });
+				await shot(page, `${DIR}/${name}-${w}-${scheme}.png`);
 			};
 			await page.goto(`/builds/${buildId}/design`);
 			await page.waitForLoadState('networkidle');
-			await shot('design');
+			await snap('design');
 			await page.getByRole('tab', { name: 'Parts' }).click();
-			await shot('parts');
+			await snap('parts');
 			await page.locator('[data-testid="part-row"][data-slug="wing-left"]').click();
-			await shot('parts-sheet');
+			await snap('parts-sheet');
 			await page.keyboard.press('Escape');
 			await page.getByRole('tab', { name: 'Colors' }).click();
 			await page
@@ -40,21 +40,21 @@ test('stage 4b design-studio screenshots', async ({ page }) => {
 				.first()
 				.click();
 			await page.getByTestId('swatch-picker').waitFor();
-			await shot('picker');
+			await snap('picker');
 			await page.getByTestId('swatch-picker').getByRole('button', { name: 'Done' }).click();
 			await page.getByTestId('open-share').click();
 			await page.getByTestId('share-dialog').waitFor();
-			await shot('share-dialog');
+			await snap('share-dialog');
 			await page.keyboard.press('Escape');
 			await page.getByTestId('open-apply').click();
 			await page.getByTestId('apply-dialog').waitFor();
-			await shot('apply-dialog');
+			await snap('apply-dialog');
 			await page.keyboard.press('Escape');
 			await page.goto('/account');
 			await page.waitForLoadState('networkidle');
 			await page.getByTestId('delete-account-open').click();
 			await page.getByTestId('delete-account-dialog').waitFor();
-			await shot('account-delete-dialog');
+			await snap('account-delete-dialog');
 		}
 	}
 });

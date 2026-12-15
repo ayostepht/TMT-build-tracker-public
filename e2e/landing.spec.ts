@@ -6,7 +6,8 @@ import {
 	ownerWithBuild,
 	signUp,
 	startBuild,
-	uniqueEmail
+	uniqueEmail,
+	shot
 } from './helpers';
 import { chooseStatus } from './status-helpers';
 
@@ -15,8 +16,8 @@ import { chooseStatus } from './status-helpers';
 import type { Page } from '@playwright/test';
 
 const settled = (page: Page) => page.waitForLoadState('networkidle');
-const SHOTS = '.playwright-mcp/stage2b-app-shell';
-const SHOTS_4B = '.playwright-mcp/stage4b-app-shell';
+const SHOTS = 'stage2b-app-shell';
+const SHOTS_4B = 'stage4b-app-shell';
 
 test('a new user sees what the app is for and one New build button', async ({ page }) => {
 	await signUp(page, 'Nina New', uniqueEmail('landing-empty'));
@@ -26,7 +27,7 @@ test('a new user sees what the app is for and one New build button', async ({ pa
 	await expect(page.getByTestId('new-build')).toHaveCount(1);
 	await expect(page.getByText('No builds yet.')).toHaveCount(0);
 	await expect(page.getByTestId('landing-now')).toHaveCount(0);
-	await page.screenshot({ path: `${SHOTS}/landing-empty-${page.viewportSize()!.width}.png` });
+	await shot(page, `${SHOTS}/landing-empty-${page.viewportSize()!.width}.png`);
 });
 
 test('start a plate in 2 taps and log it done in 3 taps, from the landing', async ({ page }) => {
@@ -38,7 +39,7 @@ test('start a plate in 2 taps and log it done in 3 taps, from the landing', asyn
 	const next = page.getByTestId('next-up-card').first();
 	await expect(next).toBeVisible();
 	const plate = await next.getAttribute('data-plate');
-	await page.screenshot({ path: `${SHOTS}/landing-next-${page.viewportSize()!.width}.png` });
+	await shot(page, `${SHOTS}/landing-next-${page.viewportSize()!.width}.png`);
 
 	// Taps 1 and 2: the status badge, then Printing (no printer connected: no dialog).
 	let taps = 0;
@@ -50,7 +51,7 @@ test('start a plate in 2 taps and log it done in 3 taps, from the landing', asyn
 	expect(taps).toBeLessThanOrEqual(2);
 	// The next plate moves up while this one prints.
 	await expect(page.getByTestId('next-up-card').first()).not.toHaveAttribute('data-plate', plate!);
-	await page.screenshot({ path: `${SHOTS}/landing-printing-${page.viewportSize()!.width}.png` });
+	await shot(page, `${SHOTS}/landing-printing-${page.viewportSize()!.width}.png`);
 
 	// Taps 1 to 3: the status badge, Printed (Success is preselected), Save.
 	taps = 0;
@@ -134,7 +135,7 @@ test('the landing opens few live streams and stays navigable', async ({ page }) 
 		[1440, 900]
 	] as const) {
 		await page.setViewportSize({ width: w, height: h });
-		await page.screenshot({ path: `${SHOTS_4B}/landing-6-${w}.png`, fullPage: true });
+		await shot(page, `${SHOTS_4B}/landing-6-${w}.png`, { fullPage: true });
 	}
 	// Still navigable: the page's own requests are not starved by streams.
 	await page.getByTestId('new-build').click();
@@ -319,7 +320,7 @@ test('screenshots: landing with something printing, and the empty state', async 
 			await expect(page.getByTestId('next-up-card').first()).toBeVisible();
 			const flow = await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
 			expect(flow, 'no sideways scroll').toBe(true);
-			await page.screenshot({ path: `${SHOTS}/landing-${w}-${scheme}.png` });
+			await shot(page, `${SHOTS}/landing-${w}-${scheme}.png`);
 		}
 	}
 
@@ -332,7 +333,7 @@ test('screenshots: landing with something printing, and the empty state', async 
 			await fresh.emulateMedia({ colorScheme: scheme });
 			await fresh.reload();
 			await settled(fresh);
-			await fresh.screenshot({ path: `${SHOTS}/landing-empty-${w}-${scheme}.png` });
+			await shot(fresh, `${SHOTS}/landing-empty-${w}-${scheme}.png`);
 		}
 	}
 	await ctx.close();

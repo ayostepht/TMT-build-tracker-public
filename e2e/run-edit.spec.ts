@@ -1,5 +1,5 @@
 import { expect, test } from './fixtures';
-import { keepPrintedVisible, ownerWithBuild, row, rowName, rows } from './helpers';
+import { keepPrintedVisible, ownerWithBuild, row, rowName, rows, shot, SHOTS_ON } from './helpers';
 import { offers, openSheetOf, partBadge, plateMenu, printLog } from './status-helpers';
 
 test.use({ viewport: { width: 390, height: 844 } });
@@ -137,11 +137,11 @@ test('plate History on the Print tab shows the runs and deletes one after an in-
 			() => document.documentElement.scrollWidth <= document.documentElement.clientWidth
 		);
 	expect(await noScroll()).toBe(true);
-	const SHOTS = process.env.HISTORY_SHOTS;
-	if (SHOTS) {
+	const SHOTS = 'run-edit';
+	if (SHOTS_ON) {
 		await head.scrollIntoViewIfNeeded();
 		await page.evaluate(() => window.scrollBy(0, 150));
-		await page.screenshot({ path: `${SHOTS}/history-390-light.png` });
+		await shot(page, `${SHOTS}/history-390-light.png`);
 	}
 
 	// Delete: asks inside the app (no browser confirm), then the run is gone.
@@ -154,7 +154,7 @@ test('plate History on the Print tab shows the runs and deletes one after an in-
 	const alert = page.getByRole('alertdialog', { name: 'Confirm delete' });
 	await expect(alert).toBeVisible();
 	await expect(alert).toContainText('Delete this log?');
-	if (SHOTS) await page.screenshot({ path: `${SHOTS}/delete-confirm-390-light.png` });
+	if (SHOTS_ON) await shot(page, `${SHOTS}/delete-confirm-390-light.png`);
 	await alert.getByRole('button', { name: 'Keep it' }).click();
 	await page
 		.getByRole('dialog')
@@ -173,12 +173,16 @@ test('plate History on the Print tab shows the runs and deletes one after an in-
 	await expect(panel).toHaveCount(0);
 	await expect.poll(historyItem).toBe('Print history (1)');
 
-	if (SHOTS) {
+	if (SHOTS_ON) {
 		await page.setViewportSize({ width: 1440, height: 900 });
-		await page.screenshot({ path: `${SHOTS}/history-1440-light.png` });
-		await table.getByRole('button', { name: 'Delete entry' }).first().click();
+		// The panel was hidden above: open it again for the picture.
+		await plateMenu(head, 'plate-history-toggle');
+		await expect(panel).toBeVisible();
+		const table1440 = panel.locator('table').first();
+		await shot(page, `${SHOTS}/history-1440-light.png`);
+		await table1440.getByRole('button', { name: 'Delete entry' }).first().click();
 		await expect(page.getByRole('alertdialog')).toBeVisible();
-		await page.screenshot({ path: `${SHOTS}/delete-confirm-1440-light.png` });
+		await shot(page, `${SHOTS}/delete-confirm-1440-light.png`);
 	}
 });
 

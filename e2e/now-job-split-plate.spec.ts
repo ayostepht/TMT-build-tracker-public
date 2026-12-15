@@ -1,6 +1,6 @@
 import { withE2eDb } from './db';
 import { expect, test } from './fixtures';
-import { keepPrintedVisible, ownerWithBuild, plateBlock } from './helpers';
+import { keepPrintedVisible, ownerWithBuild, plateBlock, shot, SHOTS_ON } from './helpers';
 import type { Locator, Page } from '@playwright/test';
 
 /**
@@ -28,7 +28,7 @@ import type { Locator, Page } from '@playwright/test';
  * only the stored progress), and the camera tile (no link camera). Those are covered by the unit tests
  * under src/lib/server/printers/.
  *
- * Set NOW_SHOTS_DIR to also write screenshots of the job-only card there (390 light and dark, 1440 light,
+ * Set SHOTS_DIR to also write screenshots of the job-only card (to SHOTS_DIR/now-job-split-plate) (390 light and dark, 1440 light,
  * and the team landing at 390).
  */
 
@@ -38,7 +38,7 @@ const B = 18;
 const PIECES_A = [0, 1, 2, 3];
 const PIECES_B = [4, 5, 6, 7, 8];
 const N = 9;
-const SHOTS = process.env.NOW_SHOTS_DIR;
+const SHOTS = 'now-job-split-plate';
 
 interface ViewJson {
 	plates: {
@@ -137,12 +137,12 @@ async function noOverflow(page: Page, width: number) {
 	expect(w.scroll, `horizontal overflow at ${width}px`).toBeLessThanOrEqual(w.client);
 }
 
-async function shot(page: Page, name: string, width: number, scheme: 'light' | 'dark') {
-	if (!SHOTS) return;
+async function snap(page: Page, name: string, width: number, scheme: 'light' | 'dark') {
+	if (!SHOTS_ON) return;
 	await page.setViewportSize({ width, height: width < 600 ? 844 : 900 });
 	await page.emulateMedia({ colorScheme: scheme });
 	await page.evaluate(() => document.fonts.ready);
-	await page.screenshot({ path: `${SHOTS}/${name}-${width}-${scheme}.png`, fullPage: true });
+	await shot(page, `${SHOTS}/${name}-${width}-${scheme}.png`, { fullPage: true });
 }
 
 async function expectJobOnly(card: Locator) {
@@ -249,13 +249,13 @@ test('the same on an ordinary plate: logged while the job runs, job-only card, N
 	await expectJobOnly(card);
 	await noOverflow(page, 390);
 
-	if (SHOTS) {
-		await shot(page, 'job-only', 390, 'light');
-		await shot(page, 'job-only', 390, 'dark');
-		await shot(page, 'job-only', 1440, 'light');
+	if (SHOTS_ON) {
+		await snap(page, 'job-only', 390, 'light');
+		await snap(page, 'job-only', 390, 'dark');
+		await snap(page, 'job-only', 1440, 'light');
 		await page.goto(chapterUrl);
 		await expect(page.getByTestId('landing-now-card')).toBeVisible({ timeout: 20_000 });
-		await shot(page, 'landing', 390, 'light');
+		await snap(page, 'landing', 390, 'light');
 		await page.goto(`/builds/${buildId}`);
 		await page.setViewportSize({ width: 1280, height: 720 });
 		await page.emulateMedia({ colorScheme: 'light' });

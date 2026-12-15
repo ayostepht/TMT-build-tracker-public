@@ -1,10 +1,10 @@
 import { expect, test } from './fixtures';
-import { ownerWithBuild } from './helpers';
+import { ownerWithBuild, shot, SHOTS_ON } from './helpers';
 
 // Files tab scrolled to the very bottom on phones: nothing hidden behind the fixed bottom tab bar.
-// Off unless STAGE2_SHOTS=1 (files land in a gitignored folder).
-const SHOTS = '.playwright-mcp/stage2b-plates';
-test.skip(!process.env.STAGE2_SHOTS, 'screenshot run only');
+// Off unless SHOTS_DIR is set (pictures go to SHOTS_DIR/stage2b-plates).
+const SHOTS = 'stage2b-plates';
+test.skip(!SHOTS_ON, 'set SHOTS_DIR to write screenshots');
 
 test('Files tab bottom clears the phone tab bar at 360 and 390', async ({ page }) => {
 	test.setTimeout(120_000);
@@ -23,6 +23,6 @@ test('Files tab bottom clears the phone tab bar at 360 and 390', async ({ page }
 		});
 		console.log(`BOTTOM ${w}px`, JSON.stringify(m));
 		expect(m.lastBottom).toBeLessThanOrEqual(m.barTop + 1);
-		await page.screenshot({ path: `${SHOTS}/files-bottom-${w}.png` });
+		await shot(page, `${SHOTS}/files-bottom-${w}.png`);
 	}
 });

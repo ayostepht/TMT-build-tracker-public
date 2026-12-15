@@ -1,11 +1,11 @@
 import { expect, test } from './fixtures';
-import { openNav, signUp, uniqueEmail } from './helpers';
+import { openNav, signUp, uniqueEmail, shot, SHOTS_ON } from './helpers';
 import { withE2eDb } from './db';
 import type { Page } from '@playwright/test';
 
 // A way back to the public home page from the app and from a demo.
 
-const SHOTS = process.env.WAYHOME_SHOTS;
+const SHOTS = 'way-home';
 const settled = (page: Page) => page.waitForLoadState('networkidle');
 
 async function startDemo(page: Page): Promise<string> {
@@ -17,7 +17,7 @@ async function startDemo(page: Page): Promise<string> {
 }
 
 async function shots(page: Page, name: string) {
-	if (!SHOTS) return;
+	if (!SHOTS_ON) return;
 	for (const scheme of ['light', 'dark'] as const) {
 		await page.emulateMedia({ colorScheme: scheme });
 		for (const [w, h] of [
@@ -25,7 +25,7 @@ async function shots(page: Page, name: string) {
 			[1440, 900]
 		] as const) {
 			await page.setViewportSize({ width: w, height: h });
-			await page.screenshot({ path: `${SHOTS}/${name}-${w}-${scheme}.png`, fullPage: true });
+			await shot(page, `${SHOTS}/${name}-${w}-${scheme}.png`, { fullPage: true });
 		}
 	}
 }
@@ -49,7 +49,7 @@ test('signed in: the home page is reachable from the footer and the menu, and of
 	await openNav(page);
 	await page.getByTestId('account-menu').click();
 	await expect(page.getByTestId('menu-home')).toBeVisible();
-	if (SHOTS)
+	if (SHOTS_ON)
 		for (const [w, h] of [
 			[390, 844],
 			[1440, 900]
@@ -62,7 +62,7 @@ test('signed in: the home page is reachable from the footer and the menu, and of
 			if ((await page.getByTestId('account-menu').getAttribute('aria-expanded')) !== 'true')
 				await page.getByTestId('account-menu').click();
 			await expect(page.getByTestId('menu-home')).toBeVisible();
-			await page.screenshot({ path: `${SHOTS}/app-menu-open-${w}-light.png` });
+			await shot(page, `${SHOTS}/app-menu-open-${w}-light.png`);
 		}
 	await page.getByTestId('menu-home').click();
 	await expect(page).toHaveURL(/\/$/);
