@@ -26,8 +26,7 @@ repository was split off on 2026-11-19) is in the sibling repository,
   migrations, the same counts except one new printer job from normal use, `/api/health`,
   `/login` and `/demo` 200 inside the container and through the tunnel, a clean log.
   Rollback: `sha-c808d08` (runs on the migrated database, no restore). The maintainer said
-  go ("You have my permission to go"). Not yet checked signed in; to watch: how long a build
-  page takes right after a status change.
+  go ("You have my permission to go") and checked it signed in the same day: "All passed".
 - **Twenty-first deploy, 2026-12-11 17:13 UTC.** Image `sha-c808d08` (= `latest`, `main`
   c808d08; digest `sha256:4bc06949…c779a24c`, CI run 48826573858): #100 (tests), #101 (the
   print planner), #102 (dev dependencies), #103 (Stats cache, shutdown request drain, small UI

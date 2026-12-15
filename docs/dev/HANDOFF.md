@@ -325,8 +325,7 @@ _Updated 2026-12-14 (the "Next step" section; "State" is older). Rewrite in plac
    the migrated database without a restore; see `docs/dev/CHANGELOG.md`). The maintainer
    gave the go-ahead (2026-12-14: "Ready for hosted to go live when the UI refresh is
    ready"; to the Unraid session: "You have my permission to go"). `main` is ahead of the
-   live site by docs only. **Not yet checked by the maintainer signed in** (the list is
-   below). New since the twenty-first deploy (ports from the sibling):
+   live site by docs only. **Checked by the maintainer signed in (2026-12-15: "All passed").** New since the twenty-first deploy (ports from the sibling):
    - **#106** (61cf5b9, port of the sibling's #248 to #251 and #253; no migration): Stats
      update at once after a new build, a rename, an account deletion, leaving or deleting a
      team (`noteWorkspaceChange`); the plan covers the rest of a plate when only some
@@ -358,7 +357,7 @@ _Updated 2026-12-14 (the "Next step" section; "State" is older). Rewrite in plac
      placement editor. Printer-reported colours go through `printers/safe-color.ts`. The
      public home, demo, privacy and terms pages are unchanged; gallery, workspace shell and
      account only get line icons.
-   - **Checks waiting for the maintainer, signed in:** Stats right after creating a build and
+   - **Checked by the maintainer signed in (2026-12-15: "All passed"):** Stats right after creating a build and
      after a rename; a plate with some pieces printing shows the rest in the Plan; the two
      Help sections; a build with the foaming bucket seat shows the cushion shapes in its
      colour, also when set to not printing; on the Plan drag a block to another printer
