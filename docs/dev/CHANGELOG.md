@@ -14,6 +14,20 @@ repository was split off on 2026-11-19) is in the sibling repository,
 
 ## 2026-12
 
+- **Twenty-second deploy, 2026-12-15 01:49 UTC.** Image `sha-a6612b0` (= `latest`, `main`
+  a6612b0; digest `sha256:136e34c2…ba7f38b4`, CI run 49380712495): ports of the sibling's
+  work up to its 0.12.0: #106 (server and planner follow-ups), #107 (stand-in shapes in the
+  3D chair), #108 (move plates on the plan by hand, printer preferences, no "Accept plan"),
+  #110 (redirect path normalised, invite links encode the id), #111 (the design refresh on
+  this site's palette), and docs #109, #112. Migration `0006_plan_manual_pins` (journal
+  6 → 7, two nullable columns), after a `pg_dump` and a tar of `/data` (01:05 UTC) and a
+  rehearsal on a restored copy (healthy, 6 → 7, `build_plate_plans` 11 rows and 0 pinned
+  unchanged with both pin columns NULL, all 41 tables with equal row counts). Live: 7
+  migrations, the same counts except one new printer job from normal use, `/api/health`,
+  `/login` and `/demo` 200 inside the container and through the tunnel, a clean log.
+  Rollback: `sha-c808d08` (runs on the migrated database, no restore). The maintainer said
+  go ("You have my permission to go"). Not yet checked signed in; to watch: how long a build
+  page takes right after a status change.
 - **Twenty-first deploy, 2026-12-11 17:13 UTC.** Image `sha-c808d08` (= `latest`, `main`
   c808d08; digest `sha256:4bc06949…c779a24c`, CI run 48826573858): #100 (tests), #101 (the
   print planner), #102 (dev dependencies), #103 (Stats cache, shutdown request drain, small UI

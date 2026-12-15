@@ -319,26 +319,14 @@ _Updated 2026-12-14 (the "Next step" section; "State" is older). Rewrite in plac
 
 ## Next step
 
-0. **The live site runs `main` c808d08** (twenty-first deploy, 2026-12-11 17:13 UTC, image
-   `sha-c808d08`, digest `sha256:4bc06949…c779a24c`; migration `0005_print_planner`, journal
-   5 → 6, rehearsed first on a restored copy; rollback `sha-12a5e00`, the migration is
-   additive; see `docs/dev/CHANGELOG.md`). **`main` is ahead of the live site, on purpose**
-   (see item 0a). New since the twentieth deploy:
-   - **#100** (dd5fc30): tests only (e2e server runs from a private build copy; temp root).
-   - **#101** (2452025): the print planner (port of the sibling's #232): printer schedules,
-     the Parts | Plan switch, Next up, filament on hand.
-   - **#102** (a5d7aa8): Dependabot dev dependency group (8 updates).
-   - **#103** (c808d08, port of the sibling's #238, #239, #242): Stats cache, shutdown drains
-     in-flight requests, "Back <day>" badge, unweighed hint, wizard Skip setup.
-   - **Checked by the maintainer signed in (2026-12-11: "Confirmed all hosted tests pass"):**
-     the Plan view on a build with plates; printer hours save and the Plan uses them; a Not on
-     hand colour on the Overview and the header's unweighed hint; existing builds and Stats
-     unchanged; Skip setup on a phone.
-     0a. **Ports from the sibling are on `main` (d31879a) and ready for the live site**
-     (maintainer, 2026-12-14: "Ready for hosted to go live when the UI refresh is ready").
-     The coordinator hands the Unraid session a READY block through the maintainer; the
-     live site still runs c808d08 until that session updates it. A pull of `latest` brings
-     all of it, migration included. On `main` and not live:
+0. **The live site runs `main` a6612b0** (twenty-second deploy, 2026-12-15 01:49 UTC, image
+   `sha-a6612b0`, digest `sha256:136e34c2…ba7f38b4`; migration `0006_plan_manual_pins`,
+   journal 6 → 7, rehearsed first on a restored copy; rollback `sha-c808d08`, which runs on
+   the migrated database without a restore; see `docs/dev/CHANGELOG.md`). The maintainer
+   gave the go-ahead (2026-12-14: "Ready for hosted to go live when the UI refresh is
+   ready"; to the Unraid session: "You have my permission to go"). `main` is ahead of the
+   live site by docs only. **Not yet checked by the maintainer signed in** (the list is
+   below). New since the twenty-first deploy (ports from the sibling):
    - **#106** (61cf5b9, port of the sibling's #248 to #251 and #253; no migration): Stats
      update at once after a new build, a rename, an account deletion, leaving or deleting a
      team (`noteWorkspaceChange`); the plan covers the rest of a plate when only some
@@ -370,14 +358,7 @@ _Updated 2026-12-14 (the "Next step" section; "State" is older). Rewrite in plac
      placement editor. Printer-reported colours go through `printers/safe-color.ts`. The
      public home, demo, privacy and terms pages are unchanged; gallery, workspace shell and
      account only get line icons.
-   - **For the session that upgrades the live site, when the maintainer asks:** `pg_dump`
-     and the `/data` archive first; restore the dump into a scratch Postgres and start the
-     new image against it with an empty scratch `/data`; wait for health; check that the
-     migration journal went from 6 to 7 and that the row count and the pinned count of
-     `build_plate_plans` are unchanged with `pin_pos` and `pin_after` NULL; then update.
-     Rollback image: `sha-c808d08` (what the live site runs); it runs on the migrated
-     database without a restore and still finds its accepted plans.
-   - **Checks for the maintainer after the update:** Stats right after creating a build and
+   - **Checks waiting for the maintainer, signed in:** Stats right after creating a build and
      after a rename; a plate with some pieces printing shows the rest in the Plan; the two
      Help sections; a build with the foaming bucket seat shows the cushion shapes in its
      colour, also when set to not printing; on the Plan drag a block to another printer
