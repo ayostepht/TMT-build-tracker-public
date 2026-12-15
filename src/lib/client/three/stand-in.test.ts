@@ -18,6 +18,16 @@ describe('stand-in helpers', () => {
 		expect(isMeshHidden(m, hidden, 'footrest')).toBe(false);
 		expect(isMeshHidden(new Map(), hidden, 'cushion-base')).toBe(true);
 	});
+	it('keeps the own mesh of a Not printing owner hidden while the shapes it stands in for show', () => {
+		const m = new Map([
+			['push-top', 'push-grip'],
+			['push-bottom', 'push-grip']
+		]);
+		const hidden = new Set(['push-grip', 'push-top', 'push-bottom']);
+		expect(isMeshHidden(m, hidden, 'push-grip')).toBe(true);
+		expect(isMeshHidden(m, hidden, 'push-top')).toBe(false);
+		expect(effectiveSlug(m, 'push-bottom')).toBe('push-grip');
+	});
 	it('compares maps by content', () => {
 		expect(sameStandIns(new Map([['a', 'b']]), new Map([['a', 'b']]))).toBe(true);
 		expect(sameStandIns(new Map([['a', 'b']]), new Map([['a', 'c']]))).toBe(false);
