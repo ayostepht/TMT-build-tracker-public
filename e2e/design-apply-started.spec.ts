@@ -267,6 +267,40 @@ test('palette Apply on a started build asks first; Cancel changes nothing', asyn
 	await expect(page.getByText('Applied Fire Truck')).toHaveCount(0);
 });
 
+test('a refused palette Apply on a started build is told once, in the dialog', async ({ page }) => {
+	const { buildId } = await ownerWithBuild(page, 'dstarted-palette-refused');
+	await startPart(page, buildId, 'Printed');
+	await page.goto(`/builds/${buildId}/design`);
+	await page.waitForLoadState('networkidle');
+	await page.getByRole('tab', { name: 'Palettes' }).click();
+	await expect(page.getByTestId('palettes-drawer')).toBeVisible();
+	const list = page.getByRole('group', { name: 'Ready-made palettes' });
+	if (!(await list.isVisible()))
+		await page.getByTestId('readymade-toggle').locator('summary').click();
+	await page.locator('[data-palette="fire-truck"]').click();
+	await page.getByTestId('palette-bar').getByRole('button', { name: 'Apply' }).click();
+	const dlg = page.getByTestId('started-apply-dialog');
+	await expect(dlg.getByTestId('started-apply-colors')).toBeEnabled();
+	const sentence =
+		'Accent PETG (TPU 95A) cannot take Seat Center: Seat Center needs PETG. Move it to another color first';
+	await page.route(`**/api/builds/${buildId}/design`, (route) =>
+		route.request().method() === 'PATCH'
+			? route.fulfill({
+					status: 400,
+					contentType: 'application/json',
+					body: JSON.stringify({ error: sentence })
+				})
+			: route.continue()
+	);
+	await dlg.getByTestId('started-apply-colors').click();
+	const err = dlg.getByTestId('started-apply-error');
+	await expect(err).toHaveText(sentence);
+	await expect(page.getByRole('alert')).toHaveCount(1);
+	await expect(page.locator('.banner.bad')).toHaveCount(0);
+	// The dialog stays open and nothing was applied.
+	await expect(dlg).toBeVisible();
+});
+
 test('a build that has not started keeps the old apply flow (no started dialog)', async ({
 	page
 }) => {

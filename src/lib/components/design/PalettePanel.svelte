@@ -13,6 +13,7 @@
 	import { stockKg } from '#lib/domain/accounting.ts';
 	import { designSnapshot, type ApplyMode, type ApplyPreview } from '#lib/domain/design-apply.ts';
 	import { startedSummary } from '#lib/domain/started.ts';
+	import { localAct, type LocalResult } from './local-act.ts';
 	import { offerDesignUndo } from '#lib/client/design-undo.ts';
 	import InfoTip from '#lib/components/InfoTip.svelte';
 	import StartedApplyDialog from '#lib/components/design/share/StartedApplyDialog.svelte';
@@ -272,6 +273,13 @@
 	/** A started build asks first: this is the palette waiting for the answer. */
 	let asking = $state<PalettePreview | null>(null);
 
+	/**
+	 * The server's sentence for a refused apply, kept with the preview it belongs to: the preview stays
+	 * up (nothing was applied), the sentence shows in the Apply bar and goes when another preview opens.
+	 */
+	let refused = $state<{ id: string; text: string } | null>(null);
+	const refusal = $derived(refused && refused.id === preview?.id ? refused.text : null);
+
 	/** What applying the palette changes, for the started-build dialog (computed here, nothing to ask the server). */
 	function askPreview(next: PalettePreview): ApplyPreview {
 		const changes = view.filaments.filter(
@@ -301,8 +309,9 @@
 	}
 
 	async function chooseMode(next: PalettePreview, mode: ApplyMode) {
-		const ok = await commit(next, mode === 'full');
-		if (!ok) throw new Error(ctx.error ?? 'That did not save.');
+		const r = await commit(next, mode === 'full');
+		// The dialog stays open and speaks (role="alert"); the page banner never hears of it.
+		if (!r.ok) throw new Error(r.error);
 		asking = null;
 	}
 
@@ -310,17 +319,14 @@
 	 * Commit the palette currently shown in the 3D preview. `reset`: one call with colors, part reset and
 	 * locked parts kept (a started build also sends `confirm`); without it only the filaments change.
 	 */
-	async function commit(next: PalettePreview, reset: boolean): Promise<boolean> {
+	async function commit(next: PalettePreview, reset: boolean): Promise<LocalResult> {
 		const label = next.label;
 		const started = view.started.started;
 		const snapshot = designSnapshot(view);
 		const before = view.filaments
 			.filter((f) => next.slots[f.key])
 			.map((f) => ({ key: f.key, name: f.name, material: f.material, hex: f.hex }));
-		if (!before.length) {
-			ctx.error = 'This build has no slots a palette can fill.';
-			return false;
-		}
+		if (!before.length) return fail(next, 'This build has no slots a palette can fill.');
 		const beforeRoles = effectivePartRoles(view);
 		const beforeKeys = new Set(view.filaments.map((f) => f.key));
 		const slots = Object.fromEntries(
@@ -330,26 +336,28 @@
 			])
 		);
 		busy = true;
+		refused = null;
 		onpreview(next); // keep showing it until the saved view arrives
-		const ok = await ctx.act(() =>
+		// Not `ctx.act`: a refusal is told once, in the Apply bar or the dialog, not also by the page banner.
+		const r = await localAct(ctx, () =>
 			setBuildDesign(ctx.id, {
 				palette: { label, slots, ...(reset ? { reset: true } : {}) },
 				...(reset && started ? { confirm: true } : {})
 			})
 		);
-		onpreview(null);
 		busy = false;
-		if (!ok) return false;
+		if (!r.ok) return fail(next, r.error);
+		onpreview(null);
 		if (started) {
 			offerDesignUndo(`Applied ${label}`, ctx.id, snapshot, () => ctx.refresh());
-			return true;
+			return r;
 		}
 		// Locked parts may have moved to slots added for them: Undo takes those away again.
 		const added = ctx.view.filaments.map((f) => f.key).filter((k) => !beforeKeys.has(k));
 		toasts.push(`Applied ${label}`, {
 			label: 'Undo',
 			run: async () => {
-				await ctx.act(() =>
+				const undone = await localAct(ctx, () =>
 					setBuildDesign(ctx.id, {
 						palette: {
 							label: 'previous',
@@ -361,9 +369,20 @@
 						...(added.length ? { removeRoles: added } : {})
 					})
 				);
+				// A refused Undo is told where the maker just was (the toast), once: not in the page banner.
+				if (!undone.ok) toasts.push(undone.error, undefined, 8000);
 			}
 		});
-		return true;
+		return r;
+	}
+
+	/**
+	 * A refused apply: nothing changed, so the preview stays as it was before Apply. Without a dialog
+	 * (not started) the sentence shows in the Apply bar; a started build's dialog shows it itself.
+	 */
+	function fail(next: PalettePreview, error: string): LocalResult {
+		if (!view.started.started) refused = { id: next.id, text: error };
+		return { ok: false, error };
 	}
 
 	const missing = $derived(SLOTS.filter((s) => !slotMap[s]));
@@ -719,6 +738,10 @@
 			aria-label="Palette preview"
 			data-testid="palette-bar"
 		>
+			{#if refusal}
+				<!-- The one place a refused apply is shown and announced (no page banner), on its own row of the Apply bar. -->
+				<p class="perr" role="alert" data-testid="palette-error">{refusal}</p>
+			{/if}
 			<div class="binfo">
 				<p class="bt" role="status">
 					<span class="muted small">Previewing</span>
@@ -727,7 +750,8 @@
 				{#if planNote}
 					<p class="muted small pnote" data-testid="palette-reset-note">{planNote}</p>
 				{/if}
-				<ul class="brows" aria-label="Filaments in this palette">
+				<!-- While a refusal is shown the list gives way to it, so the bar keeps its height. -->
+				<ul class="brows" class:gone={!!refusal} aria-label="Filaments in this palette">
 					{#each previewRows as row (row.slot)}
 						<li title="{SLOT_LABEL[row.slot]}: {row.name}">
 							<span
@@ -1250,6 +1274,14 @@
 	.pnote {
 		margin: 0;
 	}
+	.perr {
+		flex: 1 0 100%;
+		min-width: 0;
+		margin: 0;
+		font-size: var(--fs-sm);
+		color: var(--bad);
+		overflow-wrap: anywhere;
+	}
 	.bt {
 		margin: 0;
 		display: flex;
@@ -1270,6 +1302,9 @@
 		grid-template-columns: 1fr 1fr;
 		gap: 0 var(--sp-5);
 		font-size: var(--fs-xs);
+	}
+	.brows.gone {
+		display: none;
 	}
 	.brows li {
 		display: flex;

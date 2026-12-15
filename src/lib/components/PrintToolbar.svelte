@@ -275,4 +275,14 @@
 			min-height: 44px;
 		}
 	}
+	/* Touch and phone width: the Filter sheet has room, so chips, toggles and selects are a real 44 px
+	   tall (not a hit band) and wrapped chip rows keep their gap. The inline toolbar has none of these,
+	   and desktop keeps the compact sizes. */
+	@media (pointer: coarse), (max-width: 760px) {
+		.ptb-body .ptb-chips .ds-badge,
+		.ptb-body .ptb-tog,
+		.ptb-body .ptb-tog select {
+			min-height: 44px;
+		}
+	}
 </style>

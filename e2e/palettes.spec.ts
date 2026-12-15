@@ -464,3 +464,149 @@ test('phone: the Apply / Cancel bar does not cover the last palette card', async
 	const tabHeight = (await tabBar.boundingBox())?.height ?? Infinity;
 	await expect.poll(rootPadding).toBeLessThan(tabHeight + 24);
 });
+
+const CLASH =
+	'Accent PETG (TPU 95A) cannot take Seat Center: Seat Center needs PETG. Move it to another color first';
+
+/** The build's filaments as the server holds them: key, name, material, hex. */
+async function savedFilaments(page: import('@playwright/test').Page, buildId: string) {
+	const v = await (await page.request.get(`/api/builds/${buildId}/view`)).json();
+	return JSON.stringify(
+		(v.filaments as { key: string; name: string; material: string; hex: string }[]).map((f) => [
+			f.key,
+			f.name,
+			f.material,
+			f.hex
+		])
+	);
+}
+
+test('a refused palette apply keeps the preview and the Apply bar and says why in the bar', async ({
+	page
+}) => {
+	const { buildId } = await ownerWithBuild(page, 'palrefused');
+	await page.goto(`/builds/${buildId}/design`);
+	await page.waitForLoadState('networkidle');
+	const before = await savedFilaments(page, buildId);
+	await openPalettes(page);
+	await openReadyMade(page);
+	await page.locator('[data-palette="fire-truck"]').click();
+	await expect(page.getByTestId('preview-banner')).toContainText('Fire Truck');
+	// No small API setup makes the server refuse a ready-made palette (they keep each slot's material family),
+	// so the refusal is the server's own 400 answer, served here.
+	await page.route(`**/api/builds/${buildId}/design`, (route) =>
+		route.request().method() === 'PATCH'
+			? route.fulfill({
+					status: 400,
+					contentType: 'application/json',
+					body: JSON.stringify({ error: CLASH })
+				})
+			: route.continue()
+	);
+	await bar(page).getByRole('button', { name: 'Apply' }).click();
+	const err = bar(page).getByTestId('palette-error');
+	await expect(err).toHaveText(CLASH);
+	// Shown and announced once, in the bar: that element is the only alert and there is no page banner.
+	await expect(err).toHaveAttribute('role', 'alert');
+	await expect(page.getByRole('alert').filter({ hasText: CLASH })).toHaveCount(1);
+	await expect(page.locator('.banner.bad')).toHaveCount(0);
+	// Nothing was applied: the preview and the bar stay, no "Applied" toast, filaments as saved.
+	await expect(bar(page).getByRole('button', { name: 'Apply' })).toBeVisible();
+	await expect(page.getByTestId('preview-banner')).toContainText('Fire Truck');
+	await expect(page.getByText('Applied Fire Truck')).toHaveCount(0);
+	await expect(page.getByRole('button', { name: 'Undo' })).toHaveCount(0);
+	expect(await savedFilaments(page, buildId)).toBe(before);
+	// Cancel drops the sentence with the preview.
+	await bar(page).getByRole('button', { name: 'Cancel' }).click();
+	await expect(page.getByTestId('palette-error')).toHaveCount(0);
+	await expect(bar(page)).toHaveCount(0);
+});
+
+test('an unrelated failed save on the Design tab still raises the page banner', async ({
+	page
+}) => {
+	const { buildId } = await ownerWithBuild(page, 'palbanner');
+	await page.goto(`/builds/${buildId}/design`);
+	await page.waitForLoadState('networkidle');
+	await page.getByRole('tab', { name: 'Parts' }).click();
+	// A part move saves through the design PATCH; the server's own 400 answer is served here.
+	const SENTENCE = 'Only owners and editors can change the design.';
+	await page.route(`**/api/builds/${buildId}/design`, (route) =>
+		route.request().method() === 'PATCH'
+			? route.fulfill({
+					status: 400,
+					contentType: 'application/json',
+					body: JSON.stringify({ error: SENTENCE })
+				})
+			: route.continue()
+	);
+	await page.locator('[data-testid="part-row"][data-slug="wing-left"]').click();
+	await page.getByTestId('part-sheet').locator('button[data-role="primary"]').click();
+	const banner = page.locator('.banner.bad');
+	await expect(banner).toHaveText(SENTENCE);
+	await expect(banner).toHaveAttribute('role', 'alert');
+	await expect(page.getByRole('alert').filter({ hasText: SENTENCE })).toHaveCount(1);
+});
+
+test('a refused palette Undo says why in a toast, not again in the page banner', async ({
+	page
+}) => {
+	const { buildId } = await ownerWithBuild(page, 'palundorefused');
+	await page.goto(`/builds/${buildId}/design`);
+	await page.waitForLoadState('networkidle');
+	await openPalettes(page);
+	await openReadyMade(page);
+	await page.locator('[data-palette="fire-truck"]').click();
+	await bar(page).getByRole('button', { name: 'Apply' }).click();
+	await expect(page.getByText('Applied Fire Truck')).toBeVisible();
+	const applied = await savedFilaments(page, buildId);
+	await page.route(`**/api/builds/${buildId}/design`, (route) =>
+		route.request().method() === 'PATCH'
+			? route.fulfill({
+					status: 400,
+					contentType: 'application/json',
+					body: JSON.stringify({ error: CLASH })
+				})
+			: route.continue()
+	);
+	await page.getByRole('button', { name: 'Undo' }).click();
+	await expect(page.locator('.toast').filter({ hasText: CLASH })).toBeVisible();
+	await expect(page.getByRole('status').filter({ hasText: CLASH })).toBeVisible();
+	await expect(page.getByRole('alert')).toHaveCount(0);
+	await expect(page.locator('.banner.bad')).toHaveCount(0);
+	expect(await savedFilaments(page, buildId)).toBe(applied);
+});
+
+test('undoing a palette that added a slot for a locked part says so in Activity', async ({
+	page
+}) => {
+	const { buildId } = await ownerWithBuild(page, 'palundoact');
+	// Setup through the API: Seat Center sits on Accent and is locked, so the palette adds a slot for it.
+	const set = await page.request.patch(`/api/builds/${buildId}/design`, {
+		data: { partRoles: { 'seat-center': 'accent' } }
+	});
+	expect(set.ok()).toBe(true);
+	const lock = await page.request.patch(`/api/builds/${buildId}/design`, {
+		data: { lock: { slugs: ['seat-center'], locked: true } }
+	});
+	expect(lock.ok()).toBe(true);
+	await page.goto(`/builds/${buildId}/design`);
+	await page.waitForLoadState('networkidle');
+	const slots = page.locator('li.slot');
+	await page.getByRole('tab', { name: 'Colors' }).click();
+	await expect(slots).toHaveCount(4);
+	await openPalettes(page);
+	await openReadyMade(page);
+	await page.locator('[data-palette="fire-truck"]').click();
+	await bar(page).getByRole('button', { name: 'Apply' }).click();
+	await expect(page.getByText('Applied Fire Truck')).toBeVisible();
+	await page.getByRole('tab', { name: 'Colors' }).click();
+	await expect(slots).toHaveCount(5);
+	await page.getByRole('button', { name: 'Undo' }).click();
+	await expect(slots).toHaveCount(4);
+
+	await page.getByRole('link', { name: 'Activity', exact: true }).click();
+	await expect(page.locator('.activity li').first()).toContainText(
+		'undid the palette change; removed 1 color slot added for locked parts'
+	);
+});

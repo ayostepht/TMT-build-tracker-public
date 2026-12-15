@@ -57,6 +57,8 @@ The hosted edition starts from the self-hosted 0.9.2 release and turns it into a
 
 ### Changed
 
+- **A color's filament can no longer change to a material its parts cannot use.** Picking a new filament for a color, applying a palette or undoing one is refused when a part on that color needs another material (for example a rigid part on a color that would become TPU), with a sentence that names the parts and what they need. Before, only moving a single part was checked. On the Design tab a refused palette keeps its preview and shows the reason next to Apply; a refused swatch pick keeps the tapped swatch in view below the message and puts the detail row back as it was. The reason is shown once, where you are working, not also in the banner at the top of the page. No database migration.
+- The activity entry for undoing a palette now says when it removed color slots that were added for locked parts.
 - **A calmer, denser look across the app.** The same features, with less on screen at once. No database migration.
   - **Print tab:** a denser Parts view; each plate is one block with its state and one action; guide pages, files and print settings for a part open in a "Guide and files" sheet; filters sit in one Filter sheet; switches lose their boxed track.
   - **Plan:** the list is one line per plate, with the row actions in a menu on phones; explanations sit behind a small info button.
@@ -89,6 +91,11 @@ The hosted edition starts from the self-hosted 0.9.2 release and turns it into a
 
 ### Fixed
 
+- **Print tab on a phone: every control is a full touch target.** The "N parts without weight" link under a plate no longer shares its tap area with the Start button or the part row below it (plates that show it are slightly taller on touch screens), and the weight fields behind it, the filament chips, "Hide printed" and "Group by" in the Filter sheet and "Other prints on this printer" on the Printers page are 44 px high.
+- The "unlogged print" notice now appears once per plate, naming every unlogged print, instead of repeating when two printer jobs are linked to the same plate.
+- **A custom part that replaces kit parts no longer leaves a gap in the 3D chair.** When you add your own part (for example a beta one-piece push handle) and mark the kit parts it replaces, the Design tab and Studio keep drawing the replaced parts' shapes in your part's color; a custom part has no 3D model of its own. Tapping one of those shapes shows the custom part, with a button to the Parts tab where its color is set. Bring a replaced part back and it is drawn as itself again. For display only: nothing is saved by it.
+- **"Replaces kit parts" stays open while you tick parts.** In the "Add a custom part" sheet, the saved-part form and a saved part's edit form, the list no longer closes after every tick or untick; it closes when you close it.
+- A 3D model conversion that is running when the server restarts is now stopped cleanly and marked "Interrupted by a server restart" right away, instead of being repaired at the next start; conversions still waiting run after the restart.
 - **The Stats tab updates right away.** A new build, a renamed member, a deleted account and a member leaving or being removed from a team now show on the Stats tab at once; before, these could take up to 5 seconds. No database migration.
 - **The plan includes the rest of a plate when only some pieces are printing.** When a print holds only some pieces of a plate (for example 2 of 8 tires), the Plan view now plans the pieces still to print as one more print after it; before, the whole plate counted as busy and the rest was not planned until that print ended. No database migration.
 - Live-update and camera streams release their connection exactly once when they end, one team with many builds can no longer push other teams out of the plan's short-lived cache, and converting an uploaded STEP file uses the converter that belongs to the running server. No database migration.

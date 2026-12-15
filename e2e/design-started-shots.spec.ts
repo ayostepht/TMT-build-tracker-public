@@ -85,7 +85,20 @@ test('applying a design to a started build asks first', async ({ page }) => {
 
 	// A design that recolors four slots: accent to TPU (another material), tire (the build locks a tire part).
 	const src = await createBuild(page, 'Source');
-	await api(page, 'PATCH', `/api/builds/${src}/design`, {
+	// The source build may only turn accent into TPU once no PETG part sits on it: move those to primary first.
+	const srcView = (await api(page, 'GET', `/api/builds/${src}/view`)).body as {
+		allParts: { slug: string; role: string }[];
+	};
+	const onAccent = srcView.allParts.filter((p) => p.role === 'accent').map((p) => p.slug);
+	expect(onAccent.length).toBeGreaterThan(0);
+	expect(
+		(
+			await api(page, 'PATCH', `/api/builds/${src}/design`, {
+				partRoles: Object.fromEntries(onAccent.map((slug) => [slug, 'primary']))
+			})
+		).status
+	).toBe(200);
+	const recolored = await api(page, 'PATCH', `/api/builds/${src}/design`, {
 		palette: {
 			label: 'Shots',
 			slots: {
@@ -96,6 +109,7 @@ test('applying a design to a started build asks first', async ({ page }) => {
 			}
 		}
 	});
+	expect(recolored.status).toBe(200);
 	const made = await api(page, 'POST', '/api/designs', {
 		buildId: src,
 		name: 'Shots design'

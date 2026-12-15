@@ -70,6 +70,13 @@
 
 	// The compact list is fixed when the picker opens, so unchecking a part does not make it vanish.
 	const first = untrack(() => (primary ? [...primary] : null));
+	// `open` only sets the starting state, once, when the <details> mounts. As an attribute Svelte writes it
+	// back as a DOM property (`el.open = …`) in the same effect as the "(n)" count, so every tick would
+	// collapse the list; after mount the open state belongs to the maker.
+	const startOpen = untrack(() => open);
+	function startState(el: HTMLDetailsElement) {
+		el.open = startOpen;
+	}
 	const nameOf = (slug: string) =>
 		groups.flatMap((g) => g.parts).find((p) => p.slug === slug)?.name ?? slug;
 	const rest = $derived(
@@ -120,7 +127,7 @@
 		{/if}
 	</div>
 {:else if groups.length}
-	<details class="crp" data-testid={testid} {open}>
+	<details class="crp" data-testid={testid} {@attach startState}>
 		<summary>
 			Replaces kit parts{selected.length ? ` (${selected.length})` : ''}
 			{#if optional}<span class="meta">optional</span>{/if}

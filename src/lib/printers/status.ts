@@ -203,8 +203,50 @@ export function unloggedEndedJobs(
 	});
 }
 
+/**
+ * Which linked job carries which plate notice. Two running jobs linked to one plate would both
+ * find the same unlogged print, so each unlogged print is claimed by the first linked job (in
+ * list order) that sees it: the result maps a job id to the unlogged prints it names, and jobs
+ * with nothing new to say are left out. Same rules as `unloggedEndedJobs` (the job is not its
+ * own earlier print; parts must overlap).
+ */
+export function unloggedNoticeOwners(
+	linked: PrinterJobView[],
+	jobs: PrinterJobView[]
+): Map<string, PrinterJobView[]> {
+	const claimed = new Set<string>();
+	const owners = new Map<string, PrinterJobView[]>();
+	for (const j of linked) {
+		if (!j.buildId || j.plateNumber == null) continue;
+		const fresh = unloggedEndedJobs(jobs, j.buildId, j.plateNumber, j.partSlugs, j.id).filter(
+			(u) => !claimed.has(u.id)
+		);
+		if (!fresh.length) continue;
+		for (const u of fresh) claimed.add(u.id);
+		owners.set(j.id, fresh);
+	}
+	return owners;
+}
+
 /** "Plate 9 has an unlogged failed print from 4:04 PM." (`time` already formatted) */
 export function unloggedNotice(job: PrinterJobView, time: string): string {
 	const how = job.status === 'done' ? 'earlier' : 'failed';
 	return `Plate ${job.plateNumber} has an unlogged ${how} print${time ? ` from ${time}` : ''}.`;
+}
+
+/**
+ * One sentence for all unlogged prints of a plate: the single-print wording for one, else
+ * "Plate 9 has 2 unlogged prints: failed from 4:04 PM, earlier from 5:10 PM." (`timeOf`
+ * formats each job's time; it may return '').
+ */
+export function unloggedNoticeAll(
+	unlogged: PrinterJobView[],
+	timeOf: (job: PrinterJobView) => string
+): string {
+	if (unlogged.length === 1) return unloggedNotice(unlogged[0], timeOf(unlogged[0]));
+	const parts = unlogged.map((j) => {
+		const time = timeOf(j);
+		return `${j.status === 'done' ? 'earlier' : 'failed'}${time ? ` from ${time}` : ''}`;
+	});
+	return `Plate ${unlogged[0].plateNumber} has ${unlogged.length} unlogged prints: ${parts.join(', ')}.`;
 }

@@ -1,6 +1,10 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import { unloggedEndedJobs, unloggedNotice, type PrinterJobView } from '#lib/printers/status.ts';
+	import {
+		unloggedEndedJobs,
+		unloggedNoticeAll,
+		type PrinterJobView
+	} from '#lib/printers/status.ts';
 
 	/**
 	 * "Plate 9 has an unlogged failed print from 12:22 AM. Log it first so its time and filament
@@ -15,31 +19,37 @@
 		plateNumber,
 		partSlugs,
 		exceptJobId,
+		unlogged: given,
 		testid,
 		linked = false
 	}: {
-		jobs: PrinterJobView[];
-		buildId: string;
-		plateNumber: number;
+		jobs?: PrinterJobView[];
+		buildId?: string;
+		plateNumber?: number;
 		partSlugs?: string[] | null;
 		/** The job being linked or already linked: it is not its own earlier print. */
 		exceptJobId?: string;
+		/**
+		 * The unlogged prints to name, already picked by the caller (`unloggedNoticeOwners`, so a
+		 * plate with two linked jobs says it once). Without it they are found from the other props.
+		 */
+		unlogged?: PrinterJobView[];
 		/** Test id of the notice; the pill-link gets `<testid>-open`. */
 		testid: string;
 		/** The job is already linked: the sentence says "Log it" instead of "Log it first". */
 		linked?: boolean;
 	} = $props();
 
-	const unlogged = $derived(
-		unloggedEndedJobs(jobs, buildId, plateNumber, partSlugs, exceptJobId)[0]
+	const all = $derived(
+		given ?? unloggedEndedJobs(jobs ?? [], buildId ?? '', plateNumber ?? 0, partSlugs, exceptJobId)
 	);
+	const unlogged = $derived(all[0]);
 	const note = $derived.by(() => {
 		if (!unlogged) return '';
-		const at = unlogged.finishedAt ?? unlogged.startedAt;
-		const time = at
-			? new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
-			: '';
-		return unloggedNotice(unlogged, time);
+		return unloggedNoticeAll(all, (j) => {
+			const at = j.finishedAt ?? j.startedAt;
+			return at ? new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '';
+		});
 	});
 	/** Take the user to that job's "Confirm print log" when it is on this page, else to the build. */
 	function showLog(e: MouseEvent) {
@@ -59,7 +69,7 @@
 			: 'Log it first so its time and filament count.'}
 		<a
 			class="pill-link"
-			href={resolve('/(app)/builds/[id]', { id: buildId })}
+			href={resolve('/(app)/builds/[id]', { id: unlogged.buildId ?? buildId ?? '' })}
 			data-testid="{testid}-open"
 			onclick={showLog}>Open print log</a
 		>

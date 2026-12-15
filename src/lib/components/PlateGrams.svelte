@@ -106,17 +106,19 @@
 		text-underline-offset: 2px;
 		cursor: pointer;
 	}
-	@media (pointer: coarse) {
+	/* Touch and phone width: a real 44 px tall control, not an ::after band. The plate head's facts line
+	   sits between the Start button above and the part row below, so a band centred on a 20 px line
+	   would overlap both; the line itself grows instead (only on plates that show this flag). The
+	   weight fields of the quick-add form get the same height. */
+	@media (pointer: coarse), (max-width: 760px) {
 		.gflag-plain {
-			position: relative;
+			display: inline-flex;
+			align-items: center;
+			min-height: 44px;
 		}
-		.gflag-plain::after {
-			content: '';
-			position: absolute;
-			inset-inline: 0;
-			top: 50%;
-			height: 44px;
-			transform: translateY(-50%);
+		.grow input {
+			box-sizing: border-box;
+			min-height: 44px;
 		}
 	}
 	.gform {

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { printerStoreFor } from '#lib/client/printer-store.svelte.ts';
-	import { fmtRemaining } from '#lib/printers/status.ts';
+	import { fmtRemaining, unloggedNoticeOwners } from '#lib/printers/status.ts';
 	import { getBuildCtx } from './build-context.svelte.ts';
 	import ConfirmPrintLog from './ConfirmPrintLog.svelte';
 	import JobLinkControl from './JobLinkControl.svelte';
@@ -26,6 +26,8 @@
 				(j.status === 'printing' || j.status === 'paused')
 		)
 	);
+	/** One notice per plate: the first linked job on it names the unlogged prints. */
+	const unloggedOwners = $derived(unloggedNoticeOwners(linkedRunning, store.jobs));
 	const pending = $derived(store.jobs.filter((j) => j.pendingConfirm && j.buildId === ctx.id));
 </script>
 
@@ -56,15 +58,10 @@
 {/each}
 
 {#each linkedRunning as j (j.id)}
-	<UnloggedNotice
-		jobs={store.jobs}
-		buildId={ctx.id}
-		plateNumber={j.plateNumber!}
-		partSlugs={j.partSlugs}
-		exceptJobId={j.id}
-		testid="linked-unlogged"
-		linked
-	/>
+	{@const owned = unloggedOwners.get(j.id)}
+	{#if owned}
+		<UnloggedNotice unlogged={owned} buildId={ctx.id} testid="linked-unlogged" linked />
+	{/if}
 {/each}
 
 {#each pending as j (j.id)}

@@ -13,6 +13,8 @@ import {
 	removeImpact,
 	replacementOptions,
 	roleOptions,
+	slotMaterialClashes,
+	slotMaterialClashMessage,
 	symmetryPeers
 } from './design.ts';
 import { makeView } from './fixtures.ts';
@@ -213,5 +215,48 @@ describe('designParts', () => {
 		const view = { ...v, parts: [...v.parts, custom] };
 		expect(designParts(view).map((p) => p.slug)).toEqual(v.parts.map((p) => p.slug));
 		expect([...partsByRole(view).values()].flat().some((p) => p.slug === 'custom-x1')).toBe(false);
+	});
+});
+
+describe('slotMaterialClashes', () => {
+	const view = makeView();
+	const roles = effectivePartRoles(view);
+	const asTpu = (key: string) =>
+		view.filaments.map((f) => (f.key === key ? { ...f, material: 'TPU 95A' } : f));
+
+	it('finds parts on a slot whose material they do not accept, only on the slots asked for', () => {
+		const filaments = asTpu('primary');
+		const onPrimary = view.allParts.filter((p) => roles[p.slug] === 'primary');
+		expect(onPrimary.length).toBeGreaterThan(0);
+		const hit = slotMaterialClashes(view.allParts, roles, filaments, ['primary']);
+		expect(hit).toHaveLength(1);
+		expect(hit[0].filament.key).toBe('primary');
+		expect(hit[0].parts.map((p) => p.slug).sort()).toEqual(
+			onPrimary
+				.filter(
+					(p) => p.allowedMaterials.length && !p.allowedMaterials.some((m) => m.startsWith('TPU'))
+				)
+				.map((p) => p.slug)
+				.sort()
+		);
+		expect(slotMaterialClashes(view.allParts, roles, filaments, ['accent'])).toEqual([]);
+	});
+
+	it('is quiet when every part accepts the material, and ignores slots nobody asked about', () => {
+		expect(slotMaterialClashes(view.allParts, roles, view.filaments)).toEqual([]);
+		const same = view.filaments.map((f) =>
+			f.key === 'primary' ? { ...f, material: 'PETG-CF' } : f
+		);
+		expect(slotMaterialClashes(view.allParts, roles, same, ['primary'])).toEqual([]);
+	});
+
+	it('names the parts, shortening a long list', () => {
+		const hit = slotMaterialClashes(view.allParts, roles, asTpu('primary'), ['primary']);
+		const msg = slotMaterialClashMessage(hit)!;
+		expect(msg).toMatch(/^Primary|^\S/);
+		expect(msg).toContain('(TPU 95A) cannot take');
+		expect(msg).toContain('Move');
+		if (hit[0].parts.length > 2) expect(msg).toMatch(/and \d+ more/);
+		expect(slotMaterialClashMessage([])).toBeNull();
 	});
 });
