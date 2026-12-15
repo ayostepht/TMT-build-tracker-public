@@ -49,6 +49,7 @@
  * `PlanPrinter` for the workspace printer list of the view.
  */
 import { unitPrefMatches, listLabels, type PrefMatch, type PrinterPrefs } from './printer-prefs.ts';
+import { clockTime } from './format.ts';
 import { clockIn, dayKeyIn, firstAttended, weekdayIn } from './schedule-windows.ts';
 
 export interface PlanSeconds {
@@ -185,6 +186,8 @@ export interface PlannerPrinter {
 	changeoverSec: number;
 	/** IANA zone for the clock times in reasons (the schedule's; default: the machine's). */
 	tz?: string;
+	/** Locale for those clock times (the viewer's); unset keeps the 24 h "HH:MM" wording. */
+	locale?: string;
 	/** Soft preferences (`PrinterSchedule.prefer`). */
 	prefer?: PrinterPrefs | null;
 }
@@ -770,7 +773,9 @@ function reasonFor(
 	}
 ): string {
 	const tz = p.tz ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
-	const done = clockIn(end, tz);
+	const show = (ms: number) =>
+		p.locale ? clockTime(ms, { timeZone: tz, locale: p.locale }) : clockIn(ms, tz);
+	const done = show(end);
 	let fit: string;
 	if (!p.attend.length) {
 		fit = `back to back: done ${done}`;
@@ -784,7 +789,7 @@ function reasonFor(
 			fit = `fits ${sameDay ? `this ${part}` : `${weekdayIn(end, tz)} ${part}`}: done ${done}`;
 		} else if (Number.isFinite(next)) {
 			const idleH = (next - free) / 3600_000;
-			const back = clockIn(next, tz);
+			const back = show(next);
 			fit =
 				idleH <= 2
 					? `fills the night: ends ${done}, you're back at ${back}`
@@ -803,7 +808,7 @@ function reasonFor(
 		const e = extra.elsewhere;
 		const same = dayKeyIn(e.at, tz) === dayKeyIn(now, tz);
 		bits.push(
-			`on ${p.name}: ${e.name} preferred but busy until ${same ? '' : `${weekdayIn(e.at, tz)} `}${clockIn(e.at, tz)}`
+			`on ${p.name}: ${e.name} preferred but busy until ${same ? '' : `${weekdayIn(e.at, tz)} `}${show(e.at)}`
 		);
 	}
 	bits.push(fit);

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
+	import { clockTime } from '#lib/domain/format.ts';
 	import {
 		unloggedEndedJobs,
 		unloggedNoticeAll,
@@ -48,7 +49,7 @@
 		if (!unlogged) return '';
 		return unloggedNoticeAll(all, (j) => {
 			const at = j.finishedAt ?? j.startedAt;
-			return at ? new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '';
+			return at ? clockTime(new Date(at).getTime()) : '';
 		});
 	});
 	/** Take the user to that job's "Confirm print log" when it is on this page, else to the build. */

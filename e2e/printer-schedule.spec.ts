@@ -1,5 +1,5 @@
 import { expect, test } from './fixtures';
-import { closeTip, invite, joinViaInvite, openTip, ownerWithBuild, uniqueEmail } from './helpers';
+import { invite, joinViaInvite, ownerWithBuild, uniqueEmail } from './helpers';
 
 // Print planner 3a: a printer's attended hours ("Set hours") on the Printers page (editors set it, viewers read the
 // summary only). Printers are "Not connected" ones: nothing is contacted.
@@ -26,10 +26,9 @@ test('an editor sets a printer schedule, it survives a reload, a viewer only rea
 	await page.goto(`${chapterUrl}/printers`);
 	const card = page.getByTestId('printer-card').filter({ hasText: 'Bench printer' });
 	await expect(card.getByTestId('schedule-summary')).toContainText('No schedule set');
-	// What "no schedule" means is in the info tip beside it, not in the line.
-	const tip = await openTip(page, 'About the schedule');
-	await expect(tip).toContainText('counts as always attended');
-	await closeTip(page, tip);
+	await expect(card.getByTestId('schedule-summary')).toContainText(
+		'counts as always attended, so plates may be planned overnight'
+	);
 
 	await expect(card.getByTestId('schedule-open')).toHaveText('Set hours');
 	await card.getByTestId('schedule-open').click();
@@ -60,7 +59,7 @@ test('an editor sets a printer schedule, it survives a reload, a viewer only rea
 		'Weekdays 07:00–08:00, 18:00–22:00'
 	);
 	// With hours set the explainer is gone.
-	await expect(card.getByRole('button', { name: 'About the schedule' })).toHaveCount(0);
+	await expect(card.getByTestId('schedule-summary')).not.toContainText('overnight');
 
 	await page.reload();
 	await expect(

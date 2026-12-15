@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+	JOB_STATUS_LABEL,
 	splitTeamJobs,
 	unloggedEndedJobs,
 	unloggedNotice,
@@ -136,5 +137,17 @@ describe('unloggedNoticeAll', () => {
 		expect(unloggedNoticeAll([ended('a'), ended('b', { status: 'done' })], (j) => t[j.id])).toBe(
 			'Plate 9 has 2 unlogged prints: failed from 4:04 PM, earlier from 5:10 PM.'
 		);
+	});
+});
+
+describe('JOB_STATUS_LABEL', () => {
+	it('has a capitalised maker word for every job state', () => {
+		expect(JOB_STATUS_LABEL).toEqual({
+			printing: 'Printing',
+			paused: 'Paused',
+			done: 'Finished',
+			failed: 'Failed',
+			cancelled: 'Cancelled'
+		});
 	});
 });

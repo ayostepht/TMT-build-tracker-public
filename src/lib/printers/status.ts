@@ -144,6 +144,15 @@ export interface PrinterJobView {
 	pendingConfirm: boolean;
 }
 
+/** Maker-facing words for a job's state. */
+export const JOB_STATUS_LABEL: Record<PrinterJobView['status'], string> = {
+	printing: 'Printing',
+	paused: 'Paused',
+	done: 'Finished',
+	failed: 'Failed',
+	cancelled: 'Cancelled'
+};
+
 /** "Start on <printer>" was clicked for this plate: offer to confirm the printer's job is it. */
 export interface PrinterExpectedView {
 	printerId: string;

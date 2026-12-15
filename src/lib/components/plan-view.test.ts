@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import type { PlanUnit, PlanWait, PlannerPrinter } from '#lib/domain/planner.ts';
 import { planPrints } from '#lib/domain/planner.ts';
 import type { PrinterPublic } from '#lib/printers/status.ts';
@@ -20,8 +20,11 @@ import {
 	planJobs,
 	planStable,
 	printerNow,
+	pinLocale,
 	whenLabel
 } from './plan-view.ts';
+
+beforeAll(() => pinLocale('en-US'));
 
 const NOW = Date.UTC(2026, 11, 7, 18, 0);
 const H = 3600;
@@ -162,7 +165,7 @@ describe('printerNow', () => {
 			[{ printerId: 'a', plate: 6, remainingSec: 1 }],
 			tz
 		);
-		expect(busy.text).toBe('Printing Plate 6 · done 03:10');
+		expect(busy.text).toBe('Printing Plate 6 · done 3:10 AM');
 		expect(busy.freeNow).toBe(false);
 		const away = printerNow(
 			pub({ id: 'a', status: { state: 'idle', progress: null } }),
@@ -172,7 +175,7 @@ describe('printerNow', () => {
 			tz
 		);
 		expect(away.freeNow).toBe(false);
-		expect(away.text).toMatch(/^Free from Tue 06:00$/);
+		expect(away.text).toMatch(/^Free from Tue 6:00 AM$/);
 		expect(printerNow(pub({ id: 'a', status: null }), pl(), NOW, [], tz)).toMatchObject({
 			text: 'Not connected',
 			notConnected: true,
@@ -186,10 +189,16 @@ describe('printerNow', () => {
 		});
 	});
 	it('words times by day', () => {
-		expect(whenLabel(NOW + H * 1000, NOW, 'UTC')).toBe('Today 19:00');
-		expect(whenLabel(NOW + 14 * H * 1000, NOW, 'UTC')).toBe('Tue 08:00');
-		expect(whenLabel(NOW + 5 * 86400_000, NOW, 'UTC')).toBe('Sat 18:00');
-		expect(whenLabel(NOW + 8 * 86400_000, NOW, 'UTC')).toBe('Tue 15 Dec 18:00');
+		expect(whenLabel(NOW + H * 1000, NOW, 'UTC')).toBe('Today 7:00 PM');
+		expect(whenLabel(NOW + 14 * H * 1000, NOW, 'UTC')).toBe('Tue 8:00 AM');
+		expect(whenLabel(NOW + 5 * 86400_000, NOW, 'UTC')).toBe('Sat 6:00 PM');
+		expect(whenLabel(NOW + 8 * 86400_000, NOW, 'UTC')).toBe('Tue, Dec 15 6:00 PM');
+	});
+
+	it("words clock times in the viewer's locale", () => {
+		expect(whenLabel(NOW + H * 1000, NOW, 'UTC', 'en-GB')).toBe('Today 19:00');
+		expect(whenLabel(NOW + 8 * 86400_000, NOW, 'UTC', 'en-GB')).toBe('Tue 15 Dec 18:00');
+		expect(clockLabel(NOW + H * 1000, 'UTC', 'en-GB')).toBe('19:00');
 	});
 });
 
@@ -208,13 +217,15 @@ describe('row times and reasons agree', () => {
 			changeoverSec: 600
 		});
 		const now = day;
-		const plan = planPrints([unit(1, { a: 2 * H })], inZone([sched], viewer), { now });
+		const plan = planPrints([unit(1, { a: 2 * H })], inZone([sched], viewer, 'en-US'), { now });
 		const row = plan.lanes[0].rows[0];
-		expect(row.reason).toContain(`done ${clockLabel(row.end, viewer)}`);
+		expect(row.reason).toContain(`done ${clockLabel(row.end, viewer, 'en-US')}`);
 		// and not the schedule zone's clock
-		expect(clockLabel(row.end, viewer)).not.toBe(clockLabel(row.end, 'America/Chicago'));
+		expect(clockLabel(row.end, viewer, 'en-US')).not.toBe(
+			clockLabel(row.end, 'America/Chicago', 'en-US')
+		);
 		// the row's done text (without changeover) is that same instant
-		expect(whenLabel(row.end, now, viewer)).toContain(clockLabel(row.end, viewer));
+		expect(whenLabel(row.end, now, viewer)).toContain(clockLabel(row.end, viewer, 'en-US'));
 		expect(row.freeAt - row.end).toBe(600_000);
 	});
 });
@@ -255,7 +266,7 @@ describe("shared plan: this build's share and the other builds' spans", () => {
 		expect(spans[0].end).toBe(
 			Math.max(...both.lanes[0].rows.filter((r) => r.buildId).map((r) => r.end))
 		);
-		expect(busyLabel(spans[0], NOW, 'UTC')).toMatch(/^Chair B (until|\w+ \d\d:\d\d to) /);
+		expect(busyLabel(spans[0], NOW, 'UTC')).toMatch(/^Chair B (until|\w+ \d{1,2}:\d\d [AP]M to) /);
 	});
 	it('stability keeps same-keyed units of two builds apart', () => {
 		const ps = [printer('a'), printer('b')];

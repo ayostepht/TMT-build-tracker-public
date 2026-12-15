@@ -199,15 +199,25 @@
 					<button
 						class="btn sm"
 						type="button"
+						data-testid="rename-draft"
+						disabled={!d.canEdit}
+						aria-describedby={d.canEdit ? undefined : `ro-${d.id}`}
 						onclick={() => ((renaming = d.id), (renameText = d.name))}>Rename</button
 					>
 					<button
 						class="btn sm danger"
 						type="button"
 						data-testid="delete-draft"
+						disabled={!d.canEdit}
+						aria-describedby={d.canEdit ? undefined : `ro-${d.id}`}
 						onclick={() => (confirmDelete = { id: d.id, name: d.name })}>Delete</button
 					>
 				</div>
+				{#if !d.canEdit}
+					<div class="muted" id="ro-{d.id}" data-testid="draft-readonly">
+						You can view this draft; only owners and editors can rename or delete it.
+					</div>
+				{/if}
 			</li>
 		{:else}
 			<li class="muted">No drafts yet. Start one with New draft.</li>

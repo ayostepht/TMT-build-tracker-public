@@ -7,9 +7,11 @@
 	import PrinterCard from '#lib/components/PrinterCard.svelte';
 	import PrinterScheduleSheet from '#lib/components/PrinterScheduleSheet.svelte';
 	import UnloggedNotice from '#lib/components/UnloggedNotice.svelte';
+	import { ago } from '#lib/components/build-context.svelte.ts';
 	import PrinterJobLink from '#lib/components/PrinterJobLink.svelte';
 	import {
 		splitTeamJobs,
+		JOB_STATUS_LABEL,
 		unloggedNoticeOwners,
 		type PrinterJobView
 	} from '#lib/printers/status.ts';
@@ -37,7 +39,8 @@
 			store.jobs
 		)
 	);
-	const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString() : '');
+	const when = (iso: string | null) => (iso ? ago(iso) : '');
+	const whenFull = (iso: string | null) => (iso ? new Date(iso).toLocaleString() : undefined);
 </script>
 
 <svelte:head><title>Printers · {data.team.name}</title></svelte:head>
@@ -106,9 +109,10 @@
 			<div class="pr-job-main">
 				<span class="pr-file">{j.fileName || 'Unnamed print'}</span>
 				<span class="ds-facts"
-					><span>{j.printerName}</span><span>{j.status}</span>{#if j.progress != null}<span
-							>{Math.round(j.progress)}%</span
-						>{/if}<span>{when(j.startedAt)}</span></span
+					><span>{j.printerName}</span><span>{JOB_STATUS_LABEL[j.status]}</span
+					>{#if j.progress != null}<span>{Math.round(j.progress)}%</span>{/if}<span
+						title={whenFull(j.startedAt)}>{when(j.startedAt)}</span
+					></span
 				>
 				{#if data.canEdit && unloggedOwners.get(j.id)}
 					<UnloggedNotice unlogged={unloggedOwners.get(j.id)} testid="linked-unlogged" linked />
