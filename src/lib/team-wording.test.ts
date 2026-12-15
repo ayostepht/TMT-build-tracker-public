@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { maskEmail, teamMessage } from './team-wording.ts';
+import { teamMessage } from './team-wording.ts';
 
 describe('teamMessage', () => {
 	it('maps the known Better Auth errors', () => {
@@ -18,21 +18,5 @@ describe('teamMessage', () => {
 	});
 	it('falls back when empty', () => {
 		expect(teamMessage('', 'Nope')).toBe('Nope');
-	});
-});
-
-describe('maskEmail', () => {
-	it('keeps the first character and the domain for local parts of 4+ characters', () => {
-		expect(maskEmail('dana.smith@example.com')).toBe('d•••@example.com');
-		expect(maskEmail('dana@example.com')).toBe('d•••@example.com');
-	});
-	it('hides short local parts completely', () => {
-		expect(maskEmail('a@d.com')).toBe('•••@d.com');
-		expect(maskEmail('ab@d.com')).toBe('•••@d.com');
-		expect(maskEmail('abc@d.com')).toBe('•••@d.com');
-	});
-	it('masks everything when there is no local part or no @', () => {
-		expect(maskEmail('@example.com')).toBe('•••');
-		expect(maskEmail('nonsense')).toBe('•••');
 	});
 });

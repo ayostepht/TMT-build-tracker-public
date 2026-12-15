@@ -4,7 +4,8 @@ import { getAuth } from '#lib/server/auth-instance.ts';
 import { mayUseInvitations } from '#lib/server/auth-policy.ts';
 import { first, getDb } from '#lib/server/db/index.ts';
 import { invitation, member, organization, user } from '#lib/server/db/schema.ts';
-import { maskEmail, teamMessage } from '#lib/team-wording.ts';
+import { emailHint } from '#lib/server/invite-email.ts';
+import { teamMessage } from '#lib/team-wording.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 /** Sign-in URL that returns to this invitation; the id is encoded so it stays one parameter. */
@@ -41,7 +42,9 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 	const inv = await find(params.id);
 	if (!inv) error(404, 'Invitation not found');
 	const status = inv.expiresAt < new Date() && inv.status === 'pending' ? 'expired' : inv.status;
-	const wrongAccount = !!locals.user && locals.user.email.toLowerCase() !== inv.email.toLowerCase();
+	const ownInvitation =
+		!!locals.user && locals.user.email.toLowerCase() === inv.email.toLowerCase();
+	const wrongAccount = !!locals.user && !ownInvitation;
 	const isMember = locals.user
 		? !!(await first(
 				getDb()
@@ -62,12 +65,10 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 			// The team's address is only for its members (the "Go to the team" link).
 			slug: isMember ? inv.slug : null,
 			// Only reveal the invited address to the person it was sent to.
-			email:
-				locals.user && locals.user.email.toLowerCase() === inv.email.toLowerCase()
-					? inv.email
-					: null,
-			// A different signed-in account sees the first character and the domain, never more.
-			maskedEmail: wrongAccount && status === 'pending' ? maskEmail(inv.email) : null
+			email: ownInvitation ? inv.email : null,
+			// Everyone else (signed out or another account) gets a masked hint while the invitation
+			// can still be used: the first character and the domain, never more.
+			maskedEmail: status === 'pending' && !ownInvitation ? emailHint(inv.email) : null
 		},
 		isMember,
 		signedIn: !!locals.user,
