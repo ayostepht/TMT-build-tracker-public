@@ -67,6 +67,13 @@
 				</p>
 			{/if}
 
+			{#if data.invitedEmailHint}
+				<p class="login-note" role="status" data-testid="invite-email-hint">
+					You are signing in to accept an invitation. Use the account that uses the address that was
+					invited: <b class="login-hint">{data.invitedEmailHint}</b>
+				</p>
+			{/if}
+
 			<div class="login-buttons">
 				{#each data.providers as p (p)}
 					<button
@@ -161,6 +168,10 @@
 	}
 	.login-note {
 		color: var(--muted);
+	}
+	.login-hint {
+		color: var(--ink);
+		overflow-wrap: anywhere;
 	}
 	.login-fine {
 		font-size: var(--fs-md);

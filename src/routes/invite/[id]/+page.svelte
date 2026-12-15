@@ -60,8 +60,13 @@
 			</div>
 		{:else if !data.signedIn}
 			<p class="muted">
-				Sign in with the {providerText ? `${providerText} ` : ''}account that uses the invited email
-				address. You come back to this page afterwards.
+				{#if data.invitation.maskedEmail}Sign in with the {providerText
+						? `${providerText} `
+						: ''}account that uses the address that was invited:
+					<span data-testid="invite-email-hint">{data.invitation.maskedEmail}</span>.{:else}Sign in
+					with the {providerText ? `${providerText} ` : ''}account that uses the invited email
+					address.{/if}
+				You come back to this page afterwards.
 			</p>
 			<a class="btn primary" href={resolve(`/login?redirect=${back}`)}>Sign in</a>
 		{:else if data.isDemo}

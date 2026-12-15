@@ -33,15 +33,3 @@ export function teamMessage(
 		.replace(/\borganizations\b/gi, (m) => (m[0] === 'O' ? 'Teams' : 'teams'))
 		.replace(/\borganization\b/gi, (m) => (m[0] === 'O' ? 'Team' : 'team'));
 }
-
-/**
- * `d•••@example.com`: the first character and the domain, nothing else. A local part shorter than
- * four characters is hidden completely (`•••@example.com`). Used for an invited address shown to
- * someone signed in as a different account.
- */
-export function maskEmail(email: string): string {
-	const at = email.lastIndexOf('@');
-	if (at < 1) return '•••';
-	const local = [...email.slice(0, at)];
-	return `${local.length >= 4 ? local[0] : ''}•••${email.slice(at)}`;
-}
