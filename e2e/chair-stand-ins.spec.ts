@@ -332,6 +332,65 @@ async function tapMesh(page: Page, part: string) {
 	}
 }
 
+type Cam = { p: number[]; t: number[] };
+/** Waits until the camera pose has not changed for several animation frames, then returns it. */
+const settledPose = (page: Page) =>
+	page.evaluate(
+		() =>
+			new Promise<Cam>((resolve, reject) => {
+				const s = (document.querySelector('.chair-viewer') as unknown as Host)
+					.__scene as unknown as {
+					camera: { position: { toArray(): number[] } };
+					controls: { target: { toArray(): number[] } };
+				};
+				const read = () => [...s.camera.position.toArray(), ...s.controls.target.toArray()];
+				const started = performance.now();
+				let last = read();
+				let still = 0;
+				const step = () => {
+					const now = read();
+					still = now.every((v, i) => Math.abs(v - last[i]) < 1e-4) ? still + 1 : 0;
+					last = now;
+					if (still >= 20) resolve({ p: now.slice(0, 3), t: now.slice(3) });
+					else if (performance.now() - started > 8000)
+						reject(new Error('the camera never settled'));
+					else requestAnimationFrame(step);
+				};
+				requestAnimationFrame(step);
+			})
+	);
+
+/** Zooms with the mouse wheel over the canvas centre and returns the settled pose. */
+async function userZoom(page: Page): Promise<Cam> {
+	const box = (await page.locator('canvas').first().boundingBox())!;
+	await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+	const before = await settledPose(page);
+	await page.mouse.wheel(0, -600);
+	await expect
+		.poll(async () => JSON.stringify((await settledPose(page)).p) !== JSON.stringify(before.p), {
+			message: 'the wheel moved the camera'
+		})
+		.toBe(true);
+	return settledPose(page);
+}
+
+/** A few animation frames plus a short pause, for queued effects after a server answer. */
+const afterFrames = (page: Page) =>
+	page.evaluate(
+		() =>
+			new Promise<void>((resolve) => {
+				let n = 0;
+				const step = () => (++n >= 10 ? setTimeout(resolve, 400) : requestAnimationFrame(step));
+				requestAnimationFrame(step);
+			})
+	);
+
+function expectSamePose(after: Cam, before: Cam) {
+	const r = (a: number[]) => a.map((v) => Math.round(v * 100) / 100);
+	expect(r(after.p), 'camera position').toEqual(r(before.p));
+	expect(r(after.t), 'orbit target').toEqual(r(before.t));
+}
+
 const CUSHIONS = [
 	['cushion-base', 'bucket-seat'],
 	['cushion-top', 'bucket-seat']
@@ -381,6 +440,8 @@ async function checkSeatWithModel(page: Page) {
 	// A real tap on a replaced shape selects the bucket seat.
 	await page.keyboard.press('Escape');
 	await expect(sheet).toBeHidden();
+	// Opening the row flew the camera to the part and that view is kept: frame the whole chair again.
+	await page.getByRole('button', { name: 'Reset view' }).click();
 	await tapMesh(page, 'cushion-base');
 	await expect(sheet).toBeVisible();
 	await expect(sheet).toContainText('Foaming TPU Bucket Seat');
@@ -797,5 +858,44 @@ test.describe('stand-in parts for a custom piece, desktop', () => {
 		await seedModel(id, SLUGS_SEAT, GLB_SEAT);
 		await backToDesign(page, id);
 		await checkSeatWithModel(page);
+	});
+});
+
+test.describe('the camera stays where the maker put it', () => {
+	test.use({ viewport: { width: 1440, height: 900 } });
+
+	test('a chosen option and the server answer keep a zoomed view', async ({ page }) => {
+		await openDesign(page, 'si-cam-option');
+		const before = await userZoom(page);
+		const saved = page.waitForResponse(
+			(r) => r.request().method() !== 'GET' && r.url().includes('/api/') && r.ok()
+		);
+		await chooseSeat(page, /Foaming TPU bucket seat/);
+		await saved;
+		await expect.poll(() => standIns(page)).not.toEqual([]);
+		await afterFrames(page);
+		expectSamePose(await settledPose(page), before);
+	});
+
+	test('moving a part to another slot keeps a zoomed view', async ({ page }) => {
+		await openDesign(page, 'si-cam-slot');
+		await (await partRow(page, 'seat-center')).click();
+		const sheet = page.getByTestId('part-sheet');
+		await expect(sheet).toBeVisible();
+		await settledPose(page);
+		const before = await userZoom(page);
+		const other = sheet
+			.getByRole('group', { name: 'Move to a slot' })
+			.locator('button:not(.cur):enabled');
+		await expect(other.first()).toBeVisible();
+		const centre = (await meshOf(page, 'seat-center'))!.color;
+		const saved = page.waitForResponse(
+			(r) => r.request().method() !== 'GET' && r.url().includes('/api/') && r.ok()
+		);
+		await other.first().click();
+		await saved;
+		await expect.poll(async () => (await meshOf(page, 'seat-center'))?.color).not.toBe(centre);
+		await afterFrames(page);
+		expectSamePose(await settledPose(page), before);
 	});
 });

@@ -420,7 +420,9 @@ export class ChairScene {
 		}
 		for (const s of this.buildStandins()) if (!rendered.includes(s)) rendered.push(s);
 		const unplaced = [...known].filter((s) => !rendered.includes(s)).sort();
-		if (!this.fitted && rendered.length) this.fit(false);
+		// Until the maker has moved the camera, keep the whole chair framed as the parts change; after
+		// that the view stays where they put it.
+		if (rendered.length && (!this.fitted || !this.userMoved)) this.fit(false);
 		this.applyLook();
 		const key = rendered.join(',') + '|' + unplaced.join(',');
 		if (key !== this.lastInfo) {
@@ -664,6 +666,11 @@ export class ChairScene {
 			for (const inst of list)
 				for (const m of inst.meshes) m.userData.slug = effectiveSlug(next, slug);
 		this.applyLook();
+		this.reframe();
+	}
+	/** The set of drawn parts changed: keep the whole chair framed, unless the maker has moved the camera. */
+	private reframe() {
+		if (this.loaded && !this.userMoved) this.fit(false);
 	}
 	/**
 	 * For the kit admin placement editor: the new translation [x, y, z] (mm, the matrix's position part) that
@@ -713,6 +720,7 @@ export class ChairScene {
 		// Stand-ins hang on whichever seat/back/mount variants are visible.
 		if (this.loaded) this.buildStandins();
 		this.applyLook();
+		this.reframe();
 	}
 	/** Show or hide the offline hardware GLB (bolts, bearings); the stand-in casters stay. */
 	setShowHardware(on: boolean) {
