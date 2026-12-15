@@ -118,11 +118,16 @@
 		};
 	});
 
+	// Primitive deriveds: a fresh `model` object pointing at the same files (every server answer
+	// after a color or option change) must not reload the GLB, which would refit the camera.
+	const modelUrl = $derived(model.url);
+	const hardwareUrl = $derived(model.hardwareUrl);
+
 	// (Re)load the GLB when the model or its hardware GLB changes.
 	$effect(() => {
 		const s = scene;
-		const url = model.url;
-		const hw = model.hardwareUrl;
+		const url = modelUrl;
+		const hw = hardwareUrl;
 		if (!s) return;
 		let stale = false;
 		status = 'loading';
