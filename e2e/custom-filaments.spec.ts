@@ -149,7 +149,15 @@ test('a refused My filaments pick shows the sentence once and keeps the saved co
 		// The primary slot: a catalog pick works, then the TPU one is refused.
 		await slotButton('primary').click();
 		await expect(picker).toBeVisible();
+		// Wait for the save to reach the server: the pressed state alone can show before it has.
+		const savedPick = page.waitForResponse(
+			(r) =>
+				r.url().includes(`/api/builds/${buildId}/filaments/primary`) &&
+				r.request().method() === 'PATCH' &&
+				r.ok()
+		);
 		await picker.getByTestId('swatch').first().click();
+		await savedPick;
 		await expect(picker.locator('button.sw[aria-pressed="true"]').first()).toBeVisible();
 		const saved = (await view()).filaments.find((f: { key: string }) => f.key === 'primary');
 		const activityBefore = (await view()).activity.length;
