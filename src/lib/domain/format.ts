@@ -91,3 +91,16 @@ export function sanePrintSeconds(elapsed: unknown, remaining: unknown): number |
 	const total = Math.round(elapsed + remaining);
 	return total > 0 && total <= MAX_PRINT_SECONDS ? total : null;
 }
+
+/**
+ * A time of day in the viewer's locale and clock style ("1:10 AM" in en-US, "01:10" in en-GB). One
+ * helper for every screen that shows a clock time, so the Plan and the Now printing card agree.
+ * `locale` and `timeZone` default to the viewer's; tests pass both.
+ */
+export function clockTime(ms: number, opts: { timeZone?: string; locale?: string } = {}): string {
+	return new Intl.DateTimeFormat(opts.locale, {
+		hour: 'numeric',
+		minute: '2-digit',
+		timeZone: opts.timeZone
+	}).format(ms);
+}

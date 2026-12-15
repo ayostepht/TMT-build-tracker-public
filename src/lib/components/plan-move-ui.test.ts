@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { pinLocale } from './plan-view.ts';
 import type { PlanRow } from '#lib/domain/planner.ts';
 import type { TlBlock } from './plan-timeline.ts';
 import {
@@ -38,6 +39,8 @@ const blk = (plate: number, startH: number, lenH: number, over: Partial<TlBlock>
 const run = (endH: number): TlBlock =>
 	blk(0, 0, endH, { id: 'run:a', kind: 'run', plate: null, row: undefined });
 const lane = (blocks: TlBlock[]) => ({ blocks });
+
+beforeAll(() => pinLocale('en-US'));
 
 describe('drop position', () => {
 	const l = lane([run(2), blk(1, 2, 3), blk(2, 5, 3), blk(3, 8, 3)]);
@@ -84,7 +87,9 @@ describe('drop estimate and marker', () => {
 	});
 	it('words a drop', () => {
 		const base = { printerName: 'Bench', position: 0, start: NOW + 2 * H, now: NOW, tz: 'UTC' };
-		expect(dropText({ ...base, hard: [], soft: [] })).toBe('Bench, next: starts about Today 20:00');
+		expect(dropText({ ...base, hard: [], soft: [] })).toBe(
+			'Bench, next: starts about Today 8:00 PM'
+		);
 		expect(
 			dropText({
 				...base,
@@ -92,7 +97,7 @@ describe('drop estimate and marker', () => {
 				hard: [],
 				soft: [{ severity: 'soft', code: 'unconfirmed', message: 'x' }]
 			})
-		).toContain('place 3: starts about Today 20:00 (asks you to confirm)');
+		).toContain('place 3: starts about Today 8:00 PM (asks you to confirm)');
 		expect(
 			dropText({
 				...base,

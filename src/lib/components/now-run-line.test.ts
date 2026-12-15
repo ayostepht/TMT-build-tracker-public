@@ -11,7 +11,8 @@ const base: RunLineInput = {
 	gramsSource: 'none',
 	gramsApprox: false,
 	gramsUnknown: 0,
-	subset: false
+	subset: false,
+	locale: 'en-US'
 };
 
 describe('runLineItems', () => {
@@ -26,6 +27,7 @@ describe('runLineItems', () => {
 				gramsSource: 'file'
 			})
 		);
+		expect(t).toBe('Started 10:15 PM · 45m in · done about 11:55 PM · slicer 1h 40m, 460 g (kit)');
 		expect(t).toMatch(/^Started .*:15.* · 45m in · done about .* · slicer 1h 40m, 460 g \(kit\)$/);
 	});
 

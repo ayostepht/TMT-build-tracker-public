@@ -12,12 +12,18 @@ export const load: PageServerLoad = async ({ parent, locals }) => {
 	const db = getDb();
 	const writable = teams.filter((t) => t.role !== 'viewer');
 	const nameOf = new Map(teams.map((t) => [t.id, t.name]));
+	const roleOf = new Map(teams.map((t) => [t.id, t.role]));
 	const drafts = (
 		await draftRows(
 			db,
 			teams.map((t) => t.id)
 		)
-	).map((d) => ({ ...d, workspace: nameOf.get(d.organizationId) ?? '' }));
+	).map((d) => ({
+		...d,
+		workspace: nameOf.get(d.organizationId) ?? '',
+		// Viewers can open a draft but not rename or delete it (the server refuses; the page says so first).
+		canEdit: roleOf.get(d.organizationId) !== 'viewer'
+	}));
 	const gallery = (locals.user ? await listDesigns(db, locals.user.id) : [])
 		.slice(0, 6)
 		.map((g) => ({

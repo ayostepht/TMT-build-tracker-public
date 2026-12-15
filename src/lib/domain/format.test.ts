@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseSlicerTime, sanePrintSeconds } from './format.ts';
+import { clockTime, parseSlicerTime, sanePrintSeconds } from './format.ts';
 
 describe('parseSlicerTime', () => {
 	it('reads the ways people type a slicer time', () => {
@@ -32,5 +32,15 @@ describe('sanePrintSeconds', () => {
 		expect(sanePrintSeconds(0, 0)).toBeNull();
 		expect(sanePrintSeconds(2_592_000, 0)).toBe(2_592_000);
 		expect(sanePrintSeconds(2_592_000, 1)).toBeNull();
+	});
+});
+
+describe('clockTime', () => {
+	const at = Date.parse('2026-12-12T01:10:00Z');
+	it('follows the locale and zone it is given', () => {
+		expect(clockTime(at, { locale: 'en-US', timeZone: 'UTC' })).toBe('1:10 AM');
+		expect(clockTime(at, { locale: 'en-US', timeZone: 'America/Chicago' })).toBe('7:10 PM');
+		expect(clockTime(at, { locale: 'en-GB', timeZone: 'UTC' })).toBe('1:10');
+		expect(clockTime(at + 12 * 3600_000, { locale: 'en-US', timeZone: 'UTC' })).toBe('1:10 PM');
 	});
 });

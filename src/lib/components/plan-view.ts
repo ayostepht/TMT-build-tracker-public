@@ -3,7 +3,7 @@
  * planner inputs, the "keep the order already shown" hysteresis (docs/dev/plans/print-planner.md 4.5),
  * and the wording of times. No Svelte, DOM or network.
  */
-import { fmt, fmtHM } from '#lib/domain/format.ts';
+import { clockTime, fmt, fmtHM } from '#lib/domain/format.ts';
 import { filamentLabel } from '#lib/domain/labels.ts';
 import type { PlanInputPrinter, PlanJob } from '#lib/domain/plan-input.ts';
 import {
@@ -232,15 +232,25 @@ export const localZone = (): string => {
 	}
 };
 
-const clock = (ms: number, tz: string) =>
-	new Intl.DateTimeFormat('en-GB', {
-		hour: '2-digit',
-		minute: '2-digit',
-		hour12: false,
-		timeZone: tz
-	}).format(ms);
-const dayOf = (ms: number, tz: string) =>
-	new Intl.DateTimeFormat('en-GB', {
+/** The viewer's own locale, for wording a time the way their other screens do. */
+export const viewerLocale = (): string => {
+	try {
+		return Intl.DateTimeFormat().resolvedOptions().locale || 'en-US';
+	} catch {
+		return 'en-US';
+	}
+};
+
+let pinned: string | undefined;
+/** Tests only: fix the locale every label here uses (undefined = the viewer's). */
+export const pinLocale = (locale?: string): void => {
+	pinned = locale;
+};
+
+const clock = (ms: number, tz: string, locale?: string) =>
+	clockTime(ms, { timeZone: tz, locale: locale ?? pinned });
+const dayOf = (ms: number, tz: string, locale?: string) =>
+	new Intl.DateTimeFormat(locale ?? pinned, {
 		weekday: 'short',
 		day: 'numeric',
 		month: 'short',
@@ -248,24 +258,27 @@ const dayOf = (ms: number, tz: string) =>
 	}).format(ms);
 
 /**
- * "Today 18:10", "Wed 07:00", "Sat 19 Dec 07:00". Weekday names (never "Tomorrow") so a row reads the
+ * "Today 6:10 PM", "Wed 7:00 AM", "Sat, Dec 19 7:00 AM" (the viewer's locale and clock style). Weekday names (never "Tomorrow") so a row reads the
  * same as the planner's reasons ("fits Wed morning").
  */
-export function whenLabel(ms: number, now: number, tz: string): string {
+export function whenLabel(ms: number, now: number, tz: string, locale?: string): string {
 	const d = dayKeyIn(ms, tz);
-	if (d === dayKeyIn(now, tz)) return `Today ${clock(ms, tz)}`;
+	if (d === dayKeyIn(now, tz)) return `Today ${clock(ms, tz, locale)}`;
 	if (ms - now < 6 * 86400_000)
-		return `${new Intl.DateTimeFormat('en-GB', { weekday: 'short', timeZone: tz }).format(ms)} ${clock(ms, tz)}`;
-	return `${dayOf(ms, tz)} ${clock(ms, tz)}`;
+		return `${new Intl.DateTimeFormat(locale ?? pinned, { weekday: 'short', timeZone: tz }).format(ms)} ${clock(ms, tz, locale)}`;
+	return `${dayOf(ms, tz, locale)} ${clock(ms, tz, locale)}`;
 }
 
 /** The planner's printers with every clock time in their reasons worded in the viewer's zone, not the schedule's. */
-export const inZone = (printers: readonly PlannerPrinter[], tz: string): PlannerPrinter[] =>
-	printers.map((p) => ({ ...p, tz }));
+export const inZone = (
+	printers: readonly PlannerPrinter[],
+	tz: string,
+	locale: string = pinned ?? viewerLocale()
+): PlannerPrinter[] => printers.map((p) => ({ ...p, tz, locale }));
 
-/** "Sat 19 Dec". */
-export const dateLabel = (ms: number, tz: string): string => dayOf(ms, tz);
-/** "03:10". */
+/** "Sat, Dec 19" (en-US) / "Sat 19 Dec" (en-GB), by the viewer's locale. */
+export const dateLabel = (ms: number, tz: string, locale?: string): string => dayOf(ms, tz, locale);
+/** "3:10 AM" / "03:10", by the viewer's locale. */
 export const clockLabel = clock;
 
 export const durLabel = (ms: number): string => fmtHM(Math.max(0, ms) / 1000);

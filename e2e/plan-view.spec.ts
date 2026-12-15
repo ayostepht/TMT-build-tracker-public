@@ -299,5 +299,6 @@ test('the projected finish keeps a space before the "plates that can be planned"
 	const projected = ((await page.getByTestId('plan-projected').textContent()) ?? '')
 		.replace(/\s+/g, ' ')
 		.trim();
-	expect(projected).toMatch(/\d{2}:\d{2} \(plates that can be planned\)/);
+	// The clock follows the viewer's locale (24 h, or "8:00 PM"), so accept either before the space.
+	expect(projected).toMatch(/\d{1,2}:\d{2}(?:\s[AP]M)? \(plates that can be planned\)/);
 });
