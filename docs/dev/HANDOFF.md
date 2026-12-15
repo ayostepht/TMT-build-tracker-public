@@ -319,13 +319,53 @@ _Updated 2026-12-14 (the "Next step" section; "State" is older). Rewrite in plac
 
 ## Next step
 
+**Merged, not live** (`main` 72cbae1; ports from the sibling, no migration in any):
+
+- **#114** (aa6127d; sibling #285, #287, #288, #291, #292): filament refusal, phone touch
+  targets, custom-part stand-ins, queue stop.
+- **#115** (10067ee; sibling #294): an option part set to Not printing keeps the replaced
+  shapes.
+- **#116** (975fcbc; sibling #299): the client API is one module per area behind the
+  `client/api.ts` barrel.
+- **#117** (04e328b; sibling #304) and **#125** (72cbae1; planner half of sibling #309):
+  new builds start with no filament on hand; reprints are planned first on each printer
+  across all builds of a workspace (oldest failure, then build priority).
+- **#118** (19ddca4; sibling #300) and **#119** (4df90e3; sibling #301): visible option
+  notes, member roles, phase labels, busy buttons; printer wording, relative job times,
+  locale clock times, viewer drafts.
+- **#120** (3f7f10c; sibling #305): the 3D chair keeps the maker's camera after a change.
+- **#121** (45e9998; sibling #303) and **#122** (da59a89; sibling #307): test tooling
+  only. E2E pictures are written only with `SHOTS_DIR` set; the root `CHANGELOG.md`
+  merges by union locally; two load-sensitive unit tests no longer depend on the wall
+  clock.
+- **#123** (a4a21cd; sibling #308): a failed save shows an error toast and then a banner;
+  an offline strip, and the header never says "Live" while the stream is down. Hosted
+  keeps one toast at a time, so a later toast can replace an error toast (the banner
+  still carries the error).
+- **#124** (4002348; sibling #302): invitations show a masked hint of the invited address
+  on the invite and sign-in pages (`server/invite-email.ts`); the mask shows the first
+  letter also for two- and three-character local parts.
+
+To check on the live site after it is updated: the chair view stays put after a colour or
+option change and "Reset view" frames the chair; a status change with the phone offline
+shows the toast, the strip and "Offline"; "Log result" sits above the camera on a phone; an
+invite link opened signed out shows the hint, a wrong account sees only the masked address;
+with two builds where the lower-priority one has a failed plate, that reprint is planned
+first and "Next on …" and "Next up on …" agree.
+
+Not ported yet: the sibling's dependency update (#311) and its one Printers place (#312).
+
 0. **The live site runs `main` a6612b0** (twenty-second deploy, 2026-12-15 01:49 UTC, image
    `sha-a6612b0`, digest `sha256:136e34c2…ba7f38b4`; migration `0006_plan_manual_pins`,
    journal 6 → 7, rehearsed first on a restored copy; rollback `sha-c808d08`, which runs on
    the migrated database without a restore; see `docs/dev/CHANGELOG.md`). The maintainer
    gave the go-ahead (2026-12-14: "Ready for hosted to go live when the UI refresh is
    ready"; to the Unraid session: "You have my permission to go"). `main` is ahead of the
-   live site by docs only. **Checked by the maintainer signed in (2026-12-15: "All passed").** New since the twenty-first deploy (ports from the sibling):
+   live site by twelve merged ports, #114 to #125 (`main` 72cbae1, 2026-12-15; none
+   carries a migration, journal stays 7), listed under "Merged, not live" below. They go
+   live only on the maintainer's word (2026-12-14: merge the ports, no update of the live
+   site until asked; 2026-12-15: wait until all of the day's ports are ready, which they
+   now are). **Checked by the maintainer signed in (2026-12-15: "All passed").** New since the twenty-first deploy (ports from the sibling):
    - **#106** (61cf5b9, port of the sibling's #248 to #251 and #253; no migration): Stats
      update at once after a new build, a rename, an account deletion, leaving or deleting a
      team (`noteWorkspaceChange`); the plan covers the rest of a plate when only some
