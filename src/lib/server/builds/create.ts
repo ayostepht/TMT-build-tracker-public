@@ -168,7 +168,8 @@ export async function createBuild(
 				name: o?.name ?? r.name,
 				material: o?.material ?? r.material,
 				hex: o?.hex ?? r.hex,
-				spools: r.recommendedSpools
+				// Stock the maker owns is theirs to enter: start at 0 (`recommendedSpools` stays a suggestion).
+				spools: 0
 			};
 		});
 		// Colors a design added beyond the kit's own slots.

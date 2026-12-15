@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { BuildView } from '#lib/domain/types.ts';
+import { planPrints, plannedRanks } from '#lib/domain/planner.ts';
 import { nextUpByPrinter, nextUpPlate } from './next-up.ts';
 
 function view(plates: { n: number; parts: string[] }[], status: Record<string, string>) {
@@ -96,5 +97,72 @@ describe('nextUpByPrinter', () => {
 	});
 	it('is empty when nothing is planned', () => {
 		expect(nextUpByPrinter(view([{ n: 1, parts: ['a'] }], { a: 'To print' }))).toEqual([]);
+	});
+});
+
+describe('the plan decides what is next (a reprint jumps the queue)', () => {
+	const demo = () => {
+		const v = view(
+			[
+				{ n: 11, parts: ['seat'] },
+				{ n: 23, parts: ['tires'] },
+				{ n: 24, parts: ['frame'] }
+			],
+			{ seat: 'Reprint', tires: 'To print', frame: 'To print' }
+		);
+		for (const p of v.plates) p.plannedPrinterId = 'demo';
+		v.planPrinters = [{ id: 'demo', name: 'Demo printer' }] as BuildView['planPrinters'];
+		return v;
+	};
+	const rank = (v: BuildView, ranks: Record<number, number>) => {
+		for (const p of v.plates) p.plannedRank = ranks[p.number];
+		return v;
+	};
+	it("takes the plan's first plate for the printer, not the lowest plate number", () => {
+		const v = rank(demo(), { 23: 0, 24: 1, 11: 2 });
+		expect(nextUpByPrinter(v).map((e) => e.plate.number)).toEqual([23]);
+	});
+	it('without a plan rank a reprint comes first, then plate number', () => {
+		const v = demo();
+		expect(nextUpByPrinter(v).map((e) => e.plate.number)).toEqual([11]);
+		v.state.seat = { status: 'To print' } as never;
+		v.state.frame = { status: 'Reprint' } as never;
+		expect(nextUpByPrinter(v).map((e) => e.plate.number)).toEqual([24]);
+		expect(nextUpPlate(v)?.number).toBe(24);
+		expect(nextUpPlate(v, 'demo')?.number).toBe(24);
+	});
+	it('agrees with the plan (what the Print tab line reads: the first row of the printer)', () => {
+		const unit = (plate: number, sec: number, extra = {}) => ({
+			key: `${plate}:1`,
+			plate,
+			label: `Plate ${plate}`,
+			secondsOn: { demo: { seconds: sec, source: 'file', approx: false } },
+			ineligible: {},
+			mutex: [`plate:${plate}`],
+			order: plate * 10000 + 1,
+			...extra
+		});
+		const now = Date.UTC(2026, 11, 15, 9, 0);
+		const plan = planPrints(
+			[unit(11, 3600, { reprintAt: now - 3600_000 }), unit(23, 46 * 3600), unit(24, 7200)],
+			[
+				{
+					id: 'demo',
+					name: 'Demo printer',
+					busyUntil: null,
+					attend: [],
+					changeoverSec: 0,
+					tz: 'UTC'
+				}
+			],
+			{ now }
+		);
+		const v = demo();
+		for (const r of plannedRanks(plan))
+			v.plates.find((p) => p.number === r.plate)!.plannedRank = r.rank;
+		const printLine = plan.lanes[0].rows[0].plate;
+		expect(printLine).toBe(11);
+		expect(nextUpByPrinter(v).map((e) => e.plate.number)).toEqual([printLine]);
+		expect(nextUpPlate(v, 'demo')?.number).toBe(printLine);
 	});
 });

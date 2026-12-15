@@ -270,16 +270,28 @@ test('the landing Next-up card names the next plate on each printer', async ({ p
 		await planPlate(page, 1, idA);
 		await planPlate(page, 2, idB);
 
+		// The plan's own first row per printer, as the Print tab's "Next up" line names it.
+		const planned = async (name: string) => {
+			const line = page.getByTestId('next-up-row').filter({ hasText: `Next up on ${name}:` });
+			await expect(line).toBeVisible();
+			return Number(await line.getByTestId('next-up-plate').getAttribute('data-plate'));
+		};
+		await settled(page);
+		const nextA = await planned(a);
+		const nextB = await planned(b);
+
+		// The landing card follows the same order: each printer's entry names that printer's own next plate.
 		await page.goto(chapterUrl);
 		await settled(page);
 		const list = page.getByTestId('next-up-printers').first();
 		await expect(list).toBeVisible();
 		const entries = list.getByTestId('next-up-printer');
 		await expect(entries).toHaveCount(2);
-		await expect(entries.nth(0)).toContainText(`Next on ${a}:`);
-		await expect(entries.nth(0)).toContainText('Plate 1');
-		await expect(entries.nth(1)).toContainText(`Next on ${b}:`);
-		await expect(entries.nth(1)).toContainText('Plate 2');
+		const entry = (name: string) => entries.filter({ hasText: `Next on ${name}:` });
+		await expect(entry(a)).toHaveAttribute('data-plate', String(nextA));
+		await expect(entry(b)).toHaveAttribute('data-plate', String(nextB));
+		await expect(entry(a)).toContainText(`Plate ${nextA}`);
+		await expect(entry(b)).toContainText(`Plate ${nextB}`);
 	} finally {
 		await editor.context.close();
 	}

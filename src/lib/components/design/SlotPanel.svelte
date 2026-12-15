@@ -5,6 +5,7 @@
 	import { setBuildDesign } from '#lib/client/api.ts';
 	import { designParts, removeImpact } from '#lib/domain/design.ts';
 	import RemoveColorDialog from './RemoveColorDialog.svelte';
+	import SpoolSuggestion from '#lib/components/SpoolSuggestion.svelte';
 	import { getBuildCtx } from '#lib/components/build-context.svelte.ts';
 	import type { Snippet } from 'svelte';
 
@@ -89,7 +90,8 @@
 		{#each sortRoles(view.filaments, (x) => x.key) as f (f.key)}
 			{@const s = statOf(f)}
 			{@const grams = s?.total ?? 0}
-			{@const spare = s ? s.spareG : 0}
+			{@const gone = !!s?.notOnHand}
+			{@const noStock = !gone && stockKg(f) <= 0}
 			<li
 				class="slot"
 				class:on={activeRole === f.key}
@@ -125,11 +127,19 @@
 						<span class="muted">{f.material} · {partCount(f)} parts · {fmt(grams)} g</span>
 					</button>
 					<div class="need" class:short={!draft && s?.short && grams > 0}>
-						Needs {fmtSpools(grams / 1000)} kg{#if !draft}, have {fmtSpools(stockKg(f))} kg{/if}
-						{#if grams > 0 && !draft}
-							{#if spare < 0}<span class="flag">short</span>{:else}<span class="ok">ok</span>{/if}
+						Needs {fmtSpools(grams / 1000)} kg{#if !draft}{#if gone}, not on hand{:else if noStock},
+								no spools entered{:else}, have {fmtSpools(stockKg(f))} kg{/if}{/if}
+						{#if grams > 0 && !draft && !gone}
+							{#if s?.short}·
+								<span class="flag"
+									>short {fmtSpools(s.shortByGrams / 1000)} kg{s.shortByGrams < grams - 0.5
+										? ' to print'
+										: ''}</span
+								>{:else}·
+								<span class="ok">ok</span>{/if}
 						{/if}
 					</div>
+					{#if !draft && canEdit && grams > 0}<SpoolSuggestion role={f.key} />{/if}
 					{#if canEdit}
 						<div class="acts">
 							<button
