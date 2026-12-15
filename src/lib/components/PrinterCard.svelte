@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import InfoTip from './InfoTip.svelte';
+	import { ago } from './build-context.svelte.ts';
 	import PrinterStats from './PrinterStats.svelte';
 	import { colorOrToken } from '#lib/printers/safe-color.ts';
 	import { summarizeSchedule } from '#lib/domain/schedule-summary.ts';
@@ -153,16 +153,16 @@
 			{/if}
 		{/if}
 		{#if !s && printer.lastSeenAt && !compact}<p class="msg">
-				Last seen {new Date(printer.lastSeenAt).toLocaleString()}
+				Last seen {ago(printer.lastSeenAt)}
 			</p>{/if}
 	</div>
 	{#if printer.planner}
 		<div class="ds-rules__row pc-row" data-testid="printer-schedule">
 			<span class="pc-sched"
-				><span class="msg" data-testid="schedule-summary">{scheduleText || 'No schedule set'}</span
-				>{#if !scheduleText}<InfoTip label="About the schedule"
-						>No schedule set: the printer counts as always attended.</InfoTip
-					>{/if}</span
+				><span class="msg" data-testid="schedule-summary"
+					>{scheduleText ||
+						'No schedule set: counts as always attended, so plates may be planned overnight.'}</span
+				></span
 			>
 			<span class="pc-acts">
 				{#if onSchedule}<button
