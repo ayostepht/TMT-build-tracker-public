@@ -79,7 +79,7 @@
 <section class="stack asm">
 	<div class="card sum" aria-labelledby="readyTitle">
 		<div class="sum-top">
-			<h2 id="readyTitle">Ready to assemble</h2>
+			<h2 id="readyTitle">{ready.ready ? 'Ready to assemble' : 'Parts for assembly'}</h2>
 			<span class="ds-badge" class:ds-badge--ok={ready.ready} class:ds-badge--warn={!ready.ready}>
 				{ready.ready ? 'All parts printed' : `${ready.printed} of ${ready.total} parts printed`}
 			</span>

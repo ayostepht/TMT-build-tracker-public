@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { describeActivitySegments } from '#lib/domain/activity.ts';
+	import { filamentStats } from '#lib/domain/index.ts';
 	import { getBuildCtx, ago } from '#lib/components/build-context.svelte.ts';
 	import NowPrinting from '#lib/components/NowPrinting.svelte';
 	import FilamentTiles from '#lib/components/FilamentTiles.svelte';
@@ -9,6 +10,9 @@
 
 	const ctx = getBuildCtx();
 	const step = $derived(ctx.view.build.setupStep);
+	const deliveryDate = $derived(ctx.view.build.deliveryDate);
+	/** Parts still to print with no weight at all: the filament estimate leaves them out. */
+	const unweighed = $derived(new Set(filamentStats(ctx.view).flatMap((s) => s.unknownParts)).size);
 	const last = $derived(ctx.view.activity[0]);
 	const lastText = $derived(
 		last
@@ -32,6 +36,9 @@
 {/if}
 <PhaseSuggest />
 <NowPrinting />
+{#if deliveryDate}
+	<p class="ov-note" data-testid="deliver-by">Deliver by <b class="num">{deliveryDate}</b></p>
+{/if}
 <section class="ov-fil" aria-labelledby="fil-h">
 	<div class="ov-fil-head">
 		<h2 id="fil-h">Filament</h2>
@@ -45,6 +52,14 @@
 		</InfoTip>
 	</div>
 	<FilamentTiles />
+	{#if unweighed}
+		<p class="ov-note" data-testid="overview-unweighed">
+			{unweighed}
+			{unweighed === 1 ? 'part has' : 'parts have'} no weight and
+			{unweighed === 1 ? 'is' : 'are'} not counted in the filament estimate. Add a weight on the
+			<a href={resolve('/(app)/builds/[id]/print', { id: ctx.id })}>Print tab</a>.
+		</p>
+	{/if}
 </section>
 {#if last}
 	<p class="last" data-testid="last-change">
@@ -66,6 +81,15 @@
 		display: flex;
 		align-items: center;
 		gap: var(--sp-4);
+	}
+	.ov-note {
+		margin: 0;
+		color: var(--muted);
+		font-size: var(--fs-md);
+	}
+	.ov-note b {
+		color: var(--ink);
+		font-weight: 600;
 	}
 	.last {
 		display: flex;

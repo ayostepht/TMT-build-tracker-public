@@ -1,6 +1,5 @@
 <script lang="ts">
 	import type { VariantGroup } from '#lib/domain/types.ts';
-	import InfoTip from '#lib/components/InfoTip.svelte';
 
 	/**
 	 * One radio list per variant group. Presentational: the parent owns `choices`
@@ -44,8 +43,9 @@
 							/>
 							<span class="text">
 								<b>{o.name}</b>
-								<!-- The sentence lives in the tip beside the card; this copy keeps the radio's name complete. -->
-								{#if o.description}<span class="sr-only">{o.description}</span>{/if}
+								{#if o.description}
+									<span class="desc muted" data-testid="option-description">{o.description}</span>
+								{/if}
 								<span class="parts muted">
 									{#if o.parts.length}
 										Prints: {o.parts.map((s) => partNames[s] ?? s).join(', ')}
@@ -55,10 +55,6 @@
 								</span>
 							</span>
 						</label>
-						{#if o.description}
-							<!-- Beside the label, not inside it: a tap on the tip never selects the option. -->
-							<span class="opt-tip"><InfoTip label="About {o.name}">{o.description}</InfoTip></span>
-						{/if}
 					</div>
 				{/each}
 			</fieldset>
@@ -101,10 +97,6 @@
 		padding: 0.55rem 0.7rem;
 		cursor: pointer;
 	}
-	.opt-tip {
-		flex: none;
-		padding: 0.55rem 0.7rem 0 0;
-	}
 	.opt.on {
 		border-color: var(--accent);
 		background: var(--accent-soft);
@@ -117,8 +109,10 @@
 		gap: 0.15rem;
 		min-width: 0;
 	}
-	.parts {
+	.parts,
+	.desc {
 		font-size: 0.85em;
+		overflow-wrap: anywhere;
 	}
 	/* phone: the whole option row is the tap target and the radio is easy to see */
 	@media (pointer: coarse), (max-width: 760px) {

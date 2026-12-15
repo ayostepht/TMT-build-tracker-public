@@ -104,7 +104,7 @@ test.describe('design tab strip on a phone', () => {
 		await checkAllPanels(page);
 	});
 
-	test('an option tip opens without selecting the option', async ({ page }) => {
+	test('an option card shows its description, and selecting still works', async ({ page }) => {
 		await openDesign(page, 'dtso');
 		const opts = page.getByTestId('design-options');
 		await expect(opts).toBeVisible();
@@ -115,26 +115,17 @@ test.describe('design tab strip on a phone', () => {
 		const withIt = opts.getByRole('radio', { name: /With headrest/ });
 		await expect(withIt).toBeChecked();
 		await expect(none).not.toBeChecked();
-		// The description is still part of the radio's accessible name.
+		// The description is a visible line on the card (no tip button), and part of the radio's name.
 		await expect(opts.getByRole('radio', { name: new RegExp(desc.slice(0, 30)) })).toHaveCount(1);
-		// ...but is not shown on the card until the tip is opened.
-		const tip = opts.getByRole('button', { name: 'About No headrest', exact: true });
-		const note = page.locator(`[id="${await tip.getAttribute('aria-controls')}"]`);
-		await expect(tip).toHaveAttribute('aria-expanded', 'false');
-		await expect(note).toBeHidden();
-
-		await tip.tap();
+		const note = opts.getByTestId('option-description').filter({ hasText: desc });
 		await expect(note).toBeVisible();
-		await expect(note).toContainText(desc);
-		await expect(none).not.toBeChecked();
-		await expect(withIt).toBeChecked();
-		await closeTip(page, note);
-		await expect(withIt).toBeChecked();
+		await expect(opts.getByRole('button', { name: /^About (No|With) headrest$/ })).toHaveCount(0);
 
 		// Selecting through the label still works.
 		await opts.locator('label.opt-pick', { hasText: 'No headrest' }).click();
 		await expect(none).toBeChecked();
 		await expect(withIt).not.toBeChecked();
+		await expect(note).toBeVisible();
 	});
 
 	test('the move-a-part hint is behind its tip', async ({ page }) => {

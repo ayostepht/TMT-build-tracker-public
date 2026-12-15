@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { providerPhrase } from '#lib/sign-in-providers.ts';
 	import AppMark from '#lib/components/AppMark.svelte';
+	import { roleLabel } from '#lib/domain/role-labels.ts';
 	import { authClient } from '#lib/auth-client.ts';
 	import { clearPrivateCaches } from '#lib/client/pwa.ts';
 	import { enhance } from '$app/forms';
@@ -38,7 +39,7 @@
 		</div>
 		<p>
 			{data.invitation.inviter} invited you to join <b>{data.invitation.team}</b> as
-			<b>{data.invitation.role}</b>.
+			<b>{roleLabel(data.invitation.role)}</b>.
 		</p>
 		{#if form?.error}<div class="error" role="alert">{form.error}</div>{/if}
 
