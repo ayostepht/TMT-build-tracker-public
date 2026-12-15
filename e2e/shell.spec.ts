@@ -1,4 +1,4 @@
-import { expect, test } from './fixtures';
+import { expect, newClientContext, test } from './fixtures';
 import {
 	closeTip,
 	createBuild,
@@ -320,6 +320,88 @@ test('invites default to editor, copy the link, and removing a member asks first
 	await expect(page.getByTestId('confirm-remove-member')).toHaveClass(/danger/);
 	await page.getByTestId('confirm-remove-member').click();
 	await expect(page.getByTestId('member-row').filter({ hasText: 'Ed Editor' })).toHaveCount(0);
+});
+
+test('invite link: a masked hint of the invited address on the invite and sign-in pages', async ({
+	page,
+	browser
+}) => {
+	const { chapterUrl } = await ownerWithBuild(page, 'invhint');
+	await page.goto(chapterUrl);
+	const email = uniqueEmail('hint');
+	const link = await invite(page, email, 'viewer');
+	const path = new URL(link).pathname;
+	const loginUrl = `/login?redirect=${encodeURIComponent(path)}`;
+	const [local, domain] = email.split('@');
+	const masked = `${local[0]}•••@${domain}`;
+
+	const ctx = await newClientContext(browser);
+	const guest = await ctx.newPage();
+	// The full address is in neither the served HTML nor the page's serialized data.
+	const noFullAddress = async (url: string) => {
+		const [pathname, query] = url.split('?');
+		const html = await guest.request.get(url);
+		expect(await html.text()).not.toContain(email);
+		const data = await guest.request.get(`${pathname}/__data.json${query ? `?${query}` : ''}`);
+		if (data.ok()) expect(await data.text()).not.toContain(email);
+	};
+	const hintIsMasked = async () => {
+		const hint = guest.getByTestId('invite-email-hint');
+		await expect(hint).toContainText(masked);
+		await expect(hint).not.toContainText(email);
+		expect(await guest.content()).not.toContain(email);
+		expect(decodeURIComponent(guest.url())).not.toContain(email);
+	};
+
+	// The invite page, signed out: only the masked hint.
+	await guest.goto(path);
+	await guest.waitForLoadState('networkidle');
+	await hintIsMasked();
+	await noFullAddress(path);
+
+	// Sign in from the invite link: the sign-in page shows the hint too.
+	await guest.getByRole('link', { name: 'Sign in' }).click();
+	await expect(guest).toHaveURL(/\/login\?redirect=/);
+	await guest.waitForLoadState('networkidle');
+	await hintIsMasked();
+	await noFullAddress(loginUrl);
+
+	// Plain sign-in: no hint.
+	await guest.goto('/login');
+	await guest.waitForLoadState('networkidle');
+	await expect(guest.getByTestId('invite-email-hint')).toHaveCount(0);
+
+	// An unknown invitation id: no hint on either page.
+	for (const unknown of [
+		'/invite/no-such-invite',
+		`/login?redirect=${encodeURIComponent('/invite/no-such-invite')}`
+	]) {
+		await guest.goto(unknown);
+		await guest.waitForLoadState('networkidle');
+		await expect(guest.getByTestId('invite-email-hint')).toHaveCount(0);
+	}
+
+	// A different signed-in account keeps the masked address, not the hint wording.
+	const other = await newClientContext(browser);
+	const op = await other.newPage();
+	await signUp(op, 'Otto Other', uniqueEmail('hint-other'), path);
+	await expect(op.getByTestId('invite-masked-email')).toHaveText(masked);
+	expect(await op.content()).not.toContain(email);
+	await other.close();
+	await ctx.close();
+
+	// Once the invitation is accepted, neither page shows a hint.
+	const joined = await joinViaInvite(browser, link, 'Pat Hint', email);
+	await joined.context.close();
+	const anon = await newClientContext(browser);
+	const used = await anon.newPage();
+	for (const url of [path, loginUrl]) {
+		await used.goto(url);
+		await used.waitForLoadState('networkidle');
+		await expect(used.getByTestId('invite-email-hint')).toHaveCount(0);
+		expect(await used.content()).not.toContain(email);
+	}
+	await anon.close();
 });
 
 test('members: an owner changes a role and sees it confirmed; no Remove on their own row', async ({
