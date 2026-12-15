@@ -1,14 +1,34 @@
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { strToU8, zipSync, type Zippable } from 'fflate';
 import { DEFAULT_LIMITS, ThreeMfError, parseThreeMfBytes, parseThreeMfFile } from './index';
 import { attachGcodeObjectStats } from './gcode-stats';
 import { makeProjectThreeMf, TINY_PNG } from './fixtures';
 import type { ThreeMfSummary } from '#lib/domain/threemf.ts';
 
+// Counts the inflated bytes the G-code scan actually pulled from `entryChunks`, so the tests below
+// prove "stopped early" by bytes read, not by elapsed time (which flakes on a loaded machine).
+const inflated = vi.hoisted(() => ({ bytes: 0 }));
+vi.mock('./zipfile', async (importOriginal) => {
+	const orig = await importOriginal<typeof import('./zipfile')>();
+	return {
+		...orig,
+		async *entryChunks(...args: Parameters<typeof orig.entryChunks>) {
+			for await (const c of orig.entryChunks(...args)) {
+				inflated.bytes += c.length;
+				yield c;
+			}
+		}
+	};
+});
+
 const MB = 1024 * 1024;
+// These tests build and inflate tens of MB of zeros: CPU-bound, so the 5 s default would time them
+// out (and leak the half-run test into the next one) on a loaded machine. Assertions are on bytes,
+// not time.
+vi.setConfig({ testTimeout: 120_000 });
 const dir = mkdtempSync(join(tmpdir(), 'tmt-lim-'));
 let n = 0;
 const file = (bytes: Uint8Array) => {
@@ -26,6 +46,11 @@ const base = (): Zippable => ({
 const zip = (files: Zippable) => zipSync(files, { level: 6 });
 const zeros = (bytes: number) => new Uint8Array(bytes);
 
+/**
+ * The input is refused with the right error and without a memory blow-up. Elapsed time is only a
+ * hang guard (30 s, far above any loaded-machine slowdown of these ms-scale rejections): the
+ * "stops early" property is the RSS bound, which does not depend on how busy the CPU is.
+ */
 async function rejectsFast(p: Promise<unknown>, msg: RegExp) {
 	const t0 = Date.now();
 	const rss0 = process.memoryUsage().rss;
@@ -35,7 +60,7 @@ async function rejectsFast(p: Promise<unknown>, msg: RegExp) {
 	);
 	expect(err).toBeInstanceOf(ThreeMfError);
 	expect((err as Error).message).toMatch(msg);
-	expect(Date.now() - t0).toBeLessThan(2000);
+	expect(Date.now() - t0).toBeLessThan(30_000);
 	expect(process.memoryUsage().rss - rss0).toBeLessThan(200 * MB);
 }
 
@@ -124,19 +149,36 @@ describe('3MF parser limits (file and stream readers)', () => {
 		await rejectsFast(parseThreeMfBytes(bytes, { maxInflatedBytes: 4 * MB }), /too much/);
 	});
 
-	it('parses XML at the cap in well under a second for a flat config', async () => {
-		const files = base();
-		const body = '<object id="1"><metadata key="a" value="b"/></object>'.repeat(
-			Math.floor((DEFAULT_LIMITS.maxXmlConfigBytes - 1024) / 54)
-		);
-		files['Metadata/model_settings.config'] = strToU8(`<config>${body}</config>`);
-		const t0 = Date.now();
-		await parseThreeMfFile(file(zip(files)));
-		expect(Date.now() - t0).toBeLessThan(2000);
+	it('parses XML at the cap in time linear in its size', async () => {
+		const configOf = (bytes: number) => {
+			const files = base();
+			const body = '<object id="1"><metadata key="a" value="b"/></object>'.repeat(
+				Math.floor((bytes - 1024) / 54)
+			);
+			files['Metadata/model_settings.config'] = strToU8(`<config>${body}</config>`);
+			return file(zip(files));
+		};
+		const time = async (p: string) => {
+			const t0 = performance.now();
+			await parseThreeMfFile(p);
+			return performance.now() - t0;
+		};
+		// The cap is what must stay affordable: a parser that went quadratic would cost ~16x for 4x the
+		// input. Compare against a quarter-size run measured in the same breath (same machine load),
+		// instead of an absolute number that a busy machine overshoots.
+		const quarter = configOf(DEFAULT_LIMITS.maxXmlConfigBytes / 4);
+		const full = configOf(DEFAULT_LIMITS.maxXmlConfigBytes);
+		await time(quarter); // warm-up
+		const tQuarter = await time(quarter);
+		const tFull = await time(full);
+		expect(tFull).toBeLessThan(Math.max(tQuarter, 100) * 10);
 	});
 });
 
 describe('G-code scan limits', () => {
+	beforeEach(() => {
+		inflated.bytes = 0;
+	});
 	const summary = () => ({ plates: [{ index: 1 }, { index: 2 }] }) as unknown as ThreeMfSummary;
 	const gz = (n: number) => {
 		const files = base();
@@ -146,14 +188,14 @@ describe('G-code scan limits', () => {
 	};
 
 	it('skips a plate whose G-code inflates past the per-entry cap', async () => {
-		const t0 = Date.now();
 		const rep = await attachGcodeObjectStats(gz(20 * MB), summary(), 60_000, {
 			entry: 4 * MB,
 			total: 1024 * MB
 		});
 		expect(rep.plates).toBe(0);
 		expect(rep.note).toMatch(/too large/);
-		expect(Date.now() - t0).toBeLessThan(2000);
+		// each of the two 20 MB plates is abandoned at the 4 MB cap, not inflated to the end
+		expect(inflated.bytes).toBeLessThanOrEqual(2 * 4 * MB);
 	});
 
 	it('stops at the per-upload cap', async () => {
@@ -166,9 +208,13 @@ describe('G-code scan limits', () => {
 	});
 
 	it('checks the time budget inside the chunk loop', async () => {
-		const t0 = Date.now();
-		const rep = await attachGcodeObjectStats(gz(40 * MB), summary(), 1);
+		// A fake clock that advances 1 per reading. Budget 3: the pre-entry check of plate 1 passes
+		// (1), two chunks are scanned (2, 3), the third chunk's check (4) trips the budget mid-entry.
+		// A check that only ran between entries would read all of plate 1 and stop at plate 2 instead.
+		let tick = 0;
+		const rep = await attachGcodeObjectStats(gz(40 * MB), summary(), 3, undefined, () => tick++);
 		expect(rep.note).toMatch(/stopped after/);
-		expect(Date.now() - t0).toBeLessThan(2000);
+		expect(rep.withGcode).toBe(1); // stopped inside plate 1; plate 2 was never reached
+		expect(inflated.bytes).toBeLessThan(40 * MB); // far less than the whole entry
 	});
 });
