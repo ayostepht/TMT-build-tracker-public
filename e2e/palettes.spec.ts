@@ -522,7 +522,7 @@ test('a refused palette apply keeps the preview and the Apply bar and says why i
 	await expect(bar(page)).toHaveCount(0);
 });
 
-test('an unrelated failed save on the Design tab still raises the page banner', async ({
+test('an unrelated failed save on the Design tab shows an error toast first, then the page banner once the toast is dismissed', async ({
 	page
 }) => {
 	const { buildId } = await ownerWithBuild(page, 'palbanner');
@@ -542,10 +542,22 @@ test('an unrelated failed save on the Design tab still raises the page banner', 
 	);
 	await page.locator('[data-testid="part-row"][data-slug="wing-left"]').click();
 	await page.getByTestId('part-sheet').locator('button[data-role="primary"]').click();
-	const banner = page.locator('.banner.bad');
-	await expect(banner).toHaveText(SENTENCE);
+	const alerts = page.getByRole('alert').filter({ hasText: SENTENCE });
+	// While the error toast shows the sentence it is the only alert: the sticky page banner stays hidden.
+	const toast = page.getByTestId('toast-error');
+	await expect(toast).toContainText(SENTENCE);
+	await expect(toast).toHaveAttribute('role', 'alert');
+	await expect(toast).toBeInViewport();
+	await expect(page.getByTestId('build-error')).toHaveCount(0);
+	await expect(alerts).toHaveCount(1);
+	// Dismissing the toast hands the sentence to the page banner, still announced once.
+	await toast.getByRole('button', { name: 'Dismiss' }).click();
+	await expect(toast).toHaveCount(0);
+	const banner = page.getByTestId('build-error');
+	await expect(banner).toContainText(SENTENCE);
+	await expect(banner).toHaveClass(/banner/);
 	await expect(banner).toHaveAttribute('role', 'alert');
-	await expect(page.getByRole('alert').filter({ hasText: SENTENCE })).toHaveCount(1);
+	await expect(alerts).toHaveCount(1);
 });
 
 test('a refused palette Undo says why in a toast, not again in the page banner', async ({

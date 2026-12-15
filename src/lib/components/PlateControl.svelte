@@ -155,9 +155,13 @@
 			.filter((s): s is string => !!s)
 			.sort()[0] ?? null
 	);
-	const name = (slug: string) => {
+	// The part's own name ("Wheel Rims 1 and 4"), for labels and toasts.
+	const name = (slug: string) => ctx.view.parts.find((x) => x.slug === slug)?.name ?? slug;
+	// "Which part?" option: the part first, its filament after ("Wheel Rims 1 and 4 · Sky PETG").
+	const choiceName = (slug: string) => {
 		const p = ctx.view.parts.find((x) => x.slug === slug);
-		return filLabel(ctx.filament(p?.role ?? ''), p?.name);
+		const fil = filLabel(ctx.filament(p?.role ?? ''));
+		return fil ? `${name(slug)} · ${fil}` : name(slug);
 	};
 	const cls = $derived(size === 'sm' ? 'btn sm' : 'btn');
 	// The "is it printing on <printer>?" follow-up belongs to a plate that still has parts to start,
@@ -195,7 +199,7 @@
 			.join(', ')}`;
 	const choices = $derived(
 		plate.perPartRuns && !only && idle.length > 1
-			? idle.map((s) => ({ slug: s, name: name(s) }))
+			? idle.map((s) => ({ slug: s, name: choiceName(s) }))
 			: []
 	);
 

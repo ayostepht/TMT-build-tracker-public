@@ -154,7 +154,7 @@ test('the Print tab filters by planned printer, and the choice survives a reload
 		// Survives a reload (and the Filter button counts it).
 		await page.reload();
 		await settled(page);
-		await expect(page.getByTestId('print-filter-open')).toContainText('Filter · 1');
+		await expect(page.getByTestId('print-filter-open')).toContainText('Filter · one printer');
 		const sheet = await openFilter(page);
 		await expect(sheet.getByTestId('print-printer-filter')).toHaveValue(idA);
 		await closeFilter(page);

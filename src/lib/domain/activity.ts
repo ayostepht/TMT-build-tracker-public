@@ -1,5 +1,6 @@
 import { fmt, fmtHM, fmtSpools } from './format.ts';
 import { filamentLabel } from './labels.ts';
+import { phaseLabel } from './phase-labels.ts';
 import type { ActivityItem, BuildView } from './types.ts';
 
 type Names = Pick<BuildView, 'parts' | 'filaments' | 'members' | 'runs'> &
@@ -147,7 +148,7 @@ function describeKind(a: ActivityItem, view: Names): string {
 		case 'build.update': {
 			const bits: string[] = [];
 			if ('name' in p) bits.push(`renamed it to "${str(p.name) ?? ''}"`);
-			if ('phase' in p) bits.push(`moved it to the ${str(p.phase) ?? ''} phase`);
+			if ('phase' in p) bits.push(`moved it to ${phaseLabel(str(p.phase) ?? '')}`);
 			if ('recipient' in p) bits.push(p.recipient ? `set the recipient` : `cleared the recipient`);
 			if ('hospital' in p) bits.push(p.hospital ? `set the hospital` : `cleared the hospital`);
 			if ('deliveryDate' in p)
@@ -483,7 +484,7 @@ function describeKind(a: ActivityItem, view: Names): string {
 			const bits: string[] = [];
 			if (str(p.name)) bits.push(`renamed it to "${str(p.name)}"`);
 			if (str(p.material)) bits.push(`set the material to ${str(p.material)}`);
-			if (str(p.hex)) bits.push(`changed the color to ${str(p.hex)}`);
+			if (str(p.hex)) bits.push('changed the color');
 			if (num(p.spools) !== null) bits.push(`set spools to ${fmtSpools(num(p.spools) as number)}`);
 			return `${who} updated ${fil(p.role)}${bits.length ? `: ${list(bits)}` : ''}`;
 		}

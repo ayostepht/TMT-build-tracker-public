@@ -1,6 +1,6 @@
 <script lang="ts">
 	import Icon from './Icon.svelte';
-	import { toasts } from './toast.svelte.ts';
+	import { toasts, type ToastItem } from './toast.svelte.ts';
 
 	let busy = $state<number | null>(null);
 	let host = $state<HTMLElement>();
@@ -31,14 +31,20 @@
 		};
 	});
 
-	async function act(id: number, run: () => Promise<void> | void) {
+	async function act(id: number, run: NonNullable<ToastItem['action']>['run']) {
 		busy = id;
+		let failure: string | null = null;
 		try {
-			await run();
-		} finally {
-			busy = null;
-			toasts.dismiss(id);
+			const r = await run();
+			if (r === false) failure = 'Did not save; try again.';
+			else if (typeof r === 'string') failure = r;
+		} catch (e) {
+			failure = e instanceof Error ? e.message : 'Did not save; try again.';
 		}
+		busy = null;
+		// A failed action keeps its toast (and its button, to retry) and says so; success dismisses.
+		if (failure) toasts.fail(id, failure);
+		else toasts.dismiss(id);
 	}
 </script>
 
@@ -51,7 +57,12 @@
 	bind:this={host}
 >
 	{#each toasts.items as t (t.id)}
-		<div class="toast">
+		<div
+			class="toast"
+			class:toast-err={t.kind === 'error'}
+			role={t.kind === 'error' ? 'alert' : undefined}
+			data-testid={t.kind === 'error' ? 'toast-error' : 'toast'}
+		>
 			<span>{t.text}</span>
 			{#if t.action}
 				{@const a = t.action}
@@ -128,6 +139,11 @@
 		border-radius: var(--r-lg);
 		font-size: var(--fs-md);
 		box-shadow: var(--shadow-2);
+	}
+	.toast-err {
+		background: var(--bad-soft);
+		color: var(--bad);
+		border: 1px solid var(--bad);
 	}
 	.toast-act {
 		border: 1px solid currentColor;

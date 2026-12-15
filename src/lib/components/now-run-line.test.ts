@@ -75,6 +75,6 @@ describe('runLineItems', () => {
 		expect(runLineText(runLineItems(base))).toBe('Not started');
 		expect(
 			runLineText(runLineItems({ ...base, gramsPerRun: 300, gramsUnknown: 1, gramsSource: 'bom' }))
-		).toBe('Not started · ≥ 300 g (BOM)');
+		).toBe('Not started · ≥ 300 g (kit estimate)');
 	});
 });
