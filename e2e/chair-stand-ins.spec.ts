@@ -213,29 +213,59 @@ async function swatchHex(page: Page, slug: string) {
 /**
  * A real pointer tap on the middle of a rendered mesh: the mesh's box centre is projected to the screen
  * with the scene's own camera (three.js maths on the scene's objects) and the mouse clicks there.
+ *
+ * The projection is only trusted once the view has settled: no camera animation running (selecting a part
+ * eases the camera to it), the camera's aspect and the drawing buffer match the canvas's box (the scene
+ * follows a layout change, such as the part sheet closing, one observer callback later) and the point is
+ * the same on two frames in a row. Projected earlier, the point lands on whatever the camera shows at the
+ * click, which on a slow runner can be another part.
  */
 async function tapMesh(page: Page, part: string) {
-	const at = await page.evaluate((slug) => {
-		type V3 = {
-			applyMatrix4(m: unknown): V3;
-			project(c: unknown): { x: number; y: number };
-		};
-		type Geo = { boundingBox: { getCenter(v: V3): V3 } | null; computeBoundingBox(): void };
-		const s = (document.querySelector('.chair-viewer') as unknown as Host).__scene as unknown as {
-			canvas: HTMLCanvasElement;
-			camera: { position: { clone(): V3 & { set(...n: number[]): V3 } } };
-			instances: Map<string, { meshes: { geometry: Geo; matrixWorld: unknown }[] }[]>;
-		};
-		const mesh = s.instances.get(slug)![0].meshes[0];
-		if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
-		const centre = s.camera.position.clone().set(0, 0, 0);
-		mesh.geometry.boundingBox!.getCenter(centre);
-		centre.applyMatrix4(mesh.matrixWorld);
-		const n = centre.project(s.camera);
-		const r = s.canvas.getBoundingClientRect();
-		return { x: r.left + ((n.x + 1) / 2) * r.width, y: r.top + ((1 - n.y) / 2) * r.height };
-	}, part);
-	await page.mouse.click(at.x, at.y);
+	const project = () =>
+		page.evaluate((slug) => {
+			type V3 = {
+				applyMatrix4(m: unknown): V3;
+				project(c: unknown): { x: number; y: number };
+			};
+			type Geo = { boundingBox: { getCenter(v: V3): V3 } | null; computeBoundingBox(): void };
+			const s = (document.querySelector('.chair-viewer') as unknown as Host).__scene as unknown as {
+				canvas: HTMLCanvasElement;
+				anim: unknown;
+				camera: { aspect: number; position: { clone(): V3 & { set(...n: number[]): V3 } } };
+				instances: Map<string, { meshes: { geometry: Geo; matrixWorld: unknown }[] }[]>;
+			};
+			const r = s.canvas.getBoundingClientRect();
+			// Drawing buffer in CSS px (setSize(w, h, false) scales it by the device pixel ratio).
+			const buffered =
+				Math.abs(s.canvas.width / devicePixelRatio - r.width) <= 1 &&
+				Math.abs(s.canvas.height / devicePixelRatio - r.height) <= 1;
+			const settled =
+				s.anim === null && buffered && Math.abs(s.camera.aspect - r.width / r.height) < 0.01;
+			const mesh = s.instances.get(slug)![0].meshes[0];
+			if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
+			const centre = s.camera.position.clone().set(0, 0, 0);
+			mesh.geometry.boundingBox!.getCenter(centre);
+			centre.applyMatrix4(mesh.matrixWorld);
+			const n = centre.project(s.camera);
+			return {
+				settled,
+				x: r.left + ((n.x + 1) / 2) * r.width,
+				y: r.top + ((1 - n.y) / 2) * r.height
+			};
+		}, part);
+	let last: { x: number; y: number } | null = null;
+	await expect
+		.poll(
+			async () => {
+				const p = await project();
+				const same = !!last && Math.hypot(p.x - last.x, p.y - last.y) < 0.5;
+				last = p;
+				return p.settled && same;
+			},
+			{ message: `the 3D view settled before tapping ${part}` }
+		)
+		.toBe(true);
+	await page.mouse.click(last!.x, last!.y);
 }
 
 test.describe('stand-in parts, desktop', () => {
