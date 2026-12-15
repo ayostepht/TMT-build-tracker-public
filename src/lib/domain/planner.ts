@@ -36,8 +36,9 @@
  *  - a plain pin (printer only) keeps its printer; the reprint rule then orders it like any other unit;
  *  - eligibility is untouched (TPU refusals, bed, slots, preferences, print hours, filament on hand): a
  *    reprint nobody can print is unplaced, one short of filament waits, one a printer refuses never goes there;
- *  - across builds the build priority still decides first: reprints go first WITHIN each build's turn, and a
- *    lower-priority build's non-reprint never gap-fills ahead of a higher-priority build's reprint.
+ *  - across builds a reprint goes first too (maintainer, 2026-12-15): on each printer every waiting reprint of
+ *    the workspace is placed before plates not yet started, oldest failure first, then by build priority (and
+ *    the usual tie-breaks); build priority and gap-filling only order the plates that are not reprints.
  *
  * Printer preferences (`PlannerPrinter.prefer`, see printer-prefs.ts): soft. A plate that matches a printer's
  * preferences scores `PREFER_SLACK_MS` better there, and a printer that does NOT match leaves the plate to a
@@ -590,6 +591,7 @@ export function planPrints(
 		open.sort(
 			(a, b) =>
 				(a.u.reprintAt ?? Infinity) - (b.u.reprintAt ?? Infinity) ||
+				(a.u.reprintAt != null && b.u.reprintAt != null ? prio(a.u) - prio(b.u) : 0) ||
 				a.score - b.score ||
 				b.sec - a.sec ||
 				Number(b.u.pinned === p.id) - Number(a.u.pinned === p.id) ||
@@ -611,13 +613,14 @@ export function planPrints(
 					(uidOf(a.u) < uidOf(b.u) ? -1 : 1)
 			);
 		if (manual.length) chosen = manual[0];
+		// a reprint (any build of the workspace) goes before every plate not yet started: `open` is sorted
+		// reprints first, oldest failure first, then by build priority
+		else if (chosen.u.reprintAt != null) chosen = open[0];
 		else if (open.some((o) => prio(o.u) !== prio(open[0].u))) {
 			const tiers = [...new Set(open.map((o) => prio(o.u)))].sort((a, b) => a - b);
 			chosen = open.find((o) => prio(o.u) === tiers[0])!;
 			for (const t of tiers.slice(1)) {
 				const best = open.find((o) => prio(o.u) === t)!;
-				// a reprint is not gap-filled past by a lower build's plate that is not a reprint
-				if (chosen.u.reprintAt != null && best.u.reprintAt == null) continue;
 				if (chosen.score - best.score > GAP_FILL_MS) chosen = best;
 			}
 		}
