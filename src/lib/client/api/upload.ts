@@ -22,6 +22,7 @@ export const UPLOAD_ANSWER_MS = 6 * 60_000;
 /** The print-geometry import runs inside the request (a large kit takes many minutes), so it may answer late. */
 export const GEOMETRY_IMPORT_ANSWER_MS = 30 * 60_000;
 
+// Not via call(): fetch has no upload progress, so this uses XMLHttpRequest; it also does not clear private caches on a 401.
 /**
  * POST a raw body with progress. Never hangs silently: no progress for `UPLOAD_STALL_MS`, no answer
  * for `UPLOAD_ANSWER_MS` after the last byte, a network error, an abort or a timeout each reject with

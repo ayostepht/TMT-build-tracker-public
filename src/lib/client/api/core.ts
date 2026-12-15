@@ -18,16 +18,12 @@ export class ApiError extends Error {
 	}
 }
 
-export async function call<T = Record<string, never>>(
+async function request<T>(
 	method: string,
 	url: string,
-	body?: unknown
+	init: { headers?: HeadersInit; body?: BodyInit }
 ): Promise<T> {
-	const res = await fetch(url, {
-		method,
-		headers: body === undefined ? undefined : { 'content-type': 'application/json' },
-		body: body === undefined ? undefined : JSON.stringify(body)
-	});
+	const res = await fetch(url, { method, headers: init.headers, body: init.body });
 	let data: { error?: string } & Record<string, unknown> = {};
 	try {
 		data = await res.json();
@@ -44,6 +40,27 @@ export async function call<T = Record<string, never>>(
 		);
 	return data as T;
 }
+
+export const call = <T = Record<string, never>>(method: string, url: string, body?: unknown) =>
+	request<T>(method, url, {
+		headers: body === undefined ? undefined : { 'content-type': 'application/json' },
+		body: body === undefined ? undefined : JSON.stringify(body)
+	});
+
+/**
+ * Same as `call` for a Blob or FormData body. Pass `contentType` for a Blob; leave it out for FormData
+ * (the browser sets the multipart boundary).
+ */
+export const callRaw = <T = Record<string, never>>(
+	method: string,
+	url: string,
+	body: Blob | FormData,
+	contentType?: string
+) =>
+	request<T>(method, url, {
+		headers: contentType ? { 'content-type': contentType } : undefined,
+		body
+	});
 
 export const b = (id: string) => `/api/builds/${encodeURIComponent(id)}`;
 export const tpl = (id: string) => `/api/templates/${encodeURIComponent(id)}`;

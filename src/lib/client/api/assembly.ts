@@ -1,4 +1,4 @@
-import { b, call } from './core.ts';
+import { b, call, callRaw } from './core.ts';
 
 // ---- assembly, handoff, photos (milestone 6)
 
@@ -43,14 +43,8 @@ export async function uploadPhoto(
 	form.set('height', String(photo.height));
 	form.set('file', photo.file, 'photo');
 	if (photo.thumb) form.set('thumb', photo.thumb, 'thumb');
-	const res = await fetch(`${b(id)}/photos`, { method: 'POST', body: form });
-	let data: { error?: string; id?: string } = {};
-	try {
-		data = await res.json();
-	} catch {
-		/* non-JSON error body */
-	}
-	if (!res.ok || !data.id) throw new Error(data.error ?? `Upload failed (${res.status})`);
+	const data = await callRaw<{ id?: string }>('POST', `${b(id)}/photos`, form);
+	if (!data.id) throw new Error('Upload failed: the server sent no photo id');
 	return data.id;
 }
 export const deletePhoto = (id: string, photoId: string) =>

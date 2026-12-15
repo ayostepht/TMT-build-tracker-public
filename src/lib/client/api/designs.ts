@@ -4,7 +4,7 @@ import type {
 	KeptStockSlot,
 	SkippedSlot
 } from '#lib/domain/design-apply.ts';
-import { b, call } from './core.ts';
+import { b, call, callRaw } from './core.ts';
 
 // ---- Design tab and shareable designs
 
@@ -93,18 +93,5 @@ export const previewApplyDesign = (id: string, buildId: string) =>
 
 /** Upload the PNG preview of a design you wrote (up to 2 MB). */
 export async function uploadDesignSnapshot(id: string, png: Blob): Promise<void> {
-	const res = await fetch(`/api/designs/${encodeURIComponent(id)}/snapshot`, {
-		method: 'PUT',
-		headers: { 'content-type': 'image/png' },
-		body: png
-	});
-	if (!res.ok) {
-		let msg = `Request failed (${res.status})`;
-		try {
-			msg = ((await res.json()) as { error?: string }).error ?? msg;
-		} catch {
-			/* non-JSON error body */
-		}
-		throw new Error(msg);
-	}
+	await callRaw('PUT', `/api/designs/${encodeURIComponent(id)}/snapshot`, png, 'image/png');
 }
