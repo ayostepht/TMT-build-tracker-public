@@ -1,6 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { and, eq, inArray } from 'drizzle-orm';
 import {
+	effectivePartRoles,
+	slotMaterialClashes,
+	slotMaterialClashMessage
+} from '#lib/domain/design.ts';
+import {
 	applyRun,
 	betweenRuns,
 	MAX_RUNS,
@@ -1325,6 +1330,15 @@ export async function updateFilament(
 			set.hex = body.hex.toLowerCase();
 		}
 		if (!Object.keys(set).length) bad('Nothing to update');
+		const current = view.filaments.find((f) => f.key === role)!;
+		if (set.material !== undefined && set.material !== current.material) {
+			const msg = slotMaterialClashMessage(
+				slotMaterialClashes(view.allParts, effectivePartRoles(view), [
+					{ ...current, name: set.name ?? current.name, material: set.material }
+				])
+			);
+			if (msg) bad(msg);
+		}
 		await tx
 			.update(buildFilaments)
 			.set(set)

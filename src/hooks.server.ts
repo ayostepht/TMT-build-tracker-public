@@ -6,6 +6,7 @@ import { startup } from '#lib/server/startup.ts';
 import { getSupervisor } from '#lib/server/printers/supervisor.ts';
 import { closeDb, getDb, warmPool } from '#lib/server/db/index.ts';
 import { startSparePool, stopSparePool } from '#lib/server/demo/spares.ts';
+import { stopModelQueue } from '#lib/server/models/jobs.ts';
 import { installShutdown, trackRequest } from '#lib/server/shutdown.ts';
 import { compressResponse } from '#lib/server/compress.ts';
 import {
@@ -56,6 +57,8 @@ export const init: ServerInit = async () => {
 		stopBackground: () => {
 			getSupervisor()?.stop();
 			void stopSparePool();
+			// Writes the running conversion's failed state; the shutdown awaits it before the pool closes.
+			return stopModelQueue(getDb());
 		},
 		closeDb: () => closeDb()
 	});

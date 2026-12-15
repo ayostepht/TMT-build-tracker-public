@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
-import { createBuild, createChapter, signUp, uniqueEmail } from './helpers';
+import { makeProjectThreeMf } from '../src/lib/server/threemf/fixtures';
+import { createBuild, createChapter, signUp, TUNED_LAYOUT, uniqueEmail } from './helpers';
 import { insertable, withE2eDb } from './db';
 
 // Stand-in parts in the 3D chair (display only). A variant option whose part has no 3D model (the
@@ -14,7 +15,18 @@ import { insertable, withE2eDb } from './db';
 const TABLES = ['template_models', 'template_part_placements'] as const;
 // Cushions (replaced by the bucket seat), the headrest parts (a group with a "none" option) and one part
 // no option touches. Not in the model: bucket-seat.
-const SLUGS = ['cushion-top', 'cushion-base', 'headrest-mount', 'soft-headrest', 'seat-center'];
+// The push handle parts (replaced by a custom one-piece handle in the custom-piece cases) and the grip
+// the custom piece does not replace come last, so the other cases' layout is unchanged.
+const PUSH = ['push-top', 'push-bottom', 'push-brace', 'push-pin'];
+const SLUGS = [
+	'cushion-top',
+	'cushion-base',
+	'headrest-mount',
+	'soft-headrest',
+	'seat-center',
+	...PUSH,
+	'push-grip'
+];
 const snapshot: Record<string, unknown[]> = {};
 let templateId = '';
 
@@ -408,4 +420,197 @@ test.describe('stand-in parts, phone', () => {
 			expect(m.right).toBeLessThanOrEqual(m.vw);
 		});
 	}
+});
+
+/* ---- custom pieces: a custom part has no 3D model, so the kit parts it replaces (marked Not printing)
+ * keep their shapes in the chair, in the custom part's colour. Before the fix those shapes vanished
+ * (standIns empty, meshes hidden). */
+
+interface CustomView {
+	skipped: { slug: string }[];
+	filaments: { key: string; hex: string }[];
+	parts: { slug: string; name: string; role: string; custom?: unknown }[];
+	customPieces: { id: string; name: string; parts: string[]; replaces: string[] }[];
+}
+const viewOf = async (page: Page, id: string) =>
+	(await (await page.request.get(`/api/builds/${id}/view`)).json()) as CustomView;
+
+/** sRGB hex of the custom part's filament, from the build view. */
+async function customHex(page: Page, id: string) {
+	const v = await viewOf(page, id);
+	const role = v.parts.find((p) => p.custom)!.role;
+	return v.filaments
+		.find((f) => f.key === role)!
+		.hex.replace('#', '')
+		.toLowerCase();
+}
+
+/** Files tab: add a custom piece called `name` that replaces the kit parts `replaces` (slugs). */
+async function addCustomPiece(page: Page, id: string, name: string, replaces: string[]) {
+	await page.goto(`/builds/${id}/files`);
+	await page.waitForLoadState('networkidle');
+	await page.getByTestId('add-custom-part').click();
+	const dlg = page.getByTestId('custom-dialog');
+	await expect(dlg).toBeVisible();
+	await dlg.getByTestId('custom-3mf-file').setInputFiles({
+		name: 'beta handle.3mf',
+		mimeType: 'model/3mf',
+		buffer: Buffer.from(
+			makeProjectThreeMf({ plates: [{ name: 'BETA HANDLE', objects: [{ name: 'Beta handle' }] }] })
+		)
+	});
+	await expect(dlg.getByTestId('custom-name')).toBeVisible();
+	await dlg.getByTestId('custom-name').fill(name);
+	const selects = dlg.locator(
+		'select[aria-label^="Build color for"], select[aria-label="Color of the part"]'
+	);
+	for (let i = 0; i < (await selects.count()); i++)
+		if (!(await selects.nth(i).inputValue())) await selects.nth(i).selectOption({ index: 2 });
+	if (replaces.length) {
+		// Open the "Replaces kit parts" list once, then tick every part: it stays open between ticks.
+		await dlg.getByTestId('custom-replaces').locator('summary').click();
+		for (const slug of replaces)
+			await dlg.locator(`[data-testid="custom-replace-part"][data-slug="${slug}"]`).check();
+	}
+	await dlg.getByTestId('custom-add').click();
+	await expect(dlg).toBeHidden();
+	await expect(page.getByRole('status').filter({ hasText: `Added "${name}"` })).toBeVisible();
+}
+
+async function backToDesign(page: Page, id: string) {
+	await page.goto(`/builds/${id}/design`);
+	await page.waitForLoadState('networkidle');
+	await expect.poll(() => sceneLoaded(page)).toBe(true);
+}
+
+test.describe('stand-in parts for a custom piece, desktop', () => {
+	test.use({ viewport: { width: 1440, height: 900 } });
+
+	test('a custom piece replacing the push handle: its shapes stay in the chair, in its colour', async ({
+		page
+	}) => {
+		const id = await openDesign(page, 'si-custom');
+		const before = Object.fromEntries(
+			await Promise.all(PUSH.map(async (s) => [s, (await meshOf(page, s))!.color] as const))
+		);
+		const grip = (await meshOf(page, 'push-grip'))!;
+		await addCustomPiece(page, id, 'Beta one piece handle', PUSH);
+		const piece = (await viewOf(page, id)).customPieces[0];
+		expect(piece.replaces.sort()).toEqual([...PUSH].sort());
+		const slug = piece.parts[0];
+		await backToDesign(page, id);
+
+		// Each replaced part stands in for the custom part: drawn, in the custom part's colour.
+		await expect
+			.poll(() => standIns(page))
+			.toEqual(PUSH.map((s) => [s, slug]).sort((a, b) => a[0].localeCompare(b[0])));
+		const hex = await customHex(page, id);
+		for (const s of PUSH) {
+			expect(await meshOf(page, s), `${s} is drawn for the custom part`).toMatchObject({
+				slug,
+				visible: true,
+				color: hex
+			});
+			expect(hex, `${s} no longer has its old colour`).not.toBe(before[s]);
+		}
+		// The grip is not replaced: it keeps its own slug and colour.
+		expect(await meshOf(page, 'push-grip')).toEqual(grip);
+
+		// A tap on a borrowed shape opens a reduced sheet for the custom part.
+		await tapMesh(page, 'push-pin');
+		const sheet = page.getByTestId('part-sheet');
+		await expect(sheet).toBeVisible();
+		await expect(sheet).toContainText('Beta one piece handle');
+		await expect(sheet.getByTestId('part-borrowed')).toContainText('Preview uses the shape of');
+		await expect(sheet.getByTestId('part-borrowed')).toContainText('Push Handle Pin');
+		await expect(sheet.getByTestId('part-custom')).toBeVisible();
+		await expect(sheet.getByRole('group', { name: 'Move to a slot' })).toHaveCount(0);
+		await sheet.getByRole('button', { name: 'Show custom parts' }).click();
+		await expect(page.getByTestId('design-custom-parts')).toBeVisible();
+	});
+
+	test('bringing a replaced part back draws it as itself; removing the piece restores the rest', async ({
+		page
+	}) => {
+		const id = await openDesign(page, 'si-custom-back');
+		await addCustomPiece(page, id, 'Beta one piece handle', PUSH);
+		await backToDesign(page, id);
+		await expect.poll(async () => (await standIns(page)).length).toBe(4);
+
+		// Un-skip one replaced part: it is drawn as itself and leaves the stand-in map.
+		await expect((await partRow(page, 'push-pin')).getByTestId('part-row-skipped')).toBeVisible();
+		await (await partRow(page, 'push-pin')).click();
+		await page.getByTestId('part-sheet').getByTestId('part-bring-back').click();
+		await page.keyboard.press('Escape');
+		await expect
+			.poll(async () => (await standIns(page)).map((e) => e[0]))
+			.toEqual(['push-bottom', 'push-brace', 'push-top']);
+		expect(await meshOf(page, 'push-pin')).toMatchObject({ slug: 'push-pin', visible: true });
+		expect(await meshOf(page, 'push-top')).toMatchObject({ visible: true });
+		expect((await meshOf(page, 'push-top'))!.slug).not.toBe('push-top');
+
+		// Removing the custom piece, restoring the parts: nothing stands in, all drawn as themselves.
+		await page.goto(`/builds/${id}/files`);
+		await page.waitForLoadState('networkidle');
+		await page.getByTestId('custom-remove').click();
+		const dlg = page.getByTestId('custom-remove-dialog');
+		await expect(dlg.getByTestId('custom-restore')).toBeChecked();
+		await dlg.getByTestId('custom-remove-confirm').click();
+		await expect(dlg).toBeHidden();
+		await backToDesign(page, id);
+		await expect.poll(() => standIns(page)).toEqual([]);
+		for (const s of PUSH)
+			expect(await meshOf(page, s), `${s} is drawn as itself`).toMatchObject({
+				slug: s,
+				visible: true
+			});
+	});
+
+	test('a custom piece that replaces nothing leaves the chair as it was', async ({ page }) => {
+		const id = await openDesign(page, 'si-custom-none');
+		const before = await Promise.all(SLUGS.map((s) => meshOf(page, s)));
+		await addCustomPiece(page, id, 'Cup holder', []);
+		await backToDesign(page, id);
+		expect(await standIns(page)).toEqual([]);
+		expect(await Promise.all(SLUGS.map((s) => meshOf(page, s)))).toEqual(before);
+		// The custom part itself is listed on the Parts tab; nothing new is drawn for it.
+		await page.getByRole('tab', { name: 'Parts', exact: true }).click();
+		await expect(page.getByTestId('design-custom-parts')).toContainText('Cup holder');
+	});
+
+	test('Studio draft: a custom piece replacing the push handle keeps its shapes in the chair', async ({
+		page
+	}) => {
+		await page
+			.context()
+			.route('**/api/templates/*/model.glb*', (route) =>
+				route.fulfill({ status: 200, contentType: 'model/gltf-binary', body: GLB })
+			);
+		await signUp(page, 'Dana Draft', uniqueEmail('si-draft'));
+		await page.goto('/studio');
+		await page.waitForLoadState('networkidle');
+		await page.getByTestId('new-draft').click();
+		await page.getByTestId('create-draft').click();
+		await expect(page).toHaveURL(/\/builds\/[^/]+\/design/);
+		const id = new URL(page.url()).pathname.split('/')[2];
+		await seedModel(id);
+		await page.goto(`/builds/${id}/files`);
+		await page.waitForLoadState('networkidle');
+		await page.getByTestId('plate-layout').selectOption({ label: TUNED_LAYOUT });
+		await expect(page.getByTestId('layout-name')).toContainText("MakeGood's");
+		await addCustomPiece(page, id, 'Beta one piece handle', PUSH);
+		const slug = (await viewOf(page, id)).customPieces[0].parts[0];
+		await backToDesign(page, id);
+		await expect.poll(async () => (await standIns(page)).length).toBe(4);
+		const hex = await customHex(page, id);
+		for (const s of PUSH)
+			expect(await meshOf(page, s), `${s} is drawn for the custom part`).toMatchObject({
+				slug,
+				visible: true,
+				color: hex
+			});
+		await tapMesh(page, 'push-top');
+		await expect(page.getByTestId('part-sheet')).toContainText('Beta one piece handle');
+		await expect(page.getByTestId('part-sheet').getByTestId('part-custom')).toBeVisible();
+	});
 });

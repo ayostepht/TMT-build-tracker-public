@@ -5,7 +5,9 @@ import {
 	newRoleKey,
 	ROLE_KEY_RE,
 	roleBlockedReason,
-	sameFilament
+	sameFilament,
+	slotMaterialClashes,
+	slotMaterialClashMessage
 } from '#lib/domain/design.ts';
 import { stockKg } from '#lib/domain/accounting.ts';
 import {
@@ -84,6 +86,7 @@ export async function updateBuildDesign(
 	await mutateBuild(db, buildId, userId, async (tx, view) => {
 		const filaments: FilamentRole[] = [...view.filaments];
 		const payload: Obj = {};
+		const startMaterial = new Map(view.filaments.map((f) => [f.key, f.material]));
 		const roles = effectivePartRoles(view);
 		const partOf = (slug: string) => view.allParts.find((p) => p.slug === slug);
 		const locked = new Set(view.allParts.filter((p) => p.locked).map((p) => p.slug));
@@ -299,6 +302,7 @@ export async function updateBuildDesign(
 			if (to && removed.parts)
 				payload.replacedBy = { key: to.key, name: to.name, material: to.material };
 		}
+		const removedKeys: Obj[] = [];
 		if (body.removeRoles !== undefined) {
 			if (!Array.isArray(body.removeRoles) || body.removeRoles.length > 20)
 				bad('removeRoles must be a list of color keys');
@@ -306,8 +310,21 @@ export async function updateBuildDesign(
 				const key = str(k, 'removeRoles');
 				if (view.allParts.some((p) => roles[p.slug] === key))
 					throw new ApiError(409, 'Move its parts to another color first');
-				await removeSlot(key);
+				const gone = await removeSlot(key);
+				removedKeys.push({ key, name: gone.name, material: gone.material });
 			}
+			if (removedKeys.length) payload.removeRoles = removedKeys;
+		}
+
+		// Judge the end state of the whole call: every part on a slot whose material changed must accept it.
+		const changedSlots = filaments
+			.filter((f) => startMaterial.has(f.key) && startMaterial.get(f.key) !== f.material)
+			.map((f) => f.key);
+		if (changedSlots.length) {
+			const msg = slotMaterialClashMessage(
+				slotMaterialClashes(view.allParts, roles, filaments, changedSlots)
+			);
+			if (msg) bad(msg);
 		}
 
 		if (moves.length) payload.moves = moves;

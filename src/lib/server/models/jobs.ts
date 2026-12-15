@@ -5,7 +5,12 @@ import { templateModelPath } from '../config.ts';
 import { assertUnder, QuotaError, quotaLimit } from '../quota.ts';
 import { advisoryLock, first, type Db, type DbOrTx } from '../db/index.ts';
 import { templateModelJobs, templateModels, templateParts } from '../db/schema.ts';
-import { convertStepZip, type ConvertResult, type ConvertTemplate } from './convert.ts';
+import {
+	convertStepZip,
+	STOPPED_MESSAGE,
+	type ConvertResult,
+	type ConvertTemplate
+} from './convert.ts';
 
 export type ModelJob = typeof templateModelJobs.$inferSelect;
 export type JobStatus = 'queued' | 'running' | 'done' | 'failed';
@@ -13,7 +18,9 @@ export type JobStatus = 'queued' | 'running' | 'done' | 'failed';
 export type Converter = (
 	zipPath: string,
 	template: ConvertTemplate,
-	onProgress: (pct: number, message: string) => void
+	onProgress: (pct: number, message: string) => void,
+	/** Aborted when the server stops: end the work at once (kill the child). */
+	signal?: AbortSignal
 ) => Promise<ConvertResult>;
 
 let converter: Converter = convertStepZip;
@@ -130,7 +137,7 @@ export async function latestJob(db: DbOrTx, templateId: string): Promise<ModelJo
 export async function failStaleModelJobs(db: DbOrTx): Promise<number> {
 	const stale = await db
 		.update(templateModelJobs)
-		.set({ status: 'failed', message: 'Interrupted by a server restart', finishedAt: new Date() })
+		.set({ status: 'failed', message: STOPPED_MESSAGE, finishedAt: new Date() })
 		.where(eq(templateModelJobs.status, 'running'))
 		.returning({ id: templateModelJobs.id, inputPath: templateModelJobs.inputPath });
 	for (const j of stale) void unlink(j.inputPath).catch(() => {});
@@ -139,16 +146,64 @@ export async function failStaleModelJobs(db: DbOrTx): Promise<number> {
 
 const quiet = () => {};
 
+/** Set once shutdown began: no job is taken any more, and late writes of a cut-off job are dropped. */
+let stopped = false;
+let stopCtl = new AbortController();
+/** The job being converted; `started` settles when its "running" write has landed. */
+let running: { id: string; inputPath: string; started: Promise<unknown> } | null = null;
+
+/**
+ * Shutdown hook: call it when shutdown begins and await it before the database pool closes.
+ * Stops taking jobs, kills the running conversion's child (synchronously) and then leaves that job
+ * exactly as `failStaleModelJobs` would at the next start (failed, "Interrupted by a server
+ * restart", input file removed), so nothing is left to repair. Queued jobs stay queued: startup
+ * kicks the queue again. After it ran, the cut-off conversion writes nothing (it never touches the
+ * database again, which may be closed by then). Safe to call twice; resolves at once when no job
+ * runs, and never rejects (a failed write is logged).
+ */
+export async function stopModelQueue(db: Db): Promise<void> {
+	if (stopped) return;
+	stopped = true;
+	const job = running;
+	running = null;
+	stopCtl.abort();
+	if (!job) return;
+	try {
+		// The "running" write may still be in flight on another connection: let it land first.
+		await job.started.catch(quiet);
+		await db
+			.update(templateModelJobs)
+			.set({ status: 'failed', message: STOPPED_MESSAGE, finishedAt: new Date() })
+			.where(and(eq(templateModelJobs.id, job.id), eq(templateModelJobs.status, 'running')));
+	} catch (e) {
+		console.error('[tmt] could not mark the running model job as interrupted', e);
+	}
+	await unlink(job.inputPath).catch(quiet);
+}
+
+/** Tests only: allow the queue to run again after `stopModelQueue`. */
+export function resetModelQueueStopForTests(): void {
+	stopped = false;
+	stopCtl = new AbortController();
+	running = null;
+}
+
 async function processJob(db: Db, job: ModelJob): Promise<void> {
+	if (stopped) return;
 	const fileName = job.message || 'upload.zip';
-	await db
-		.update(templateModelJobs)
-		.set({ status: 'running', progress: 1, message: 'Starting' })
-		.where(eq(templateModelJobs.id, job.id));
+	const signal = stopCtl.signal;
+	const started = Promise.resolve(
+		db
+			.update(templateModelJobs)
+			.set({ status: 'running', progress: 1, message: 'Starting' })
+			.where(eq(templateModelJobs.id, job.id))
+	);
+	running = { id: job.id, inputPath: job.inputPath, started };
 	let lastPct = -1;
 	// Progress writes are fire-and-forget (a failed one must not abort the conversion). They apply
 	// only while the job runs, so a late one cannot overwrite the final progress and message.
 	const onProgress = (pct: number, message: string) => {
+		if (signal.aborted) return;
 		if (pct === lastPct && !message) return;
 		lastPct = pct;
 		void db
@@ -158,6 +213,8 @@ async function processJob(db: Db, job: ModelJob): Promise<void> {
 			.catch(quiet);
 	};
 	try {
+		await started;
+		if (signal.aborted) return;
 		const parts = await db
 			.select({
 				slug: templateParts.slug,
@@ -167,7 +224,15 @@ async function processJob(db: Db, job: ModelJob): Promise<void> {
 			.from(templateParts)
 			.where(eq(templateParts.templateId, job.templateId))
 			.orderBy(asc(templateParts.sort));
-		const result = await converter(job.inputPath, { id: job.templateId, parts }, onProgress);
+		if (signal.aborted) return;
+		const result = await converter(
+			job.inputPath,
+			{ id: job.templateId, parts },
+			onProgress,
+			signal
+		);
+		// The stop hook already settled this job (and the pool may be closed): write nothing.
+		if (signal.aborted) return;
 		const ok = result.report.filter((r) => r.status === 'ok').length;
 		const missing = result.report.filter((r) => r.status === 'missing').length;
 		const failed = result.report.filter((r) => r.status === 'failed').length;
@@ -208,6 +273,7 @@ async function processJob(db: Db, job: ModelJob): Promise<void> {
 				.where(eq(templateModelJobs.id, job.id));
 		});
 	} catch (e) {
+		if (signal.aborted) return;
 		await db
 			.update(templateModelJobs)
 			.set({
@@ -217,6 +283,7 @@ async function processJob(db: Db, job: ModelJob): Promise<void> {
 			})
 			.where(eq(templateModelJobs.id, job.id));
 	} finally {
+		if (running?.id === job.id) running = null;
 		await unlink(job.inputPath).catch(quiet);
 	}
 }
@@ -231,6 +298,7 @@ export function runQueue(db: Db): Promise<void> {
 		await Promise.resolve();
 		try {
 			for (;;) {
+				if (stopped) return;
 				const next = await first(
 					db
 						.select()
@@ -250,5 +318,6 @@ export function runQueue(db: Db): Promise<void> {
 
 /** Fire-and-forget version of `runQueue` for request handlers and startup. */
 export function kickQueue(db: Db): void {
+	if (stopped) return;
 	runQueue(db).catch((e) => console.error('[tmt] model queue error', e));
 }

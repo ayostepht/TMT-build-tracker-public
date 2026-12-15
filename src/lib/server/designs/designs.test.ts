@@ -727,6 +727,105 @@ describe('applying a palette in one call', () => {
 		);
 	});
 
+	it('refuses a palette that puts a material on a slot its parts cannot take, changing nothing', async () => {
+		const id = await mk();
+		const n = await activityCount(id);
+		const filBefore = (await view(id)).filaments.map((f) => [f.key, f.material]);
+		const body = (reset: boolean) => ({
+			palette: {
+				label: 'Flex',
+				...(reset ? { reset: true } : {}),
+				slots: { primary: { name: 'Bendy', material: 'TPU 95A', hex: '#112233' } }
+			}
+		});
+		for (const reset of [true, false]) {
+			let err: unknown;
+			try {
+				await updateBuildDesign(db, id, 'owner', body(reset));
+			} catch (e) {
+				err = e;
+			}
+			expect(err).toBeInstanceOf(ApiError);
+			expect((err as ApiError).status).toBe(400);
+			expect((err as ApiError).message).toMatch(/^Bendy \(TPU 95A\) cannot take .* needs PETG/);
+		}
+		expect(await activityCount(id)).toBe(n);
+		expect((await view(id)).filaments.map((f) => [f.key, f.material])).toEqual(filBefore);
+		// a palette that keeps every material still works
+		await updateBuildDesign(db, id, 'owner', {
+			palette: {
+				label: 'Ok',
+				slots: { primary: { name: 'Bendy', material: 'PETG', hex: '#112233' } }
+			}
+		});
+	});
+
+	it('judges the end of the call: moving the part away in the same request is allowed', async () => {
+		const id = await mk();
+		const onPrimary = (await view(id)).allParts.filter((p) => p.role === 'primary');
+		// move everything on primary to accent in the same call (all PETG parts), then primary can turn TPU
+		await updateBuildDesign(db, id, 'owner', {
+			palette: {
+				label: 'Flex',
+				slots: { primary: { name: 'Bendy', material: 'TPU 95A', hex: '#112233' } }
+			},
+			partRoles: Object.fromEntries(onPrimary.map((p) => [p.slug, 'accent']))
+		});
+		expect((await view(id)).filaments.find((f) => f.key === 'primary')!.material).toBe('TPU 95A');
+	});
+
+	it('an Undo that would put a material under parts that moved there is a clear 400', async () => {
+		const id = await mk();
+		await updateBuildDesign(db, id, 'owner', {
+			addRole: { key: 'x', name: 'Xtra', material: 'PETG', hex: '#00ff00' }
+		});
+		await updateBuildDesign(db, id, 'owner', { partRoles: { 'wing-left': 'x' } });
+		let e: ApiError | undefined;
+		try {
+			await updateBuildDesign(db, id, 'owner', {
+				palette: {
+					label: 'previous',
+					slots: { x: { name: 'Xtra', material: 'TPU 95A', hex: '#00ff00' } }
+				}
+			});
+		} catch (x) {
+			e = x as ApiError;
+		}
+		expect(e?.status).toBe(400);
+		expect(e?.message).toContain('Xtra (TPU 95A) cannot take Wing Left');
+		expect((await view(id)).filaments.find((f) => f.key === 'x')!.material).toBe('PETG');
+	});
+
+	it('the Undo that removes auto-added lock slots says so in the activity sentence', async () => {
+		const id = await mk();
+		await updateBuildDesign(db, id, 'owner', {
+			partRoles: { 'wing-right': 'primary' },
+			lock: { slugs: ['wing-left'], locked: true }
+		});
+		const before = await view(id);
+		const slots = Object.fromEntries(
+			before.filaments
+				.filter((f) => f.kit)
+				.map((f) => [f.key, { name: f.name, material: f.material, hex: f.hex }])
+		);
+		const beforeRoles = await rolesOfBuild(id);
+		const keys = new Set(before.filaments.map((f) => f.key));
+		await updateBuildDesign(db, id, 'owner', pal());
+		const added = (await view(id)).filaments.map((f) => f.key).filter((k) => !keys.has(k));
+		expect(added.length).toBeGreaterThan(0);
+		await updateBuildDesign(db, id, 'owner', {
+			palette: { label: 'previous', slots },
+			partRoles: beforeRoles,
+			removeRoles: added
+		});
+		const v = await view(id);
+		const text = describeActivity(last(v, 'design.update'), v);
+		expect(text).toContain('undid the palette change');
+		expect(text).toContain(
+			`removed ${added.length} color ${added.length === 1 ? 'slot' : 'slots'} added for locked parts`
+		);
+	});
+
 	it('works on drafts, is refused for viewers, and validates the body', async () => {
 		const id = await createBuild(
 			db,

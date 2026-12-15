@@ -13,6 +13,9 @@ export interface ConvertTemplate {
 
 export type { ConvertResult };
 
+/** Message of a job cut off by a server stop or restart. */
+export const STOPPED_MESSAGE = 'Interrupted by a server restart';
+
 /** Hard stop for a runaway conversion. */
 const TIMEOUT_MS = 20 * 60 * 1000;
 
@@ -58,10 +61,12 @@ function workerEntry(): { file: string; execArgv: string[] } {
 export function convertStepZip(
 	zipPath: string,
 	template: ConvertTemplate,
-	onProgress: (pct: number, message: string) => void
+	onProgress: (pct: number, message: string) => void,
+	signal?: AbortSignal
 ): Promise<ConvertResult> {
 	const { file, execArgv } = workerEntry();
 	return new Promise((resolve, reject) => {
+		if (signal?.aborted) return reject(new Error(STOPPED_MESSAGE));
 		const child = fork(file, [], {
 			execArgv,
 			serialization: 'json',
@@ -78,6 +83,15 @@ export function convertStepZip(
 			child.kill('SIGKILL');
 			finish(() => reject(new Error('The conversion took too long and was stopped')));
 		}, TIMEOUT_MS);
+		// Server shutdown: kill the child at once (synchronous) so no orphan outlives the server.
+		signal?.addEventListener(
+			'abort',
+			() => {
+				child.kill('SIGKILL');
+				finish(() => reject(new Error(STOPPED_MESSAGE)));
+			},
+			{ once: true }
+		);
 		child.on(
 			'message',
 			(m: { type: string; pct?: number; message?: string; result?: ConvertResult }) => {

@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { splitTeamJobs, unloggedEndedJobs, unloggedNotice, type PrinterJobView } from './status.ts';
+import {
+	splitTeamJobs,
+	unloggedEndedJobs,
+	unloggedNotice,
+	unloggedNoticeAll,
+	unloggedNoticeOwners,
+	type PrinterJobView
+} from './status.ts';
 
 const job = (id: string, over: Partial<PrinterJobView>): PrinterJobView => ({
 	id,
@@ -66,6 +73,68 @@ describe('unloggedEndedJobs', () => {
 		);
 		expect(unloggedNotice(ended('a', { status: 'done' }), '')).toBe(
 			'Plate 9 has an unlogged earlier print.'
+		);
+	});
+});
+
+describe('unloggedNoticeOwners', () => {
+	const ended = (id: string, over: Partial<PrinterJobView> = {}) =>
+		job(id, { buildId: 'b1', plateNumber: 9, status: 'failed', pendingConfirm: true, ...over });
+	const running = (id: string, over: Partial<PrinterJobView> = {}) =>
+		job(id, { buildId: 'b1', plateNumber: 9, status: 'printing', ...over });
+
+	it('says it once when two linked jobs share a plate', () => {
+		const jobs = [ended('e'), running('r1'), running('r2')];
+		const owners = unloggedNoticeOwners([jobs[1], jobs[2]], jobs);
+		expect([...owners.keys()]).toEqual(['r1']);
+		expect(owners.get('r1')!.map((j) => j.id)).toEqual(['e']);
+	});
+	it('names every unlogged print in the one notice', () => {
+		const jobs = [ended('e1'), ended('e2'), running('r1'), running('r2')];
+		const owners = unloggedNoticeOwners([jobs[2], jobs[3]], jobs);
+		expect(owners.size).toBe(1);
+		expect(owners.get('r1')!.map((j) => j.id)).toEqual(['e1', 'e2']);
+	});
+	it('gives each plate its own notice', () => {
+		const jobs = [
+			ended('e9'),
+			ended('e8', { plateNumber: 8 }),
+			running('r9'),
+			running('r8', { plateNumber: 8 })
+		];
+		const owners = unloggedNoticeOwners([jobs[2], jobs[3]], jobs);
+		expect(owners.get('r9')!.map((j) => j.id)).toEqual(['e9']);
+		expect(owners.get('r8')!.map((j) => j.id)).toEqual(['e8']);
+	});
+	it('keeps the parts rule: other parts of the plate are another notice', () => {
+		const jobs = [
+			ended('l', { partSlugs: ['left'] }),
+			ended('r', { partSlugs: ['right'] }),
+			running('rl', { partSlugs: ['left'] }),
+			running('rr', { partSlugs: ['right'] })
+		];
+		const owners = unloggedNoticeOwners([jobs[2], jobs[3]], jobs);
+		expect(owners.get('rl')!.map((j) => j.id)).toEqual(['l']);
+		expect(owners.get('rr')!.map((j) => j.id)).toEqual(['r']);
+	});
+	it('skips unlinked jobs and a job is not its own earlier print', () => {
+		const self = ended('s', { status: 'printing' });
+		expect(unloggedNoticeOwners([self, job('x', { status: 'printing' })], [self]).size).toBe(0);
+	});
+});
+
+describe('unloggedNoticeAll', () => {
+	const ended = (id: string, over: Partial<PrinterJobView> = {}) =>
+		job(id, { buildId: 'b1', plateNumber: 9, status: 'failed', pendingConfirm: true, ...over });
+	it('uses the single wording for one print', () => {
+		expect(unloggedNoticeAll([ended('a')], () => '4:04 PM')).toBe(
+			'Plate 9 has an unlogged failed print from 4:04 PM.'
+		);
+	});
+	it('names all prints in one sentence', () => {
+		const t: Record<string, string> = { a: '4:04 PM', b: '5:10 PM' };
+		expect(unloggedNoticeAll([ended('a'), ended('b', { status: 'done' })], (j) => t[j.id])).toBe(
+			'Plate 9 has 2 unlogged prints: failed from 4:04 PM, earlier from 5:10 PM.'
 		);
 	});
 });

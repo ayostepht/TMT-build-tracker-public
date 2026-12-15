@@ -258,6 +258,46 @@ describe('mutations', () => {
 		);
 	});
 
+	it('a material change that parts on the slot cannot take is refused; others pass', async () => {
+		const id = await mk();
+		const slot = async () =>
+			(await loadBuildView(db, id, 'owner'))!.filaments.find((f) => f.key === 'primary')!;
+		const count = async () =>
+			(await db.select().from(activity).where(eq(activity.buildId, id))).length;
+		const n = await count();
+		let err: unknown;
+		try {
+			await updateFilament(db, id, 'editor', 'primary', { material: 'TPU 95A' });
+		} catch (e) {
+			err = e;
+		}
+		expect(err).toBeInstanceOf(ApiError);
+		expect((err as ApiError).status).toBe(400);
+		expect((err as ApiError).message).toMatch(/cannot take .* needs PETG/);
+		// a material-only request names the slot's current filament
+		expect(
+			(err as ApiError).message.startsWith(`${(await slot()).name} (TPU 95A) cannot take `)
+		).toBe(true);
+		// a pick that also sends a name names the filament being picked
+		try {
+			await updateFilament(db, id, 'editor', 'primary', { name: 'Bendy', material: 'TPU 95A' });
+			err = undefined;
+		} catch (e) {
+			err = e;
+		}
+		expect((err as ApiError).status).toBe(400);
+		expect((err as ApiError).message.startsWith('Bendy (TPU 95A) cannot take ')).toBe(true);
+		expect((await slot()).material).toBe('PETG');
+		expect(await count()).toBe(n);
+		// same material family, a name change and a hex change all pass
+		await updateFilament(db, id, 'editor', 'primary', { material: 'PETG-CF', name: 'Carbon' });
+		await updateFilament(db, id, 'editor', 'primary', {
+			material: (await slot()).material,
+			hex: '#123456'
+		});
+		expect((await slot()).material).toBe('PETG-CF');
+	});
+
 	it('printing start/stop round-trips', async () => {
 		const id = await mk();
 		const slug = (await loadBuildView(db, id, 'owner'))!.parts[0].slug;

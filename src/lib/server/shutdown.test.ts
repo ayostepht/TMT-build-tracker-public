@@ -1,6 +1,12 @@
 import { getEventListeners } from 'node:events';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { installShutdown, Shutdown, shutdownSignal, type ShutdownDeps } from './shutdown';
+import {
+	BACKGROUND_WAIT_MS,
+	installShutdown,
+	Shutdown,
+	shutdownSignal,
+	type ShutdownDeps
+} from './shutdown';
 
 function make(over: Partial<ShutdownDeps> = {}) {
 	const deps = {
@@ -102,6 +108,60 @@ describe('Shutdown', () => {
 		expect(closeDb).toHaveBeenCalledTimes(1);
 		expect(exit).toHaveBeenCalledWith(0);
 		exit.mockRestore();
+	});
+});
+
+describe('async background stop', () => {
+	beforeEach(() => vi.useFakeTimers());
+	afterEach(() => vi.useRealTimers());
+
+	it('ends the pool only after the background stop settled', async () => {
+		let release: () => void = () => {};
+		const order: string[] = [];
+		const stopBackground = vi.fn(
+			() =>
+				new Promise<void>((r) => {
+					release = () => {
+						order.push('stopped');
+						r();
+					};
+				})
+		);
+		const closeDb = vi.fn(async () => {
+			order.push('closed');
+		});
+		const { sd, deps } = make({ stopBackground, closeDb });
+		sd.begin('SIGTERM');
+		const done = sd.finish(0);
+		await vi.advanceTimersByTimeAsync(100);
+		expect(closeDb).not.toHaveBeenCalled();
+		release();
+		await done;
+		expect(order).toEqual(['stopped', 'closed']);
+		expect(deps.exit).toHaveBeenCalledWith(0);
+	});
+
+	it('does not wait past the bound for a slow stop', async () => {
+		const { sd, deps } = make({ stopBackground: vi.fn(() => new Promise<void>(() => {})) });
+		sd.begin('SIGTERM');
+		const done = sd.finish(0);
+		await vi.advanceTimersByTimeAsync(BACKGROUND_WAIT_MS - 1);
+		expect(deps.closeDb).not.toHaveBeenCalled();
+		await vi.advanceTimersByTimeAsync(1);
+		await done;
+		expect(deps.closeDb).toHaveBeenCalledTimes(1);
+		expect(deps.exit).toHaveBeenCalledWith(0);
+	});
+
+	it('still closes the pool when the background stop rejects', async () => {
+		const { sd, deps } = make({ stopBackground: vi.fn(() => Promise.reject(new Error('nope'))) });
+		sd.begin('SIGTERM');
+		await sd.finish(0);
+		expect(deps.log).toHaveBeenCalledWith(
+			expect.stringContaining('stopping background work failed')
+		);
+		expect(deps.closeDb).toHaveBeenCalledTimes(1);
+		expect(deps.exit).toHaveBeenCalledWith(0);
 	});
 });
 

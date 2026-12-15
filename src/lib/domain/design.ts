@@ -24,6 +24,47 @@ export function roleBlockedReason(part: PartDef, filament: FilamentRole): string
 	return `${part.name} needs ${part.allowedMaterials.join(' or ')}`;
 }
 
+export interface SlotMaterialClash {
+	filament: FilamentRole;
+	/** Parts on that slot that do not accept its material, in the order given. */
+	parts: PartDef[];
+}
+
+/**
+ * Parts that sit on a slot whose material they do not accept. `roles` is slug → slot key (the state to
+ * judge, e.g. the end of a design edit); only slots in `slotKeys` are looked at (when given), so a clash
+ * that already existed on an untouched slot never blocks an unrelated change. Pass every template part
+ * (`view.allParts`): unchosen options and not-printing parts count, as they do for a per-part pick and
+ * for removing a slot. Custom parts are not in `allParts` and never in `roles`.
+ */
+export function slotMaterialClashes(
+	parts: PartDef[],
+	roles: Record<string, string>,
+	filaments: FilamentRole[],
+	slotKeys?: Iterable<string>
+): SlotMaterialClash[] {
+	const only = slotKeys ? new Set(slotKeys) : null;
+	const out: SlotMaterialClash[] = [];
+	for (const f of filaments) {
+		if (only && !only.has(f.key)) continue;
+		const bad = parts.filter((p) => roles[p.slug] === f.key && roleBlockedReason(p, f));
+		if (bad.length) out.push({ filament: f, parts: bad });
+	}
+	return out;
+}
+
+/** One sentence for the first clash, or null: "Primary (TPU 95A) cannot take Seat and Back: Seat needs PLA or PETG". */
+export function slotMaterialClashMessage(clashes: SlotMaterialClash[]): string | null {
+	const c = clashes[0];
+	if (!c) return null;
+	const names = c.parts.map((p) => p.name);
+	const shown =
+		names.length <= 2
+			? names.join(' and ')
+			: `${names.slice(0, 2).join(', ')} and ${names.length - 2} more`;
+	return `${c.filament.name} (${c.filament.material}) cannot take ${shown}: ${roleBlockedReason(c.parts[0], c.filament)}. Move ${names.length === 1 ? 'it' : 'them'} to another color first`;
+}
+
 export interface RoleOption {
 	filament: FilamentRole;
 	ok: boolean;

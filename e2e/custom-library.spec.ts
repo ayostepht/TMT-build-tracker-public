@@ -488,3 +488,96 @@ test.describe('on a phone', () => {
 		await noOverflow(page, 'sheet with checkbox');
 	});
 });
+
+/* The "Replaces kit parts" list is a <details>: it is open or closed because the maker said so. Ticking
+ * a part updates the "(n)" count in its summary and must not collapse the list or move focus. */
+for (const vp of [
+	{ name: 'desktop', width: 1440, height: 900 },
+	{ name: 'phone', width: 390, height: 844 }
+]) {
+	test.describe(`Replaces kit parts list stays open, ${vp.name}`, () => {
+		test.use({ viewport: { width: vp.width, height: vp.height } });
+
+		test('ticking and unticking parts keeps the list open and focus on the checkbox', async ({
+			page
+		}) => {
+			const { buildId } = await ownerWithBuild(page, `lib-open-${vp.name}`);
+			const v = await view(page, buildId);
+			const slugs = v.plates
+				.filter((p) => !p.source.startsWith('custom:'))
+				.flatMap((p) => p.parts)
+				.slice(0, 4);
+			expect(slugs).toHaveLength(4);
+			await openFiles(page, buildId);
+			const dlg = await openSheet(page, cupHolder(), 'Cup holder.3mf');
+			const list = dlg.getByTestId('custom-replaces');
+			const summary = list.locator('summary');
+			const box = (slug: string) =>
+				dlg.locator(`[data-testid="custom-replace-part"][data-slug="${slug}"]`);
+			const isOpen = () => list.evaluate((e) => (e as HTMLDetailsElement).open);
+
+			await expect(summary).toHaveText(/^\s*Replaces kit parts\s*(optional)?\s*$/);
+			await summary.click();
+			expect(await isOpen()).toBe(true);
+
+			// Tick four parts with the mouse, one after the other.
+			for (const [i, slug] of slugs.entries()) {
+				await box(slug).click();
+				await expect(box(slug)).toBeChecked();
+				await expect(summary).toContainText(`(${i + 1})`);
+				expect(await isOpen(), `list open after tick ${i + 1}`).toBe(true);
+				await expect(box(slug)).toBeFocused();
+			}
+
+			// Untick one, then all.
+			await box(slugs[0]).click();
+			await expect(summary).toContainText('(3)');
+			expect(await isOpen()).toBe(true);
+			for (const slug of slugs.slice(1)) await box(slug).click();
+			await expect(summary).not.toContainText('(');
+			expect(await isOpen(), 'list open after unticking everything').toBe(true);
+
+			// Keyboard: focus a checkbox, press Space.
+			await box(slugs[1]).focus();
+			await page.keyboard.press('Space');
+			await expect(box(slugs[1])).toBeChecked();
+			await expect(summary).toContainText('(1)');
+			expect(await isOpen()).toBe(true);
+			await expect(box(slugs[1])).toBeFocused();
+			await page.keyboard.press('Space');
+			await expect(box(slugs[1])).not.toBeChecked();
+			expect(await isOpen()).toBe(true);
+			await expect(box(slugs[1])).toBeFocused();
+
+			// It closes only when the maker closes it, and the ticks are kept.
+			await box(slugs[2]).click();
+			await box(slugs[3]).click();
+			await summary.click();
+			await expect.poll(isOpen).toBe(false);
+			await expect(summary).toContainText('(2)');
+			await summary.click();
+			await expect.poll(isOpen).toBe(true);
+			await expect(box(slugs[2])).toBeChecked();
+			await expect(box(slugs[3])).toBeChecked();
+		});
+
+		test('the saved part edit form keeps its list open when the last tick is removed', async ({
+			page
+		}) => {
+			const { chapterUrl, kit } = await ownerWithSavedPart(page, `lib-edit-${vp.name}`);
+			await page.goto(`${teamPath(chapterUrl)}/pieces`);
+			await page.waitForLoadState('networkidle');
+			const row = page.getByTestId('saved-part').filter({ hasText: 'Cup holder' });
+			await row.getByTestId('saved-part-edit').click();
+			const list = row.getByTestId('saved-part-edit-form').getByTestId('saved-part-edit-replaces');
+			// It starts open because the saved part already replaces a kit part.
+			await expect(list).toHaveJSProperty('open', true);
+			await expect(list.locator('summary')).toContainText('(1)');
+			await list.locator(`[data-slug="${kit.slug}"]`).click();
+			await expect(list.locator(`[data-slug="${kit.slug}"]`)).not.toBeChecked();
+			await expect(list.locator('summary')).not.toContainText('(');
+			await expect(list).toHaveJSProperty('open', true);
+			await expect(list.locator(`[data-slug="${kit.slug}"]`)).toBeFocused();
+		});
+	});
+}

@@ -8,7 +8,11 @@
 	import PrinterScheduleSheet from '#lib/components/PrinterScheduleSheet.svelte';
 	import UnloggedNotice from '#lib/components/UnloggedNotice.svelte';
 	import PrinterJobLink from '#lib/components/PrinterJobLink.svelte';
-	import { splitTeamJobs, type PrinterJobView } from '#lib/printers/status.ts';
+	import {
+		splitTeamJobs,
+		unloggedNoticeOwners,
+		type PrinterJobView
+	} from '#lib/printers/status.ts';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -26,6 +30,13 @@
 	let schedOpen = $state(false);
 	const schedPrinter = $derived(store.printers.find((p) => p.id === schedFor) ?? null);
 	const split = $derived(splitTeamJobs(store.jobs));
+	/** One notice per plate, on the first running job linked to it. */
+	const unloggedOwners = $derived(
+		unloggedNoticeOwners(
+			split.shown.filter((j) => j.status === 'printing' || j.status === 'paused'),
+			store.jobs
+		)
+	);
 	const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString() : '');
 </script>
 
@@ -99,16 +110,8 @@
 							>{Math.round(j.progress)}%</span
 						>{/if}<span>{when(j.startedAt)}</span></span
 				>
-				{#if j.buildId && j.plateNumber != null && data.canEdit && (j.status === 'printing' || j.status === 'paused')}
-					<UnloggedNotice
-						jobs={store.jobs}
-						buildId={j.buildId}
-						plateNumber={j.plateNumber}
-						partSlugs={j.partSlugs}
-						exceptJobId={j.id}
-						testid="linked-unlogged"
-						linked
-					/>
+				{#if data.canEdit && unloggedOwners.get(j.id)}
+					<UnloggedNotice unlogged={unloggedOwners.get(j.id)} testid="linked-unlogged" linked />
 				{/if}
 				{#if !(j.buildId && j.plateNumber != null) && canLink}
 					<PrinterJobLink
@@ -150,7 +153,7 @@
 		{/if}
 		{#if split.other.length}
 			<details class="pr-other" data-testid="other-jobs">
-				<summary>Other prints on this printer ({split.other.length})</summary>
+				<summary class="pr-other-sum">Other prints on this printer ({split.other.length})</summary>
 				<ul class="ds-rules pr-list" data-testid="other-job-list">
 					{#each split.other as j (j.id)}
 						{@render jobRow(j, true)}
@@ -179,6 +182,14 @@
 		color: var(--muted);
 		font-size: var(--fs-sm);
 		padding: var(--sp-3) 0;
+	}
+	/* A 44px-tall row on touch screens and phone widths, like the .btn rule in app.css. */
+	@media (pointer: coarse), (max-width: 760px) {
+		.pr-other-sum {
+			box-sizing: border-box;
+			min-height: 44px;
+			padding-block: 12px;
+		}
 	}
 	.pr-other ul {
 		margin-top: var(--sp-3);

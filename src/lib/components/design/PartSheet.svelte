@@ -21,7 +21,8 @@
 		onlock,
 		onskip,
 		onrestore,
-		onclose
+		onclose,
+		oncolors
 	}: {
 		view: BuildView;
 		part: PartDef;
@@ -37,6 +38,8 @@
 		/** "Bring back" a part that is not printing. */
 		onrestore?: () => void;
 		onclose: () => void;
+		/** A custom part's sheet: open the list where its color is set. */
+		oncolors?: () => void;
 	} = $props();
 
 	const options = $derived(roleOptions(part, view.filaments));
@@ -108,14 +111,23 @@
 			Preview uses the shape of {borrowedFrom.join(', ')}
 		</p>
 	{/if}
-	{#if noPreview || inactive}
+	{#if part.custom}
+		<p class="note muted" data-testid="part-custom">
+			Custom part: its color is set under Custom parts on the Parts tab.
+			{#if oncolors}<button type="button" class="ps-lockbtn" onclick={oncolors}
+					>Show custom parts</button
+				>{/if}
+		</p>
+	{:else if noPreview || inactive}
 		<p class="note muted">
 			{#if noPreview}No 3D preview for this part. Its color still counts.{/if}
 			{#if notPrinting}{notPrintingNote}{:else if inactive}Not used by the current options, so it is
 				hidden in 3D and left out of the totals.{/if}
 		</p>
 	{/if}
-	{#if view.canEdit}
+	{#if part.custom}
+		<!-- No slot, lock or "not printing" controls: those act on the kit's design, not on a custom part. -->
+	{:else if view.canEdit}
 		<div class="opts" role="group" aria-label="Move to a slot">
 			{#each sortRoles(options, (x) => x.filament.key) as o (o.filament.key)}
 				<button

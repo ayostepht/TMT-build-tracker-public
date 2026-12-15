@@ -9,7 +9,9 @@
  *
  *   1. aborts `shutdownSignal()` and runs the `onShutdown` listeners (streams register one and
  *      remove it on cleanup; never combine the long-lived signal with `AbortSignal.any`),
- *   2. stops the background work (printer supervisor, demo spare pool),
+ *   2. stops the background work (printer supervisor, demo spare pool, the model-conversion queue:
+ *      its running job is marked failed in the database). That work may be async: the pool is
+ *      closed only after it settled, waiting at most `BACKGROUND_WAIT_MS`,
  *   3. arms a hard fallback exit (`HARD_EXIT_MS`, below the 10 s that Docker and most platforms
  *      allow before SIGKILL),
  *
@@ -24,9 +26,15 @@
 /** Hard fallback: exit even if something still holds the server open (Docker SIGKILLs at 10 s). */
 export const HARD_EXIT_MS = 8000;
 
+/** Longest the pool close waits for async background stops (they write to the database). */
+export const BACKGROUND_WAIT_MS = 3000;
+
 export interface ShutdownDeps {
-	/** Stops background work (printer supervisor, demo spare pool). */
-	stopBackground: () => void;
+	/**
+	 * Stops background work (printer supervisor, demo spare pool, model queue). Called synchronously
+	 * when shutdown begins; a returned promise is awaited (bounded) before the pool is closed.
+	 */
+	stopBackground: () => void | Promise<void>;
 	/** Ends the database pool (waits for queries in flight). */
 	closeDb: () => void | Promise<void>;
 	exit: (code: number) => void;
@@ -42,6 +50,8 @@ export class Shutdown {
 	private ctl = new AbortController();
 	private timer: ReturnType<typeof setTimeout> | undefined;
 	private closing: Promise<void> | undefined;
+	/** Set only while an async background stop is still pending. */
+	private background: Promise<void> | undefined;
 	private exited = false;
 	private inFlight = 0;
 	private idleWaiter: (() => void) | undefined;
@@ -125,7 +135,15 @@ export class Shutdown {
 		this.deps.log(`[tmt] ${reason} received, shutting down`);
 		this.ctl.abort();
 		try {
-			this.deps.stopBackground();
+			const r = this.deps.stopBackground();
+			if (r instanceof Promise) {
+				const p: Promise<void> = r
+					.catch((e) => this.deps.log(`[tmt] stopping background work failed: ${why(e)}`))
+					.finally(() => {
+						if (this.background === p) this.background = undefined;
+					});
+				this.background = p;
+			}
 		} catch (e) {
 			this.deps.log(`[tmt] stopping background work failed: ${why(e)}`);
 		}
@@ -144,6 +162,15 @@ export class Shutdown {
 	}
 
 	private async close(): Promise<void> {
+		// Writes of the background stops (a model job marked failed) must land before the pool ends.
+		if (this.background) {
+			let wait: ReturnType<typeof setTimeout> | undefined;
+			await Promise.race([
+				this.background,
+				new Promise<void>((r) => (wait = setTimeout(r, BACKGROUND_WAIT_MS)))
+			]);
+			clearTimeout(wait);
+		}
 		try {
 			await this.deps.closeDb();
 		} catch (e) {

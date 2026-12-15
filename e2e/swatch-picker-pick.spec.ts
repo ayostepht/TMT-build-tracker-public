@@ -83,9 +83,17 @@ test('phone: a failed save puts the slot back and says so', async ({ page }) => 
 		.first();
 	await target.scrollIntoViewIfNeeded();
 	await target.tap();
-	await expect(page.getByRole('alert').filter({ hasText: /\S/ }).first()).toBeVisible();
-	// Also next to the picker, where a phone is looking.
-	await expect(picker.locator('xpath=..').getByTestId('picker-error')).toBeVisible();
+	// Shown and announced once, at the picker: it is the only alert and there is no page banner.
+	const err = page.getByTestId('picker-error');
+	await expect(err).toHaveAttribute('role', 'alert');
+	await expect(page.getByRole('alert')).toHaveCount(1);
+	await expect(page.locator('.banner.bad:not([data-testid="picker-error"])')).toHaveCount(0);
+	// In view without scrolling, and not covering the swatch just tapped.
+	await expect(err).toBeInViewport({ ratio: 1 });
+	await expect(err).toContainText('429');
+	const eb = (await err.boundingBox())!;
+	const tb = (await target.boundingBox())!;
+	expect(eb.y + eb.height <= tb.y || tb.y + tb.height <= eb.y).toBe(true);
 	await expect.poll(() => savedHex(page, buildId)).toBe(before);
 	// The failed pick is no longer shown as current.
 	await expect(target).toHaveAttribute('aria-pressed', 'false');
@@ -94,6 +102,48 @@ test('phone: a failed save puts the slot back and says so', async ({ page }) => 
 	await target.tap();
 	await expect(target).toHaveAttribute('aria-pressed', 'true');
 	await expect.poll(() => savedHex(page, buildId)).not.toBe(before);
+});
+
+test('phone: a refused pick scrolls the tapped swatch below the pinned sentence', async ({
+	page
+}) => {
+	const sentence =
+		'Primary PETG (TPU 95A) cannot take Seat Center, Seat Left and 5 more: Seat Center needs PETG. Move them to another color first';
+	const { buildId, picker } = await openPrimary(page, 'pickbelow');
+	const before = await savedHex(page, buildId);
+	await page.route(`**/api/builds/${buildId}/filaments/primary`, (route) =>
+		route.fulfill({
+			status: 400,
+			contentType: 'application/json',
+			body: JSON.stringify({ error: sentence })
+		})
+	);
+	// A swatch far enough down to scroll to; "Recently used" appears after a pick and shifts positions,
+	// so the tapped one is marked and found by that mark.
+	const target = picker.locator('button.sw[aria-pressed="false"]').nth(40);
+	await target.evaluate((el) => {
+		el.setAttribute('data-tapped', 'yes');
+		// Right under the pinned stage (its scroll-margin keeps that clear), where the sentence will land.
+		el.scrollIntoView({ block: 'start' });
+	});
+	const tapped = picker.locator('[data-tapped="yes"]');
+	await tapped.tap();
+	const err = page.getByTestId('picker-error');
+	await expect(err).toHaveText(sentence);
+	await expect(err).toHaveAttribute('role', 'alert');
+	await expect(page.getByRole('alert').filter({ hasText: sentence })).toHaveCount(1);
+	await expect(page.locator('.banner.bad:not([data-testid="picker-error"])')).toHaveCount(0);
+	await expect(err).toBeInViewport({ ratio: 1 });
+	await expect
+		.poll(async () => {
+			const eb = await err.boundingBox();
+			const tb = await tapped.boundingBox();
+			return eb && tb ? tb.y - (eb.y + eb.height) : null;
+		})
+		.toBeGreaterThanOrEqual(0);
+	await expect(tapped).toBeInViewport({ ratio: 1 });
+	await expect(tapped).toHaveAttribute('aria-pressed', 'false');
+	await expect.poll(() => savedHex(page, buildId)).toBe(before);
 });
 
 // Screenshots for review: SHOTS_DIR=/some/dir npx playwright test e2e/swatch-picker-pick.spec.ts -g shots

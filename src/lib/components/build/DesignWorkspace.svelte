@@ -12,7 +12,13 @@
 	} from '#lib/domain/design.ts';
 	import { swatchColors } from '#lib/domain/share-picture.ts';
 	import { standInMap } from '#lib/domain/variants.ts';
+	import {
+		customPartColors,
+		customStandInMap,
+		customStandInPart
+	} from '#lib/domain/custom-standins.ts';
 	import type { BuildView } from '#lib/domain/types.ts';
+	import { localAct } from '#lib/components/design/local-act.ts';
 	import { getArrangement, setBuildDesign, setVariant, updateFilament } from '#lib/client/api.ts';
 	import { createCoalescer } from '#lib/client/coalesce.ts';
 	import { getBuildCtx } from '#lib/components/build-context.svelte.ts';
@@ -76,7 +82,14 @@
 		};
 		measure();
 		window.addEventListener('resize', measure);
-		return () => window.removeEventListener('resize', measure);
+		// A banner appearing above the workspace (a refusal's sentence) moves its top edge down: measure again,
+		// or the panes end below the viewport and the Apply bar is cut off.
+		const ro = new ResizeObserver(measure);
+		ro.observe(document.body);
+		return () => {
+			window.removeEventListener('resize', measure);
+			ro.disconnect();
+		};
 	});
 	/** Height of the build's sticky tab bar (0 in the wizard): the pinned stage sits right under it. */
 	let stick = $state(0);
@@ -147,6 +160,8 @@
 	});
 	const colors = $derived.by(() => {
 		const out = designColors(live);
+		// A custom piece's color is its filament slot, not the design's; it paints the shapes it stands in for.
+		Object.assign(out, customPartColors(live, new Set(Object.values(standIns))));
 		if (!preview) return out;
 		// Locked parts on a slot the previewed palette recolors keep their current color.
 		for (const p of ctx.view.allParts) {
@@ -157,21 +172,25 @@
 	});
 	const hidden = $derived(hiddenSlugs(live));
 	/**
-	 * Chosen variant parts without a 3D model of their own are previewed as the parts they replace
-	 * (display only). replaced slug → replacing slug; empty for default options and "none" options.
+	 * Parts that stand in for other parts' shapes in the 3D preview (display only), replaced slug →
+	 * replacing slug: chosen variant parts without a model of their own, and custom pieces that replace
+	 * kit parts marked "Not printing" (a custom piece has no model). Empty when nothing is replaced.
 	 */
 	const standIns = $derived.by((): Record<string, string> => {
 		const model = ctx.view.model;
 		if (!model) return {};
 		const placed = new Set(model.placements.filter((p) => p.placed).map((p) => p.slug));
 		const inGlb = new Set(model.slugs);
-		return Object.fromEntries(
-			standInMap(
-				ctx.view.variantGroups,
-				ctx.view.variantChoices,
-				(s) => inGlb.has(s) && placed.has(s)
-			)
+		const hasGeometry = (s: string) => inGlb.has(s) && placed.has(s);
+		const out = customStandInMap(
+			ctx.view.customPieces,
+			ctx.view.skipped.filter((s) => !s.custom).map((s) => s.slug),
+			hasGeometry
 		);
+		// A variant stand-in already on a slug keeps it.
+		for (const [k, v] of standInMap(ctx.view.variantGroups, ctx.view.variantChoices, hasGeometry))
+			out.set(k, v);
+		return Object.fromEntries(out);
 	});
 	/** replacing slug → names of the parts whose shape it borrows, for the part sheet line. */
 	const borrowed = $derived.by((): Record<string, string[]> => {
@@ -185,7 +204,12 @@
 	/** Distinct colors of the visible parts, most used first: the swatches of "Share a picture". */
 	const pictureSwatches = $derived(swatchColors(live, colors));
 	const stats = $derived(filamentStats(live));
-	const part = $derived(live.allParts.find((p) => p.slug === selected) ?? null);
+	// A tap on a shape a custom piece stands in for selects that piece: it has no slot to move or lock
+	// (its color is set under Custom parts), so its sheet is a reduced one.
+	const part = $derived(
+		live.allParts.find((p) => p.slug === selected) ??
+			(selected && borrowed[selected] ? customStandInPart(live, selected) : null)
+	);
 	/**
 	 * A part set to "Not printing" is not drawn: selecting it must not dim the whole chair. One that
 	 * stands in for other parts' shapes is still drawn (as those shapes), so it highlights as usual.
@@ -313,7 +337,17 @@
 	const pickTokens: Record<string, number> = {};
 	let pickSeq = 0;
 
-	async function pickFilament(role: string, v: PickedFilament) {
+	/** The sentence of the newest refused pick, shown (and announced) at the picker; null when the last pick saved. */
+	let pickError = $state<string | null>(null);
+	/** Height of the pinned sentence: the swatches keep that much clear below it when scrolled to. */
+	let pickErrH = $state(0);
+	// A sentence belongs to the picker session it came from.
+	$effect(() => {
+		if (!picker) pickError = null;
+	});
+
+	/** Resolves to whether the save worked, so the picker can stop presenting a refused color. */
+	async function pickFilament(role: string, v: PickedFilament): Promise<boolean> {
 		const token = ++pickSeq;
 		pickTokens[role] = token;
 		optimistic = { ...optimistic, [role]: v };
@@ -322,10 +356,19 @@
 			live.filaments.find((f) => f.key === role),
 			live.filaments
 		)} is now ${v.name}, ${v.material}`;
-		// `act` re-fetches the view whether the save worked or not (a failure also shows its sentence),
-		// so by now the server's value is the truth: drop ours, unless a newer pick of this slot is in flight.
+		// `localAct` re-fetches the view whether the save worked or not, so by now the server's value is the
+		// truth: drop ours, unless a newer pick of this slot is in flight.
+		let ok: boolean;
 		try {
-			await ctx.act(() => updateFilament(ctx.id, role, v));
+			// Not `ctx.act`: a refusal is told once, by the pinned line at the picker, not also by the page banner.
+			const r = await localAct(ctx, () => updateFilament(ctx.id, role, v));
+			ok = r.ok;
+			// Only the newest pick of the slot may speak: a stale result must not overwrite a newer one.
+			if (pickTokens[role] === token) {
+				if (picker?.mode === 'edit' && picker.role === role) pickError = r.ok ? null : r.error;
+				// The picker was closed meanwhile: no line to show it in, so the page banner tells it.
+				else if (!r.ok) ctx.error = r.error;
+			}
 		} finally {
 			if (pickTokens[role] === token) {
 				delete pickTokens[role];
@@ -334,6 +377,7 @@
 				optimistic = next;
 			}
 		}
+		return ok;
 	}
 
 	async function addSlot(v: PickedFilament) {
@@ -432,6 +476,7 @@
 						onskip={skipPart}
 						onrestore={restorePart}
 						onclose={closePart}
+						oncolors={() => setTab('parts')}
 					/>
 				</div>
 			{/if}
@@ -455,11 +500,16 @@
 	<div class="panel" class:picking={picker !== null}>
 		<!-- Swatch picker (round 2): fills the panel while open, the rest of the panel is hidden (see .picking). -->
 		{#if picker?.mode === 'edit' && pickerSlot}
-			<div class="pickhost">
-				{#if ctx.error}
-					<!-- The page banner announces it, but it is scrolled out of sight while a phone is down in the picker. -->
-					<p class="banner bad pickerr" aria-hidden="true" data-testid="picker-error">
-						{ctx.error}
+			<div class="pickhost" style:--pickerr-h={pickError ? `${pickErrH}px` : '0px'}>
+				{#if pickError}
+					<!-- The one place a refused pick is shown and announced (no page banner); pinned in view on a phone. -->
+					<p
+						class="banner bad pickerr"
+						role="alert"
+						data-testid="picker-error"
+						bind:offsetHeight={pickErrH}
+					>
+						{pickError}
 					</p>
 				{/if}
 				<SwatchPicker
@@ -800,6 +850,14 @@
 	.pickerr {
 		margin: 0 0 var(--sp-3);
 		flex: none;
+	}
+	/* Phones: the refusal stays pinned right under the pinned stage while the grid scrolls beneath it. */
+	@media (max-width: 899px) {
+		.pickerr {
+			position: sticky;
+			top: calc(var(--stick, 0px) + var(--stageh) + var(--sp-4));
+			z-index: 5;
+		}
 	}
 	/* Phones: the card grows with its content and the page scrolls (no fixed height, nothing overflows it). */
 	.pickhost {
