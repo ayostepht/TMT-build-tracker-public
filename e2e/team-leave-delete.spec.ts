@@ -69,7 +69,7 @@ test('the sole owner hands over to another member and leaves', async ({ page, br
 		await expect(page.getByTestId('remove-member')).toHaveCount(1);
 		const open = page.getByTestId('leave-open');
 		await expect(open).toBeDisabled();
-		await page.getByTestId('leave-heir').selectOption({ label: 'Edie Editor (editor)' });
+		await page.getByTestId('leave-heir').selectOption({ label: 'Edie Editor (Editor)' });
 		await open.click();
 		await expect(page.getByTestId('leave-dialog')).toContainText('Edie Editor becomes an owner');
 		await page.getByTestId('leave-confirm').click();

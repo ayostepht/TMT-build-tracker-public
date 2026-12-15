@@ -34,7 +34,7 @@ async function handOff(page: Page, buildId: string) {
 	const r = await api(page, 'POST', `/api/builds/${buildId}/handoff`, {});
 	expect(r.status()).toBe(200);
 	await page.goto(`/builds/${buildId}`);
-	await expect(page.getByTestId('build-phase')).toHaveText('done');
+	await expect(page.getByTestId('build-phase')).toHaveText('Handed off');
 }
 
 /** A fresh owner with a team; returns the team page's URL. */
@@ -116,7 +116,7 @@ test('team page: the finished build sits in a closed group, the active one stays
 	// The finished card still opens its build.
 	await cardNamed(page, finished).getByRole('link', { name: finished, exact: true }).click();
 	await expect(page).toHaveURL(new RegExp(`/builds/${finishedId}$`));
-	await expect(page.getByTestId('build-phase')).toHaveText('done');
+	await expect(page.getByTestId('build-phase')).toHaveText('Handed off');
 });
 
 test('nav menu lists the active build only, and keeps All builds and New build', async ({
@@ -173,8 +173,8 @@ test('a part printed again brings the finished build back among the active ones'
 	await settled(page);
 	await expect(page.getByTestId('finished-builds')).toHaveCount(0);
 	await expect(cardNamed(page, finished)).toBeVisible();
-	await expect(cardNamed(page, finished)).toContainText('printing');
-	await expect(cardNamed(page, finished)).not.toContainText('done');
+	await expect(cardNamed(page, finished)).toContainText('Printing');
+	await expect(cardNamed(page, finished)).not.toContainText('Handed off');
 
 	const panel = await openMenu(page);
 	await expect(panel.getByRole('link', { name: new RegExp(finished) })).toBeVisible();
@@ -183,7 +183,7 @@ test('a part printed again brings the finished build back among the active ones'
 	await expect(page.getByTestId('builds-finished-label')).toHaveCount(0);
 
 	await page.goto(`/builds/${finishedId}`);
-	await expect(page.getByTestId('build-phase')).toHaveText('printing');
+	await expect(page.getByTestId('build-phase')).toHaveText('Printing');
 	await page.getByRole('link', { name: 'Activity', exact: true }).click();
 	await expect(page.locator('.activity')).toContainText('moved back to the printing phase');
 });
@@ -225,7 +225,7 @@ test('undoing a print log on a finished build moves it back to printing', async 
 	expect(undo.status()).toBe(200);
 
 	await page.goto(`/builds/${id}`);
-	await expect(page.getByTestId('build-phase')).toHaveText('printing');
+	await expect(page.getByTestId('build-phase')).toHaveText('Printing');
 	await page.getByRole('link', { name: 'Activity', exact: true }).click();
 	await expect(page.locator('.activity')).toContainText('moved back to the printing phase');
 	await page.goto(teamUrl);
