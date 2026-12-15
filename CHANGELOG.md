@@ -95,6 +95,7 @@ The hosted edition starts from the self-hosted 0.9.2 release and turns it into a
 
 ### Fixed
 
+- The 3D chair keeps your zoom and angle when you change a color, an option or a part's slot; it no longer jumps back to the whole chair. "Reset view" still frames the whole chair.
 - Save, Delete and Move buttons in build and draft Settings can't be pressed twice while they work, and the confirm dialogs for deleting or removing use the red button.
 - Viewers no longer see a "setup steps" button that leads nowhere, and members who can't delete a build are told that only an owner can.
 - Finish says "Ready to assemble" only once every part is printed; before that it reads "Parts for assembly".
