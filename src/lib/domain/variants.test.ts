@@ -137,6 +137,66 @@ describe('standInMap', () => {
 			['r2', 'n2']
 		]);
 	});
+	describe('with a Not printing replacing part (isSkipped)', () => {
+		const handle: VariantGroup = {
+			key: 'handle',
+			name: 'Handle',
+			defaultOption: 'multi',
+			options: [
+				{ key: 'multi', name: '', description: '', parts: ['push-grip', 'h1', 'h2', 'h3'] },
+				{ key: 'one', name: '', description: '', parts: ['push-grip', 'one-piece'] }
+			]
+		};
+		const choice = { handle: 'one' };
+		const skip =
+			(...slugs: string[]) =>
+			(s: string) =>
+				slugs.includes(s);
+		it('a skipped replacing part with its own model owns the replaced shapes', () => {
+			const m = standInMap([handle], choice, all, skip('one-piece'));
+			expect([...m]).toEqual([
+				['h1', 'one-piece'],
+				['h2', 'one-piece'],
+				['h3', 'one-piece']
+			]);
+		});
+		it('the same part not skipped maps nothing', () => {
+			expect(standInMap([handle], choice, all, skip()).size).toBe(0);
+			expect(standInMap([handle], choice, all).size).toBe(0);
+		});
+		it('a shared part is never an owner, skipped or not', () => {
+			const m = standInMap([handle], choice, all, skip('push-grip'));
+			expect(m.size).toBe(0);
+		});
+		it('an option with no parts still maps nothing when everything is skipped', () => {
+			expect(standInMap([accessory], { acc: 'none' }, all, () => true).size).toBe(0);
+		});
+		const two: VariantGroup = {
+			key: 'g',
+			name: '',
+			defaultOption: 'd',
+			options: [
+				{ key: 'd', name: '', description: '', parts: ['r1', 'r2', 'r3'] },
+				{ key: 'n', name: '', description: '', parts: ['n1', 'n2'] }
+			]
+		};
+		it('one printing and one skipped, both with models: the skipped one owns all', () => {
+			const m = standInMap([two], { g: 'n' }, all, skip('n2'));
+			expect([...m]).toEqual([
+				['r1', 'n2'],
+				['r2', 'n2'],
+				['r3', 'n2']
+			]);
+		});
+		it('one model-less and one skipped with a model: both own, spread in option order', () => {
+			const m = standInMap([two], { g: 'n' }, geoOf('r1', 'r2', 'r3', 'n2'), skip('n2'));
+			expect([...m]).toEqual([
+				['r1', 'n1'],
+				['r2', 'n2'],
+				['r3', 'n1']
+			]);
+		});
+	});
 	it('an unknown stored choice falls back to default', () => {
 		expect(standInMap([seat], { seat: 'bogus' }, none).size).toBe(0);
 	});

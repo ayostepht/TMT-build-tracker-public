@@ -173,7 +173,7 @@
 	const hidden = $derived(hiddenSlugs(live));
 	/**
 	 * Parts that stand in for other parts' shapes in the 3D preview (display only), replaced slug →
-	 * replacing slug: chosen variant parts without a model of their own, and custom pieces that replace
+	 * replacing slug: chosen variant parts without a model of their own or set to "Not printing", and custom pieces that replace
 	 * kit parts marked "Not printing" (a custom piece has no model). Empty when nothing is replaced.
 	 */
 	const standIns = $derived.by((): Record<string, string> => {
@@ -182,13 +182,17 @@
 		const placed = new Set(model.placements.filter((p) => p.placed).map((p) => p.slug));
 		const inGlb = new Set(model.slugs);
 		const hasGeometry = (s: string) => inGlb.has(s) && placed.has(s);
-		const out = customStandInMap(
-			ctx.view.customPieces,
-			ctx.view.skipped.filter((s) => !s.custom).map((s) => s.slug),
-			hasGeometry
-		);
-		// A variant stand-in already on a slug keeps it.
-		for (const [k, v] of standInMap(ctx.view.variantGroups, ctx.view.variantChoices, hasGeometry))
+		const skippedKit = ctx.view.skipped.filter((s) => !s.custom).map((s) => s.slug);
+		const out = customStandInMap(ctx.view.customPieces, skippedKit, hasGeometry);
+		// A variant stand-in already on a slug keeps it. A replacing part set to "Not printing" owns the
+		// replaced shapes even when it has a model of its own (its own mesh stays hidden).
+		const notPrinting = new Set(skippedKit);
+		for (const [k, v] of standInMap(
+			ctx.view.variantGroups,
+			ctx.view.variantChoices,
+			hasGeometry,
+			(s) => notPrinting.has(s)
+		))
 			out.set(k, v);
 		return Object.fromEntries(out);
 	});

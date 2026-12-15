@@ -62,10 +62,11 @@ export function validateChoices(
  * Stand-in parts (3D preview only).
  *
  * DISPLAY ONLY: when a build or design picks a non-default variant option whose
- * parts have no 3D geometry (e.g. the foaming bucket seat), the viewer draws the
- * replaced default parts' shapes in that place, in the replacing part's colour,
- * and a tap selects the replacing part. This holds even when the build marks the
- * replacing part as not printing: the shape stays in the chair. Nothing server-side, no printing, plates,
+ * parts have no 3D geometry (e.g. the foaming bucket seat), or the build marks a
+ * replacing part Not printing even though it has its own model (e.g. the one-piece
+ * push handle), the viewer draws the replaced default parts' shapes in that place,
+ * in the replacing part's colour, and a tap selects the replacing part. The shape
+ * stays in the chair. Nothing server-side, no printing, plates,
  * parts lists or accounting reads any of this. Parts are never re-oriented: the
  * viewer reuses the replaced part's own placed geometry as is (CLAUDE.md hard rule).
  */
@@ -107,26 +108,29 @@ export function replacementsOf(
 /**
  * replaced part slug → replacing part slug that stands in for it in the preview.
  *
- * A group contributes only when at least one replacing part has no geometry; if
- * every replacing part has its own, the real shapes are drawn and nothing maps.
- * Owners are the replacing parts without geometry (option order). Whether the
- * build prints an owner does not matter: a replacing part marked as not printing
- * still owns its stand-ins, so the replaced shapes keep being drawn instead of
- * leaving a gap (maintainer, 2026-12-13). Each replaced part that has geometry
- * maps to an owner: the first owner when there is one; with several owners the
- * replaced parts are spread in order (replaced[i] → owners[i % n]) so every
- * owner is reachable by tap. Replaced parts without geometry are left out.
+ * Owners of a group are its replacing parts that have no geometry OR that
+ * `isSkipped` reports as Not printing (option order; `isSkipped` defaults to
+ * "nothing skipped"). A model-less owner owns the replaced shapes whether or not
+ * it is printed (maintainer, 2026-12-13); a part with its own model owns them
+ * only while the build marks it Not printing (maintainer, 2026-12-15: the chair
+ * never shows a gap for a chosen option that has parts). When no replacing part
+ * is an owner (every one has a model and is printing) the real shapes are drawn
+ * and the group maps nothing. A part shared by both options is neither replacing
+ * nor replaced, so never an owner; an option with no parts maps nothing.
+ * Each replaced part that has geometry maps to an owner, spread in order
+ * (replaced[i] -> owners[i % n]) so every owner is reachable by tap. Replaced
+ * parts without geometry are left out.
  */
 export function standInMap(
 	groups: VariantGroup[],
 	choices: Record<string, string> | null | undefined,
-	hasGeometry: (slug: string) => boolean
+	hasGeometry: (slug: string) => boolean,
+	isSkipped: (slug: string) => boolean = () => false
 ): Map<string, string> {
 	const map = new Map<string, string>();
 	for (const r of replacementsOf(groups, choices)) {
-		const missing = r.replacing.filter((s) => !hasGeometry(s));
-		if (!missing.length) continue;
-		const owners = missing;
+		const owners = r.replacing.filter((s) => !hasGeometry(s) || isSkipped(s));
+		if (!owners.length) continue;
 		r.replaced
 			.filter((s) => hasGeometry(s))
 			.forEach((s, i) => {

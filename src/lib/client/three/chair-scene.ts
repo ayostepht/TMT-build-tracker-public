@@ -741,7 +741,9 @@ export class ChairScene {
 		for (const [s, list] of this.instances) {
 			const eff = effectiveSlug(this.standIns, s);
 			if (slug && eff !== slug) continue;
-			if (!slug && isMeshHidden(this.standIns, this.hidden, s)) continue;
+			// Hidden meshes never count, also when focusing: a Not printing part with a model of its own
+			// that stands in for other shapes must frame those shapes, not its invisible own mesh.
+			if (isMeshHidden(this.standIns, this.hidden, s)) continue;
 			for (const inst of list) for (const m of inst.meshes) box.expandByObject(m);
 		}
 		if (box.isEmpty() && !slug) box.setFromObject(this.hardware);
