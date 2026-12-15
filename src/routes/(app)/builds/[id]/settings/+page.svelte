@@ -10,6 +10,7 @@
 	import { getBuildCtx } from '#lib/components/build-context.svelte.ts';
 	import Swatch from '#lib/components/Swatch.svelte';
 	import MoveToChapter from '#lib/components/MoveToChapter.svelte';
+	import SpoolSuggestion from '#lib/components/SpoolSuggestion.svelte';
 	import DraftSettings from '#lib/components/build/DraftSettings.svelte';
 
 	const ctx = getBuildCtx();
@@ -138,6 +139,7 @@
 							})}
 					/></label
 				>
+				<SpoolSuggestion role={f.key} />
 			</div>
 		{/each}
 		<div>

@@ -29,6 +29,7 @@ import { plateSecondsOn } from './plate-time-on.ts';
 import { platePieces } from './plate-pieces.ts';
 import {
 	DEFAULT_HORIZON_MS,
+	REPRINT_UNKNOWN_AT,
 	type FilamentHold,
 	type IneligibleKind,
 	type PlanUnit,
@@ -304,6 +305,25 @@ interface Busy {
 	printerId: string | null;
 }
 
+/**
+ * Reprint priority: when a part of the unit is waiting for a reprint (status Reprint), when it failed (ms): the
+ * latest failed run of those parts (`createdAt`, else the run's date at 00:00 UTC), `REPRINT_UNKNOWN_AT` when no
+ * failed run is known (a status set by hand). undefined = the unit is not a reprint.
+ */
+export function reprintTime(view: BuildView, slugs: string[]): number | undefined {
+	const waiting = slugs.filter((s) => view.state[s]?.status === 'Reprint');
+	if (!waiting.length) return undefined;
+	let at: number | null = null;
+	for (const run of view.runs ?? []) {
+		if (run.result !== 'Failed') continue;
+		const hit = waiting.some((s) => run.partSlug === s || run.partSlugs?.includes(s));
+		if (!hit) continue;
+		const t = run.createdAt ?? Date.parse(`${run.date}T00:00:00Z`);
+		if (Number.isFinite(t) && (at == null || t > at)) at = t;
+	}
+	return at ?? REPRINT_UNKNOWN_AT;
+}
+
 export function planInputs(
 	view: BuildView,
 	printers: readonly PlanInputPrinter[],
@@ -435,6 +455,7 @@ export function planInputs(
 		const partName = pl.perPartRuns ? (u.parts[0]?.name ?? u.key) : null;
 
 		const fil = unitFilaments(view, u, pl, share, printers);
+		const reprintAt = reprintTime(view, slugs);
 
 		// the same plate cannot print twice at once: later runs follow the one on the printer
 		for (let r = 0; r < runsLeft; r++) {
@@ -505,6 +526,8 @@ export function planInputs(
 				...(pinPos != null ? { pinPos } : {}),
 				...(pinAfter ? { pinAfter } : {}),
 				...(busyHere && b ? { notBefore: b.until } : {}),
+				// only the next run of a unit waits for its reprint; later runs of a multi-run plate are plain
+				...(reprintAt != null && r === 0 ? { reprintAt } : {}),
 				filaments: fil,
 				order:
 					pl.number * 10000 +

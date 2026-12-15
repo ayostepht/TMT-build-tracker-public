@@ -191,6 +191,16 @@ describe('filamentBreakdown', () => {
 		const f = filamentBreakdown(v).find((x) => x.role === 'primary')!;
 		expect(f.haveG).toBe(100);
 		expect(f.shortG).toBeGreaterThan(0);
+		expect(f.notOnHand).toBe(false);
+	});
+	it('a colour marked Not on hand is flagged and never short', () => {
+		const v = makeView();
+		v.filaments = v.filaments.map((f) =>
+			f.key === 'primary' ? { ...f, spools: 0.1, notOnHand: true } : f
+		);
+		const f = filamentBreakdown(v).find((x) => x.role === 'primary')!;
+		expect(f.notOnHand).toBe(true);
+		expect(f.shortG).toBe(0);
 	});
 });
 

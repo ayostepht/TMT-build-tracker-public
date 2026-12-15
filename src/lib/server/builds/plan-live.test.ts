@@ -9,8 +9,9 @@ import type { Db, Tx } from '../db';
 import { dropTestDb } from '../db/testing';
 import { printers } from '../db/schema';
 import * as planner from '#lib/domain/planner.ts';
-import { assignPlanned } from './actions';
+import { assignPlanned, setPartStatus } from './actions';
 import { livePlannedPrinters } from './plan-live';
+import { nextUpByPrinter } from '../../components/landing/next-up.ts';
 import { clearPlanUnitsCache } from './plan-units';
 import { makeWorld, type World } from './plan-world.fixture';
 import { loadBuildView, loadBuildViewPinned } from './view';
@@ -108,6 +109,20 @@ describe('livePlannedPrinters and attachPlan', () => {
 		clearPlanUnitsCache();
 		expect((await livePlannedPrinters(w.db, 'org1')).size).toBe(0);
 		expect((await view(w.builds[0])).plates.every((p) => !p.plannedPrinterId)).toBe(true);
+	});
+
+	it("a plate waiting for a reprint is first in its printer's queue, and carries the plan rank", async () => {
+		const [b] = w.builds;
+		const last = (await view(b)).plates.at(-1)!;
+		await setPartStatus(w.db, b, 'owner', last.parts[0], { status: 'Reprint' });
+		clearPlanUnitsCache();
+		const v = await view(b);
+		const pl = v.plates.find((p) => p.number === last.number)!;
+		expect(pl.plannedPrinterId).toBeTruthy();
+		expect(pl.plannedRank).toBe(0);
+		expect(nextUpByPrinter(v).find((e) => e.printer === pl.plannedPrinterId)?.plate.number).toBe(
+			last.number
+		);
 	});
 
 	it('the pinned loader and { livePlan: false } never compute the plan; a pin still shows', async () => {

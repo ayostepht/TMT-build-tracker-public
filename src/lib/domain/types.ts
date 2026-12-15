@@ -44,9 +44,10 @@ export interface FilamentRole {
 	material: string; // e.g. "PETG", "TPU 95A"
 	hex: string;
 	tpu: boolean;
-	spools: number; // starting spools (kg, 1 kg each): the stock the build began with
+	spools: number; // starting spools (kg, 1 kg each): the stock the maker entered; new builds start at 0
 	/** Spools added after the start, oldest first; total stock = `spools` + their kg (`stockKg`). */
 	spoolAdds?: SpoolAddView[];
+	/** The kit's suggested spool count for this slot (a suggestion only; starting `spools` is 0). Design-only colors: 1. */
 	recommendedSpools: number;
 	/** "Not on hand": none of this filament available right now (planner skips prints that need it). */
 	notOnHand: boolean;
@@ -152,6 +153,8 @@ export interface Plate {
 	legacyRuns?: number;
 	/** The printer this plate is planned for (a label, not a command); null/absent = unplanned. A workspace printer id. */
 	plannedPrinterId?: string | null;
+	/** Where the live plan puts this plate in its printer's queue (0 = next); absent without a plan. What "Next up" reads. */
+	plannedRank?: number | null;
 	/** Phase 3: the planner may not move this assignment. */
 	plannedPinned?: boolean;
 	/** Manual move: order among the plates pinned by hand on `plannedPrinterId` (smaller prints first); absent on a plain pin. */

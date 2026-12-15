@@ -17,7 +17,7 @@ import type { BuildView, Plate, PlanPrinter } from '#lib/domain/types.ts';
 import { ApiError } from '../access';
 import { advisoryLock, first, type Db, type DbOrTx } from '../db';
 import { buildPlatePlans, printers } from '../db/schema';
-import { livePlannedPrinters } from './plan-live';
+import { livePlan } from './plan-live';
 
 export const MAX_PLAN_PLATES = 100;
 
@@ -203,15 +203,19 @@ export async function attachPlan(
 	if (!plates.length) return;
 	const [rows, plan] = await Promise.all([
 		ownRows(db, buildId, organizationId),
-		live ? livePlannedPrinters(live, organizationId) : undefined
+		live ? livePlan(live, organizationId) : undefined
 	]);
 	const matched = rows.length ? matchPlanRows(plates, rows) : new Map<number, PlanRow>();
-	const mine = plan?.get(buildId);
+	const mine = plan?.printers.get(buildId);
+	const ranks = plan?.ranks.get(buildId);
 	for (const p of plates) {
 		const row = matched.get(p.number);
 		if (row) {
 			p.plannedPrinterId = row.printerId;
 			p.plannedPinned = true;
+			// a pin and the live plan agree on the printer (the plan plans around pins): then the plan's place counts
+			const rank = mine?.get(p.number) === row.printerId ? ranks?.get(p.number) : undefined;
+			if (rank != null) p.plannedRank = rank;
 			if (row.pinPos != null) {
 				p.plannedPinPos = row.pinPos;
 				p.plannedPinAfter = row.pinAfter;
@@ -219,6 +223,8 @@ export async function attachPlan(
 		} else {
 			const id = mine?.get(p.number);
 			if (id) p.plannedPrinterId = id;
+			const rank = ranks?.get(p.number);
+			if (id && rank != null) p.plannedRank = rank;
 		}
 	}
 }
