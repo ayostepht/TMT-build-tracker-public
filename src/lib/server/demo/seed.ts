@@ -273,7 +273,7 @@ async function seedFinished(
 			date: day(Math.max(4, 22 - Math.floor(i * 0.75))),
 			result: 'Success',
 			// the plate's own estimate, so the summary's print time is a believable figure
-			hours: Math.round(((plate.manualEstSeconds ?? plate.estSeconds ?? 36_000) / 3600) * 10) / 10,
+			hours: Math.round(((plate.estSeconds ?? 36_000) / 3600) * 10) / 10,
 			printer
 		});
 	}
