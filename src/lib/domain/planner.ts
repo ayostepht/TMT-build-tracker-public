@@ -50,7 +50,7 @@
  * `PlanPrinter` for the workspace printer list of the view.
  */
 import { unitPrefMatches, listLabels, type PrefMatch, type PrinterPrefs } from './printer-prefs.ts';
-import { clockTime } from './format.ts';
+import { clockTime, weekdayShort } from './format.ts';
 import { clockIn, dayKeyIn, firstAttended, weekdayIn } from './schedule-windows.ts';
 
 export interface PlanSeconds {
@@ -778,6 +778,8 @@ function reasonFor(
 	const tz = p.tz ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
 	const show = (ms: number) =>
 		p.locale ? clockTime(ms, { timeZone: tz, locale: p.locale }) : clockIn(ms, tz);
+	const dayName = (ms: number) =>
+		p.locale ? weekdayShort(ms, { timeZone: tz, locale: p.locale }) : weekdayIn(ms, tz);
 	const done = show(end);
 	let fit: string;
 	if (!p.attend.length) {
@@ -789,7 +791,7 @@ function reasonFor(
 			const h = Number(clockIn(end, tz).slice(0, 2));
 			const part = h < 12 ? 'morning' : h < 17 ? 'afternoon' : 'evening';
 			const sameDay = dayKeyIn(end, tz) === dayKeyIn(now, tz);
-			fit = `fits ${sameDay ? `this ${part}` : `${weekdayIn(end, tz)} ${part}`}: done ${done}`;
+			fit = `fits ${sameDay ? `this ${part}` : `${dayName(end)} ${part}`}: done ${done}`;
 		} else if (Number.isFinite(next)) {
 			const idleH = (next - free) / 3600_000;
 			const back = show(next);
@@ -811,7 +813,7 @@ function reasonFor(
 		const e = extra.elsewhere;
 		const same = dayKeyIn(e.at, tz) === dayKeyIn(now, tz);
 		bits.push(
-			`on ${p.name}: ${e.name} preferred but busy until ${same ? '' : `${weekdayIn(e.at, tz)} `}${show(e.at)}`
+			`on ${p.name}: ${e.name} preferred but busy until ${same ? '' : `${dayName(e.at)} `}${show(e.at)}`
 		);
 	}
 	bits.push(fit);

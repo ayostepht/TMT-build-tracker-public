@@ -22,6 +22,7 @@
 		msAt,
 		queueBlocks
 	} from './plan-move-ui.ts';
+	import { viewerLocale } from './plan-view.ts';
 	import PlanDragGhost from './PlanDragGhost.svelte';
 	import { createBlockDrag, type DropTarget, type Held } from './plan-drag.svelte.ts';
 
@@ -77,7 +78,7 @@
 	const trackW = $derived(Math.max(fit, ((to - from) / 3_600_000) * pph));
 	/** A label is dropped when the next one is closer than its own width (the partial first day). */
 	const ticks = $derived.by(() => {
-		const all = axisTicks(from, to, zoom, tz, pph);
+		const all = axisTicks(from, to, zoom, tz, pph, viewerLocale());
 		return all.map((t, i) => {
 			if (!t.label || !t.major) return t;
 			const nxt = all.slice(i + 1).find((o) => o.label);

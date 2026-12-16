@@ -1444,9 +1444,12 @@
 		margin: 0;
 		padding: 0;
 		display: grid;
+		/* minmax(0, 1fr): an auto column would grow to the widest select and push the card wider */
+		grid-template-columns: minmax(0, 1fr);
 		gap: var(--sp-4);
 	}
 	.custom-list li {
+		min-width: 0;
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
@@ -1483,13 +1486,16 @@
 	}
 	.cl-color {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		gap: var(--sp-1);
 		min-width: 0;
+		max-width: 100%;
 	}
 	.cl-pick {
 		display: flex;
 		align-items: center;
 		gap: var(--sp-3);
+		min-width: 0;
 	}
 	.cl-dot {
 		width: 14px;
@@ -1499,6 +1505,7 @@
 		flex: none;
 	}
 	.cl-color select {
+		flex: 0 1 auto;
 		min-width: 0;
 		max-width: 100%;
 		padding: 5px var(--sp-4);

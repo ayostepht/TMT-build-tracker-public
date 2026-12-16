@@ -1,5 +1,5 @@
 import { expect, test } from './fixtures';
-import { ownerWithBuild } from './helpers';
+import { ownerWithBuild, shot } from './helpers';
 import type { Page } from '@playwright/test';
 
 // Print planner: the timeline on the Plan view. A Gantt chart on a wide screen, a day-by-day agenda on a
@@ -49,6 +49,7 @@ test('wide screen: a Gantt chart with zoom buttons; a block opens its details an
 	await expect(page.getByTestId('plan-tl-gantt')).toBeVisible();
 	await expect(page.getByTestId('plan-tl-block').first()).toBeVisible();
 	await expect(page.getByTestId('plan-tl-list')).toBeAttached();
+	await shot(page.getByTestId('plan-tl-gantt'), 'plan-timeline-axis');
 
 	for (const z of ['day', 'week', 'build']) await page.getByTestId(`plan-tl-zoom-${z}`).click();
 	await expect(page.getByTestId('plan-tl-zoom-build')).toHaveAttribute('aria-pressed', 'true');

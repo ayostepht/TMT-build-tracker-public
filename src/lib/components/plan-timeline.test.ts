@@ -94,6 +94,16 @@ describe('scale and layout', () => {
 });
 
 describe('axis ticks', () => {
+	it('words the axis in the locale it is given and keeps the old wording without one', () => {
+		const to = NOW + 8 * 86400_000;
+		const de = axisTicks(NOW, to, 'build', TZ, 1, 'de-DE');
+		expect(de.filter((t) => t.label).map((t) => t.label)).toEqual([
+			'Di., 8. Dez.',
+			'Mo., 14. Dez.'
+		]);
+		const none = axisTicks(NOW, to, 'build', TZ, 1);
+		expect(none.filter((t) => t.label).map((t) => t.label)).toEqual(['Tue 8 Dec', 'Mon 14 Dec']);
+	});
 	it('day zoom has 3-hour ticks, week zoom day labels, the whole build Mondays', () => {
 		const to = NOW + 8 * 86400_000;
 		const day = axisTicks(NOW, NOW + 2 * 86400_000, 'day', TZ, 44);
