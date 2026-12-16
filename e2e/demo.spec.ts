@@ -1,5 +1,5 @@
 import { expect, test } from './fixtures';
-import { openNav, shot, SHOTS_ON } from './helpers';
+import { openNav, openPlanSettings, shot, SHOTS_ON } from './helpers';
 import { withE2eDb } from './db';
 import type { Page } from '@playwright/test';
 
@@ -248,4 +248,197 @@ test('a demo may browse the gallery and copy a design, but never share one', asy
 	} finally {
 		await withE2eDb((sql) => sql`delete from color_designs where id = ${other.id}`);
 	}
+});
+
+// The refreshed sample: two sample printers with hours, a plan across both, filament on hand with one
+// color short, a saved custom part, and a second, finished build with its hand-off filled in.
+
+const demoOrigin = (page: Page) => ({ origin: new URL(page.url()).origin });
+
+/** The demo's own workspace id and its finished build id, read from the database. */
+async function demoWorkspace(buildId: string) {
+	return withE2eDb(async (sql) => {
+		const [ws] = await sql<{ org: string }[]>`
+			select organization_id as org from builds where id = ${buildId}`;
+		const [fin] = await sql<{ id: string }[]>`
+			select id from builds where organization_id = ${ws.org} and name = 'Finished sample chair'`;
+		return { org: ws.org, finishedId: fin.id };
+	});
+}
+
+test('the demo plans across two sample printers, failed plate first as a reprint, and filament is partly short', async ({
+	page
+}) => {
+	test.setTimeout(120_000);
+	const buildId = await startDemo(page);
+	await page.setViewportSize({ width: 1440, height: 900 });
+	await settled(page);
+
+	// Print page: the Plan view is offered and has plates on both printers
+	await page.getByTestId('print-view-plan').click();
+	await expect(page.getByTestId('plan-view')).toBeVisible();
+	const lanes = page.getByTestId('plan-printer');
+	await expect(lanes).toHaveCount(2);
+	await expect(lanes.filter({ hasText: 'Printer 1' })).toHaveCount(1);
+	await expect(lanes.filter({ hasText: 'Printer 2' })).toHaveCount(1);
+	for (const lane of await lanes.all())
+		await expect(lane.getByTestId('plan-row').first()).toBeVisible();
+	// The timeline (the default), and its text list, carry plates for both printers too
+	await expect(page.getByTestId('plan-timeline')).toBeVisible();
+	await expect(page.getByTestId('plan-tl-block').first()).toBeVisible();
+
+	// the failed plate (every part waiting for a reprint) is the first thing planned
+	const view = (await (await page.request.get(`/api/builds/${buildId}/view`)).json()) as {
+		plates: { number: number; parts: string[] }[];
+		state: Record<string, { status?: string }>;
+	};
+	const failed = view.plates.find(
+		(p) => p.parts.length > 0 && p.parts.every((s) => view.state[s]?.status === 'Reprint')
+	);
+	expect(failed, 'a plate waiting for a reprint').toBeTruthy();
+	await expect(page.getByTestId('plan-tl-list').locator('li').first()).toContainText(
+		`Plate ${failed!.number}`
+	);
+	await expect(
+		page.locator(`[data-testid="plan-row"][data-plate="${failed!.number}"]`).first()
+	).toContainText(/now to/);
+
+	// the calendar of printer hours is in Plan settings, with the demo note on the read-only tabs
+	await openPlanSettings(page, 'hours');
+	await expect(page.getByTestId('plan-calendar')).toBeVisible();
+	for (const tab of ['hours', 'printers', 'builds'] as const) {
+		await openPlanSettings(page, tab);
+		await expect(page.getByTestId('plan-demo-note')).toContainText(
+			'This is not available in the demo'
+		);
+	}
+	await page.getByTestId('plan-settings-done').click();
+	await shots(page, 'demo-plan');
+
+	// Overview: filament on hand, most colors covered and one short; deliver-by is a readable date
+	await page.goto(`/builds/${buildId}`);
+	await settled(page);
+	const tiles = page.getByTestId('filament-tile');
+	await expect(tiles.filter({ hasText: /\bshort\b/ })).toHaveCount(1);
+	await expect(tiles.filter({ hasText: /\bspare\b/ }).first()).toBeVisible();
+	await expect(page.getByTestId('deliver-by')).toContainText(/Deliver by \w{3} \d{1,2} \w{3}/);
+	await expect(page.getByTestId('deliver-by')).not.toContainText(/\d{4}-\d{2}-\d{2}/);
+	await shots(page, 'demo-overview');
+
+	// the plan overview on the workspace page shows the reprint and the next plates per printer
+	await page.goto('/workspace');
+	await settled(page);
+	await expect(page.locator('main')).toContainText('Reprint');
+	await expect(page.locator('main')).toContainText(/Next on Printer 1/);
+	await expect(page.locator('main')).toContainText(/Next on Printer 2/);
+});
+
+test('the Plan page fits a phone', async ({ page }) => {
+	test.setTimeout(90_000);
+	await startDemo(page);
+	for (const width of [390, 360]) {
+		await page.setViewportSize({ width, height: 844 });
+		await page.getByTestId('print-view-plan').click();
+		await expect(page.getByTestId('plan-view')).toBeVisible();
+		// on a phone the text list is tucked under "List view"; the timeline carries the plates
+		await expect(page.getByTestId('plan-timeline')).toBeVisible();
+		const over = await page.evaluate(
+			() => document.documentElement.scrollWidth - document.documentElement.clientWidth
+		);
+		expect(over, `horizontal overflow at ${width}px`).toBeLessThanOrEqual(1);
+	}
+});
+
+test('the demo has a saved custom part, a finished build with its hand-off, and no way to make a team', async ({
+	page
+}) => {
+	test.setTimeout(120_000);
+	const buildId = await startDemo(page);
+	const { org, finishedId } = await demoWorkspace(buildId);
+	const lib = await page.request.get(`/api/custom-library?organizationId=${org}`);
+	expect(lib.status()).toBe(200);
+	const pieces = ((await lib.json()) as { pieces: { name: string }[] }).pieces;
+	expect(pieces.map((p) => p.name)).toEqual(['Cup holder']);
+
+	// the second build: finished, with the hand-off and a summary
+	await page.goto('/workspace');
+	await settled(page);
+	await expect(page.locator('main')).toContainText('Finished (1)');
+	await expect(page.locator('main')).not.toContainText(/\b\d{4}-\d{2}-\d{2}\b/);
+	await page.goto(`/builds/${finishedId}/finish#handoff`);
+	await settled(page);
+	await expect(page.getByTestId('build-phase')).toHaveText('Handed off');
+	await expect(page.getByLabel('Recipient name')).toHaveValue('Sample recipient');
+	await expect(page.getByLabel('Location')).toHaveValue('Sample location');
+	await expect(page.getByLabel('Notes (fitting, adjustments, follow-up)')).toHaveValue(
+		/spare set of bolts/
+	);
+	await page.getByTestId('open-summary').click();
+	await expect(page).toHaveURL(/\/summary$/);
+	await expect(page.locator('main')).toContainText('Finished sample chair');
+	await expect(page.locator('main')).toContainText('Sample recipient');
+	await expect(page.locator('main')).toContainText('Sample location');
+	await shots(page, 'demo-summary');
+
+	// teams: the card says it is not available instead of offering the create-team form
+	await page.goto('/workspace');
+	await settled(page);
+	await expect(page.getByTestId('teams-demo-note')).toContainText(
+		'This is not available in the demo'
+	);
+	await expect(page.getByRole('link', { name: 'Create a team' })).toHaveCount(0);
+	await page.goto('/onboarding');
+	await settled(page);
+	await expect(page.locator('main')).toContainText('This is not available in the demo');
+	await expect(page.getByRole('button', { name: /create/i })).toHaveCount(0);
+	await expect(page.locator('main form')).toHaveCount(0);
+});
+
+test('a demo cannot add or change printers or the build order, but may move a plate on the plan', async ({
+	page
+}) => {
+	test.setTimeout(120_000);
+	const buildId = await startDemo(page);
+	const headers = demoOrigin(page);
+	const { org } = await demoWorkspace(buildId);
+	await page.goto(`/builds/${buildId}/print`);
+	await settled(page);
+	await page.getByTestId('print-view-plan').click();
+	await expect(page.getByTestId('plan-printer').first()).toBeVisible();
+	const printerIds = await page
+		.getByTestId('plan-printer')
+		.evaluateAll((els) => els.map((e) => e.getAttribute('data-printer') ?? ''));
+	expect(printerIds).toHaveLength(2);
+
+	// refused: a new printer, an edit of a sample printer, and a new build order
+	const create = await page.request.post('/api/printers', {
+		data: { organizationId: org, name: 'Printer 3', kind: 'manual' },
+		headers
+	});
+	expect(create.status()).toBe(403);
+	const edit = await page.request.patch(`/api/printers/${printerIds[0]}`, {
+		data: { name: 'Renamed' },
+		headers
+	});
+	expect(edit.status()).toBe(403);
+	const order = await page.request.put(`/api/workspaces/${org}/plan-order`, {
+		data: { order: [buildId] },
+		headers
+	});
+	expect(order.status()).toBe(403);
+	await withE2eDb(async (sql) => {
+		const rows = await sql`select name from printers where organization_id = ${org} order by name`;
+		expect(rows.map((r) => r.name)).toEqual(['Printer 1', 'Printer 2']);
+	});
+
+	// allowed: pin a waiting plate to the other printer
+	const row = page.getByTestId('plan-printer').first().getByTestId('plan-row').first();
+	const plate = Number(await row.getAttribute('data-plate'));
+	const lane = await page.getByTestId('plan-printer').first().getAttribute('data-printer');
+	const target = printerIds.find((id) => id !== lane)!;
+	const move = await page.request.post(`/api/builds/${buildId}/plan/move`, {
+		data: { plate, printerId: target, confirm: true },
+		headers
+	});
+	expect(move.status()).toBe(200);
 });
