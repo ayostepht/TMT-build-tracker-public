@@ -22,7 +22,8 @@
 		exceptJobId,
 		unlogged: given,
 		testid,
-		linked = false
+		linked = false,
+		line = false
 	}: {
 		jobs?: PrinterJobView[];
 		buildId?: string;
@@ -39,6 +40,12 @@
 		testid: string;
 		/** The job is already linked: the sentence says "Log it" instead of "Log it first". */
 		linked?: boolean;
+		/**
+		 * A ruled line for a printer's card on the Printers page: a "Not logged" state word, the
+		 * sentence and the pill on a tinted row, no box and no coloured edge. Place it as a direct
+		 * child of the `.ds-rules` card.
+		 */
+		line?: boolean;
 	} = $props();
 
 	const all = $derived(
@@ -62,7 +69,25 @@
 	}
 </script>
 
-{#if unlogged}
+{#if unlogged && line}
+	<div class="ds-rules__row ul-line" data-testid={testid}>
+		<div class="ul-main">
+			<span class="ds-state ds-state--warn">Not logged</span>
+			<span>
+				{note}
+				{linked
+					? 'Log it so its time and filament count.'
+					: 'Log it first so its time and filament count.'}
+			</span>
+		</div>
+		<a
+			class="pill-link"
+			href={resolve('/(app)/builds/[id]', { id: unlogged.buildId ?? buildId ?? '' })}
+			data-testid="{testid}-open"
+			onclick={showLog}>Open print log</a
+		>
+	</div>
+{:else if unlogged}
 	<p class="unlogged" data-testid={testid}>
 		{note}
 		{linked
@@ -78,6 +103,21 @@
 {/if}
 
 <style>
+	.ul-line {
+		justify-content: space-between;
+		flex-wrap: wrap;
+		padding-block: var(--sp-3);
+		padding-right: var(--sp-4);
+		background: color-mix(in srgb, var(--warn-soft) 55%, var(--card));
+	}
+	.ul-main {
+		display: grid;
+		gap: 2px;
+		min-width: 0;
+		flex: 1 1 9rem;
+		font-size: var(--fs-sm);
+		overflow-wrap: anywhere;
+	}
 	.unlogged {
 		margin: 0;
 		padding: var(--sp-4) var(--sp-5);

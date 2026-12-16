@@ -272,7 +272,8 @@ test('the team tab bar fits at 360px, and scrolls with no page overflow at 320px
 		await page.goto(chapterUrl);
 		await settled(page);
 		const nav = page.getByRole('navigation', { name: 'Team sections' });
-		await expect(nav.getByRole('link', { name: 'Integrations' })).toBeVisible();
+		// Four tabs (the Integrations tab was merged into Printers).
+		await expect(nav.getByRole('link')).toHaveText(['Builds', 'Members', 'Printers', 'Stats']);
 		const m = await page.evaluate(() => {
 			const n = document.querySelector('nav[aria-label="Team sections"]') as HTMLElement;
 			const last = n.querySelector('a:last-child') as HTMLElement;

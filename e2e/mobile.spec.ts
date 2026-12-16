@@ -145,10 +145,23 @@ for (const width of [360, 390]) {
 }
 
 for (const width of [360, 390]) {
-	test(`Integrations and Printers pages do not scroll sideways at ${width}px`, async ({ page }) => {
+	test(`the Printers pages (list, add, one printer) do not scroll sideways at ${width}px`, async ({
+		page
+	}) => {
 		await page.setViewportSize({ width, height: 800 });
-		const { chapterUrl } = await ownerWithBuild(page, `mobileint${width}`);
-		for (const path of ['integrations', 'printers']) {
+		const { chapterUrl, buildId } = await ownerWithBuild(page, `mobileint${width}`);
+		const org = (
+			(await (await page.request.get(`/api/builds/${buildId}/printer-jobs`)).json()) as {
+				organizationId: string;
+			}
+		).organizationId;
+		const made = await page.request.post('/api/printers', {
+			data: { organizationId: org, name: 'Wide printer', kind: 'manual' },
+			headers: { origin: new URL(page.url()).origin }
+		});
+		expect(made.ok()).toBe(true);
+		const id = ((await made.json()) as { printer: { id: string } }).printer.id;
+		for (const path of ['printers', 'printers/new', `printers/${id}`]) {
 			await page.goto(`${chapterUrl}/${path}`);
 			await page.waitForLoadState('networkidle');
 			const m = await sideways(page);

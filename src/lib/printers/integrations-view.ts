@@ -1,5 +1,5 @@
 /**
- * Pure view logic for the Integrations page: how the options are grouped into chooser rows, the
+ * Pure view logic for adding and editing printers (the add page and a printer's connection sheet): how the options are grouped into chooser rows, the
  * "Experimental" tag, and the one-line connection label of a saved printer. No Svelte, no Node, so
  * the rendering rules can be unit-tested.
  */

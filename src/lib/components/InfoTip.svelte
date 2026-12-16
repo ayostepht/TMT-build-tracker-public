@@ -83,6 +83,12 @@
 		};
 		const key = (e: KeyboardEvent) => {
 			if (e.key === 'Escape') {
+				// Inside a native <dialog>, Escape would also fire its cancel and close the sheet:
+				// this press only closes the tip, the next one closes the sheet.
+				if (btn?.closest('dialog')) {
+					e.preventDefault();
+					e.stopPropagation();
+				}
 				hide();
 				skipFocus = document.activeElement !== btn;
 				btn?.focus();
@@ -90,12 +96,12 @@
 		};
 		const move = () => place();
 		document.addEventListener('pointerdown', away, true);
-		document.addEventListener('keydown', key);
+		document.addEventListener('keydown', key, true);
 		window.addEventListener('resize', move);
 		window.addEventListener('scroll', move, true);
 		return () => {
 			document.removeEventListener('pointerdown', away, true);
-			document.removeEventListener('keydown', key);
+			document.removeEventListener('keydown', key, true);
 			window.removeEventListener('resize', move);
 			window.removeEventListener('scroll', move, true);
 		};

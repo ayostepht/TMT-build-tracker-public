@@ -54,7 +54,7 @@
 	/** Why Continue is blocked on this step, or '' (it is not). */
 	const blocker = $derived(
 		step === 4 && needsPrinter
-			? "Choose a MakeGood profile or your printer above to continue: the export needs a bed size and filament slots. Add a printer on the Integrations page if it isn't listed."
+			? "Choose a MakeGood profile or your printer above to continue: the export needs a bed size and filament slots. Add a printer on the Printers page if it isn't listed."
 			: ''
 	);
 

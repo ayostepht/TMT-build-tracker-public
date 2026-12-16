@@ -322,12 +322,12 @@ test('navigation: Builds menu, back to the build on phones, chapter tabs', async
 	// Chapter page tabs.
 	await page.goto(chapterUrl);
 	const ct = page.getByRole('navigation', { name: 'Team sections' });
-	for (const t of ['Builds', 'Members', 'Printers', 'Integrations'])
+	for (const t of ['Builds', 'Members', 'Printers', 'Stats'])
 		await expect(ct.getByRole('link', { name: t, exact: true })).toBeVisible();
-	await ct.getByRole('link', { name: 'Integrations' }).click();
-	await expect(page.getByTestId('integrations-printers')).toBeVisible();
+	await expect(ct.getByRole('link', { name: 'Integrations' })).toHaveCount(0);
 	await ct.getByRole('link', { name: 'Printers' }).click();
-	await expect(page.getByTestId('printers-manage').first()).toBeVisible();
+	await expect(page.getByTestId('autolog-section')).toBeVisible();
+	await expect(page.getByTestId('add-printer')).toBeVisible();
 	await ct.getByRole('link', { name: 'Members' }).click();
 	await expect(page.getByRole('heading', { name: 'Invite', exact: true })).toBeVisible();
 });

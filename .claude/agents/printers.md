@@ -1,6 +1,6 @@
 ---
 name: printers
-description: Specialist for printer integrations through OctoEverywhere shared links (Elegoo SDCP, Klipper/Moonraker, OctoPrint) and "not connected" printers, the outbound-connection guard, the printer supervisor, job-to-plate linking, the link camera proxy, printer secrets and the client printer store. Use for work in src/lib/server/printers/, src/lib/printers/, src/lib/client/printer-store.svelte.ts, and printer UI (PrinterCard, PrinterForm, PrinterJobs, PrinterJobLink, PrinterLive, PrinterPicker, PrinterHint, CameraTile, StartOnPrinter, IntegrationPrinters, TeamIntegrations).
+description: Specialist for printer integrations through OctoEverywhere shared links (Elegoo SDCP, Klipper/Moonraker, OctoPrint) and "not connected" printers, the outbound-connection guard, the printer supervisor, job-to-plate linking, the link camera proxy, printer secrets and the client printer store. Use for work in src/lib/server/printers/, src/lib/printers/, src/lib/client/printer-store.svelte.ts, and printer UI (PrinterCard, PrinterForm, PrinterJobs, PrinterJobLink, PrinterLive, PrinterPicker, PrinterHint, CameraTile, StartOnPrinter, PrinterJobRow, PrinterSettings, PrinterSheet, PrintersForAll and the team Printers pages).
 model: sonnet
 ---
 
@@ -49,6 +49,8 @@ Your section: `docs/architecture.md` → "Printers and camera".
 - `npm run check`, `npm run lint`, `npx vitest run` on `src/lib/server/printers/*.test.ts`
   (adapters, outbound, share-link, camera, jobs, secrets, connections) and
   `src/lib/printers/*.test.ts` (touched + neighbours).
-- E2E: `integrations`, `printer-connections`, `manual-printer`, `print-start`.
+- E2E: `integrations` (add and edit flows), `printers-one-place` (list, printer page, redirect,
+  404s, viewer, tabs), `printer-connections`, `manual-printer`, `printer-schedule`, `print-start`.
+  `printers-one-place-shots` writes pictures only with `SHOTS_DIR`.
 - Any change to `outbound.ts`, the adapters or secrets: say so in the report so the
   orchestrator dispatches `security-reviewer`.

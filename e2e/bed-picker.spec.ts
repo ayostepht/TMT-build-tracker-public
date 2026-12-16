@@ -43,7 +43,7 @@ test('Setup Files step and Files tab picker: bed presets, light and dark, phone 
 	await expect(page.getByTestId('arrange-bed-panel')).toHaveCount(0);
 });
 
-test('the picker has no inline add form: a line leads to the workspace Integrations page', async ({
+test('the picker has no inline add form: a line leads to the add-a-printer page', async ({
 	page
 }) => {
 	test.setTimeout(120_000);
@@ -56,9 +56,9 @@ test('the picker has no inline add form: a line leads to the workspace Integrati
 	await expect(sel.locator('option')).toHaveText(['No printers added yet']);
 	await expect(page.getByTestId('new-printer-dialog')).toHaveCount(0);
 	const hint = page.getByTestId('add-printer-hint');
-	await expect(hint).toContainText('Add a printer on the Integrations page');
+	await expect(hint).toContainText('Add a printer');
 	expect(await noOverflow(page)).toBeLessThanOrEqual(0);
 	await hint.getByRole('link').click();
-	await expect(page).toHaveURL(/\/teams\/[^/]+\/integrations$/);
-	await expect(page.getByTestId('add-printer')).toBeVisible();
+	await expect(page).toHaveURL(/\/teams\/[^/]+\/printers\/new$/);
+	await expect(page.getByTestId('printer-chooser')).toBeVisible();
 });
