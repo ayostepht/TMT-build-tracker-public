@@ -5,8 +5,8 @@
 
 	let { data, children }: LayoutProps = $props();
 
-	// Five tabs need ~390 px; a narrower phone scrolls the bar inside itself, so show a fade at the
-	// edge that still has tabs behind it (same cue as the build's tab bar).
+	// Four or five tabs (no Members in a personal workspace) can outgrow a narrow phone, which
+	// scrolls the bar inside itself, so show a fade at the edge that still has tabs behind it (same cue as the build's tab bar).
 	let nav: HTMLElement | undefined = $state();
 	let fadeStart = $state(false);
 	let fadeEnd = $state(false);
@@ -36,9 +36,13 @@
 			? []
 			: [{ label: 'Members', href: resolve('/(app)/teams/[slug]/members', { slug }) }]),
 		{ label: 'Printers', href: resolve('/(app)/teams/[slug]/printers', { slug }) },
-		{ label: 'Stats', href: resolve('/(app)/teams/[slug]/stats', { slug }) },
-		{ label: 'Integrations', href: resolve('/(app)/teams/[slug]/integrations', { slug }) }
+		{ label: 'Stats', href: resolve('/(app)/teams/[slug]/stats', { slug }) }
 	]);
+	// Builds is current only on its own path; Printers also on its sub-pages (one printer, add).
+	const isCurrent = (href: string) => {
+		const path = page.url.pathname;
+		return path === href || (href.endsWith('/printers') && path.startsWith(href + '/'));
+	};
 </script>
 
 <svelte:head><title>{data.team.name} · TMT Build Tracker</title></svelte:head>
@@ -56,15 +60,14 @@
 		onscroll={measure}
 	>
 		{#each tabs as t (t.href)}
-			<a href={t.href} aria-current={page.url.pathname === t.href ? 'page' : undefined}>{t.label}</a
-			>
+			<a href={t.href} aria-current={isCurrent(t.href) ? 'page' : undefined}>{t.label}</a>
 		{/each}
 	</nav>
 	{@render children()}
 </section>
 
 <style>
-	/* 360-400 px phones: tighter tabs so all five fit without scrolling. */
+	/* 360-400 px phones: tighter tabs so all four or five fit without scrolling. */
 	@media (max-width: 400px) {
 		.team-tabs {
 			gap: 0;

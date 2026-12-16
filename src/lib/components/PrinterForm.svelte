@@ -21,7 +21,7 @@
 
 	/**
 	 * Add or edit a printer. Secret fields are write-only: blank keeps the stored value.
-	 * With `option` (the Integrations page) the form is that one connection option: only its fields,
+	 * With `option` (the printer's page and the add flow) the form is that one connection option: only its fields,
 	 * its setup steps above them, no printer-type select. Without it (the plate picker's inline
 	 * "New printer") it is the general form with a type select. `typeChoices` (OctoEverywhere only)
 	 * adds a "Printer type" select that calls `ontype` with the chosen option's key.
@@ -37,6 +37,7 @@
 		switchChoices = [],
 		typeChoices = [],
 		ontype,
+		flat = false,
 		ondone,
 		oncancel
 	}: {
@@ -46,7 +47,10 @@
 		switchChoices?: ConnectionOptionView[];
 		typeChoices?: { key: string; label: string }[];
 		ontype?: (key: string) => void;
-		ondone: () => void;
+		/** Inside a sheet: no card chrome and no heading (the sheet has its own title). */
+		flat?: boolean;
+		/** Saved: the printer the server created (add only). */
+		ondone: (saved?: PrinterPublic) => void;
 		oncancel: () => void;
 	} = $props();
 
@@ -152,9 +156,10 @@
 		busy = true;
 		error = '';
 		try {
+			let saved: PrinterPublic | undefined;
 			if (printer) await updatePrinter(printer.id, payload());
-			else await addPrinter(org, payload());
-			ondone();
+			else saved = (await addPrinter(org, payload())).printer;
+			ondone(saved);
 		} catch (err) {
 			error = err instanceof Error ? err.message : 'Could not save';
 		} finally {
@@ -191,8 +196,8 @@
 
 <!-- External guide links only (the repository on GitHub): nothing to resolve. -->
 <!-- eslint-disable svelte/no-navigation-without-resolve -->
-<form class="card pf" onsubmit={save} data-testid="printer-form">
-	<h3>{printer ? `Edit ${printer.name}` : 'Add a printer'}</h3>
+<form class="pf" class:card={!flat} class:pf-flat={flat} onsubmit={save} data-testid="printer-form">
+	{#if !flat}<h3>{printer ? `Edit ${printer.name}` : 'Add a printer'}</h3>{/if}
 	{#if printer && baseOption && switchChoices.length}
 		<div class="pf-type" data-testid="pf-type">
 			<p class="pf-type-now">
@@ -445,6 +450,12 @@
 </form>
 
 <style>
+	/* In a sheet or on the add page: the form is the content, not a card in a card. */
+	.pf-flat {
+		display: grid;
+		gap: var(--sp-6);
+		min-width: 0;
+	}
 	.pf :global(.form-grid) {
 		align-items: start;
 	}

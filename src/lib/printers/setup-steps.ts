@@ -1,5 +1,5 @@
 /**
- * Maker-facing text for the Integrations page: a one-line description and the short numbered
+ * Maker-facing text for adding a printer (the Printers pages): a one-line description and the short numbered
  * "How to set it up" for every connection option. Browser-safe, no Node
  * imports. The facts come from the form hints, `PRINTER_KIND_INFO`, the adapters and
  * `docs/guides/printers.md`; where a printer's exact menu path is not known the step says what to

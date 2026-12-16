@@ -7,7 +7,7 @@ import { member, organization } from '#lib/server/db/schema.ts';
 import { isPersonalMetadata } from '#lib/server/teams.ts';
 import type { LayoutServerLoad } from './$types';
 
-/** Workspace header data shared by the chapter tabs (Builds, Members, Printers, Integrations). */
+/** Workspace header data shared by the chapter tabs (Builds, Members, Printers, Stats). */
 export const load: LayoutServerLoad = async ({ params, locals, request }) => {
 	// Signed out (e.g. the reload right after sign-out): same as the (app) layout.
 	if (!locals.user) redirect(303, '/login');

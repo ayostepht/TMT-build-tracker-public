@@ -33,8 +33,8 @@ test('stage 4b shell screenshots', async ({ page, browser }) => {
 	const authed: [string, string][] = [
 		['landing', chapterUrl],
 		['members', `${chapterUrl}/members`],
-		['integrations', `${chapterUrl}/integrations`],
 		['printers', `${chapterUrl}/printers`],
+		['printers-new', `${chapterUrl}/printers/new`],
 		['builds', '/builds'],
 		['builds-new', '/builds/new'],
 		['onboarding', '/onboarding'],

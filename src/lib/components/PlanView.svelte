@@ -2,7 +2,7 @@
 	import { page } from '$app/state';
 	import { pinPlanned } from '#lib/client/api.ts';
 	import type { PlanRow } from '#lib/domain/planner.ts';
-	import { integrationsHrefFor, printersHrefFor } from '#lib/workspace-links.ts';
+	import { addPrinterHrefFor, printersHrefFor } from '#lib/workspace-links.ts';
 	import { getBuildCtx } from './build-context.svelte.ts';
 	import type { PlanLive } from './plan-live.svelte.ts';
 	import Icon from './Icon.svelte';
@@ -50,8 +50,8 @@
 		)
 	);
 
-	const integrationsHref = $derived(
-		integrationsHrefFor(
+	const addPrinterHref = $derived(
+		addPrinterHrefFor(
 			(page.data as { teams?: { id: string; slug: string }[] }).teams,
 			ctx.view.build.organizationId
 		)
@@ -133,10 +133,10 @@
 	{:else if !inputs.printers.length}
 		<p class="empty" data-testid="plan-no-printers">
 			This workspace has no printers to plan for yet.
-			{#if integrationsHref}
+			{#if addPrinterHref}
 				Add one on the
 				<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
-				<a href={integrationsHref} data-testid="plan-add-printer-link">Integrations page</a>.{/if}
+				<a href={addPrinterHref} data-testid="plan-add-printer-link">Printers page</a>.{/if}
 		</p>
 	{:else}
 		<PlanTimeline
