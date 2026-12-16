@@ -1,8 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { asc, eq } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import { first, type Db } from '../db';
 import { createTestDb, dropTestDb } from '../db/testing';
-import { buildHandoff, builds, printers, user, workspaceCustomPieces } from '../db/schema';
+import {
+	buildHandoff,
+	builds,
+	printRuns,
+	printers,
+	user,
+	workspaceCustomPieces
+} from '../db/schema';
 import { templateSeeds } from '../seed';
 import { seedTemplates } from '../seed/run';
 import { ensurePersonalWorkspace } from '../teams';
@@ -36,10 +43,11 @@ beforeEach(async () => {
 afterEach(() => dropTestDb(db));
 
 describe('the demo seed', () => {
-	it("returns the sample chair, the workspace's oldest build (what a claimed spare opens on)", async () => {
-		const [oldest] = await db.select().from(builds).orderBy(asc(builds.createdAt));
-		expect(oldest.id).toBe(sampleId);
-		expect(oldest.name).toBe('Sample chair');
+	it('returns the sample chair, the build a claimed spare opens on', async () => {
+		expect((await spareWorkspaceAndBuild(db, 'u1')).buildId).toBe(sampleId);
+		expect((await db.select().from(builds).where(eq(builds.id, sampleId)))[0].name).toBe(
+			'Sample chair'
+		);
 		expect((await db.select().from(builds)).map((b) => b.name).sort()).toEqual([
 			'Finished sample chair',
 			'Sample chair'
@@ -127,6 +135,11 @@ describe('the demo seed', () => {
 		});
 		expect(h.handedOffOn).toMatch(/^\d{4}-\d{2}-\d{2}$/);
 		expect(b.recipient).toBe('Sample recipient');
+		// dates run: started, then the prints, then the hand-off; and the prints have durations
+		const runs = await db.select().from(printRuns).where(eq(printRuns.buildId, b.id));
+		const started = b.createdAt.toISOString().slice(0, 10);
+		expect(runs.every((r) => r.date > started && r.date < h.handedOffOn!)).toBe(true);
+		expect(runs.reduce((n, r) => n + (r.hours ?? 0), 0)).toBeGreaterThan(100);
 		// the Plan leaves a finished build out
 		const c = await collectPlan(db, orgId, 'u1', null, Date.now());
 		expect(c.units.every((u) => u.buildId === sampleId)).toBe(true);

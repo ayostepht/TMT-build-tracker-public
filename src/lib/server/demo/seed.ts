@@ -1,7 +1,7 @@
 import { and, eq, isNull } from 'drizzle-orm';
 import type { Db } from '../db';
 import { first } from '../db';
-import { buildFilaments, templates } from '../db/schema';
+import { buildFilaments, builds, templates } from '../db/schema';
 import {
 	addRun,
 	printingAction,
@@ -245,10 +245,15 @@ async function seedFinished(
 			designId: null,
 			name: 'Finished sample chair',
 			recipient: 'Sample recipient',
-			deliveryDate: day(10)
+			deliveryDate: day(1)
 		},
 		userId
 	);
+	// Started about three weeks ago, so its dates run: started, then the prints, then the hand-off.
+	await db
+		.update(builds)
+		.set({ createdAt: new Date(Date.now() - 24 * 86_400_000) })
+		.where(eq(builds.id, buildId));
 	const slots = await db
 		.select({ key: buildFilaments.roleKey })
 		.from(buildFilaments)
@@ -265,8 +270,10 @@ async function seedFinished(
 	for (const [i, plate] of view.plates.entries()) {
 		await addRun(db, buildId, userId, {
 			plateNumber: plate.number,
-			date: day(Math.max(12, 40 - i)),
+			date: day(Math.max(4, 22 - Math.floor(i * 0.75))),
 			result: 'Success',
+			// the plate's own estimate, so the summary's print time is a believable figure
+			hours: Math.round(((plate.manualEstSeconds ?? plate.estSeconds ?? 36_000) / 3600) * 10) / 10,
 			printer
 		});
 	}
@@ -275,8 +282,9 @@ async function seedFinished(
 		if (view.state[p.slug]?.status === 'Printed') continue;
 		await addRun(db, buildId, userId, {
 			partSlug: p.slug,
-			date: day(12),
+			date: day(4),
 			result: 'Success',
+			hours: 4,
 			printer
 		});
 	}
@@ -290,7 +298,7 @@ async function seedFinished(
 		organization: 'Sample organization',
 		location: 'Sample location',
 		notes: 'Handed over with the assembly notes and a spare set of bolts.',
-		handedOffOn: day(10),
+		handedOffOn: day(2),
 		safetyChecked: true
 	});
 }

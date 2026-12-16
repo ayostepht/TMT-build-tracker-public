@@ -126,7 +126,7 @@
 				</div>{/if}
 			<div>
 				<dt>Started</dt>
-				<dd>{b.createdAt.slice(0, 10)}</dd>
+				<dd>{calendarDayLabel(b.createdAt.slice(0, 10))}</dd>
 			</div>
 		</dl>
 		{#if h?.notes}<p class="notes">{h.notes}</p>{/if}
