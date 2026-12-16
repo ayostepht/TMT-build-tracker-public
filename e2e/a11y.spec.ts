@@ -302,7 +302,19 @@ test.describe('touch targets', () => {
 		await check('files', `/builds/${buildId}/files`);
 		await check('settings', `/builds/${buildId}/settings`);
 		await check('printers', `${new URL(chapterUrl).pathname}/printers`);
-		await check('integrations', `${new URL(chapterUrl).pathname}/integrations`);
+		await check('printers-new', `${new URL(chapterUrl).pathname}/printers/new`);
+		const org = (
+			(await (await page.request.get(`/api/builds/${buildId}/printer-jobs`)).json()) as {
+				organizationId: string;
+			}
+		).organizationId;
+		const printer = await page.request.post('/api/printers', {
+			data: { organizationId: org, name: 'Touch printer', kind: 'manual' },
+			headers: { origin: new URL(page.url()).origin }
+		});
+		expect(printer.ok()).toBe(true);
+		const printerId = ((await printer.json()) as { printer: { id: string } }).printer.id;
+		await check('printer', `${new URL(chapterUrl).pathname}/printers/${printerId}`);
 		await check('account', '/account');
 		expect(offenders, `.btn under 44 px:\n${offenders.join('\n')}`).toEqual([]);
 	});

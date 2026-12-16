@@ -1,3 +1,20 @@
+<script lang="ts" module>
+	import { COMMON_MATERIALS, type PrefOptions } from './plan-prefs.ts';
+
+	/** Outside a build only materials and the kit's color slots can be offered; the Plan settings add the build's colors. */
+	export const kitPrefOptions: PrefOptions = {
+		materials: COMMON_MATERIALS,
+		colors: [],
+		roles: [
+			{ key: 'primary', label: 'Primary', hex: null },
+			{ key: 'accent', label: 'Accent', hex: null },
+			{ key: 'soft', label: 'Soft', hex: null },
+			{ key: 'tire', label: 'Tire', hex: null }
+		],
+		parts: []
+	};
+</script>
+
 <script lang="ts">
 	import Icon from './Icon.svelte';
 	import { putPrinterSchedule } from '#lib/client/api.ts';
@@ -12,8 +29,6 @@
 	import type { PrinterPlannerDefaults } from '#lib/printers/planner-defaults.ts';
 	import PrinterPrefsEditor from './PrinterPrefsEditor.svelte';
 	import TpuSwitch, { tpuChoiceOf, tpuValueOf, type TpuChoice } from './TpuSwitch.svelte';
-	import { COMMON_MATERIALS, type PrefOptions } from './plan-prefs.ts';
-
 	/**
 	 * "When can someone be here?": a printer's weekly windows, time zone and planner properties, in a
 	 * bottom sheet (editors). Saves to the workspace setting; never talks to the printer.
@@ -24,6 +39,7 @@
 		printerName,
 		schedule,
 		defaults,
+		showPrefs = true,
 		onsaved
 	}: {
 		open?: boolean;
@@ -31,22 +47,13 @@
 		printerName: string;
 		schedule: PrinterSchedule | null;
 		defaults: PrinterPlannerDefaults;
+		/** The Prefers editor at the bottom; the printer's page has it in its own sheet instead. */
+		showPrefs?: boolean;
 		onsaved?: () => void;
 	} = $props();
 
 	const uid = $props.id();
-	/** Outside a build only materials and the kit's color slots can be offered; the Plan settings add the build's colors. */
-	const prefOptions: PrefOptions = {
-		materials: COMMON_MATERIALS,
-		colors: [],
-		roles: [
-			{ key: 'primary', label: 'Primary', hex: null },
-			{ key: 'accent', label: 'Accent', hex: null },
-			{ key: 'soft', label: 'Soft', hex: null },
-			{ key: 'tire', label: 'Tire', hex: null }
-		],
-		parts: []
-	};
+	const prefOptions = kitPrefOptions;
 	let dlg = $state<HTMLDialogElement>();
 	let trigger: HTMLElement | null = null;
 
@@ -262,17 +269,17 @@
 
 				{#if error}<p class="psh-bad" role="alert" data-testid="schedule-error">{error}</p>{/if}
 
-				<h3 class="psh-h3">Prefers</h3>
-				<PrinterPrefsEditor
-					{printerId}
-					{printerName}
-					prefer={schedule?.prefer}
-					options={prefOptions}
-					tz={tz.trim() || undefined}
-					tpu={tpu === 'no' ? false : tpu === 'yes' ? true : null}
-					canEdit
-					{onsaved}
-				/>
+				{#if showPrefs}<h3 class="psh-h3">Prefers</h3>
+					<PrinterPrefsEditor
+						{printerId}
+						{printerName}
+						prefer={schedule?.prefer}
+						options={prefOptions}
+						tz={tz.trim() || undefined}
+						tpu={tpu === 'no' ? false : tpu === 'yes' ? true : null}
+						canEdit
+						{onsaved}
+					/>{/if}
 			</div>
 			<footer class="ds-modal__foot psh-foot">
 				<button

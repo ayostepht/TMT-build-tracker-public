@@ -459,8 +459,8 @@
 			pauses, moves or switches anything on.
 		</p>
 		<p>
-			Do it in your workspace under <b>Integrations</b> → <b>Add a printer</b>. The page lists the
-			ways to connect and tells you the steps for each:
+			Do it in your workspace under <b>Printers</b> → <b>Add a printer</b>. The page lists the ways
+			to connect and tells you the steps for each:
 		</p>
 		<ul class="help-list">
 			<li>

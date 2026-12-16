@@ -1,13 +1,13 @@
 <script lang="ts">
 	import Icon from './Icon.svelte';
 	import { page } from '$app/state';
-	import { resolve } from '$app/paths';
 	import { printerStoreFor } from '#lib/client/printer-store.svelte.ts';
+	import { resolve } from '$app/paths';
 	import { getBuildCtx } from './build-context.svelte.ts';
 
 	/**
 	 * One quiet line for editors of a workspace that has no printer at all (connected or not):
-	 * points at Integrations. Dismissed per browser; hidden until the printer list has loaded.
+	 * points at the add-a-printer page. Dismissed per browser; hidden until the printer list has loaded.
 	 */
 	const KEY = 'tmt-hint:connect-printer';
 	const ctx = getBuildCtx();
@@ -35,7 +35,13 @@
 		)?.slug
 	);
 	const show = $derived(
-		ctx.canEdit && store.loaded && !store.error && store.printers.length === 0 && !dismissed && slug
+		ctx.canEdit &&
+			!(page.data as { isDemo?: boolean }).isDemo &&
+			store.loaded &&
+			!store.error &&
+			store.printers.length === 0 &&
+			!dismissed &&
+			slug
 	);
 </script>
 
@@ -43,7 +49,7 @@
 	<p class="ph muted" data-testid="printer-hint">
 		<span>
 			<a
-				href={resolve('/(app)/teams/[slug]/integrations', { slug })}
+				href={resolve('/(app)/teams/[slug]/printers/new', { slug })}
 				data-testid="printer-hint-link">Connect a printer</a
 			>
 			to follow prints automatically, or add one that is not connected to keep track of which printer

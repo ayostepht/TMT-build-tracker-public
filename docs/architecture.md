@@ -539,9 +539,15 @@ can also be added "not connected" (kind `manual`) to log prints by hand.
 - **Connection options** (`src/lib/printers/connection-options.ts`, `GET /api/printers/options`):
   `octoeverywhere-elegoo | octoeverywhere-klipper | octoeverywhere-octoprint | manual`;
   `PrinterPublic.connection` is `link | manual`. Setup text in `setup-steps.ts`; chooser
-  grouping in `integrations-view.ts`. Printers are added and edited on the workspace
-  Integrations page (`IntegrationPrinters`, `PrinterForm`); `/teams/[slug]/printers` is the
-  status view. Caps (in the store transaction, advisory-locked): link printers per workspace
+  grouping in `integrations-view.ts`. Printers live in one place, the team's Printers tab: the list
+  (`/teams/[slug]/printers`: one card per printer with live status, the plate it prints and a
+  "Not logged" line), a page per printer (`/printers/[id]`: camera, its prints, and its settings
+  in `PrinterSettings` / `PrinterSheet`: hours, preferences, connection, monitoring, removal) and
+  the add page (`/printers/new`, `PrinterForm`). "For all printers" (`PrintersForAll`) holds
+  automatic print logging; there is no Spoolman in this edition. `/teams/[slug]/integrations`
+  answers a 308 to the Printers list after the team layout's checks (non-members get the usual
+  404), and the workspace menu has no Integrations entry. The top-nav Printers link and the team
+  Printers tab stay current on the sub-pages. Caps (in the store transaction, advisory-locked): link printers per workspace
   and site-wide (`QUOTA_LINK_PRINTERS_TOTAL`), manual printers per workspace. Demo users cannot
   add printers.
 - **Outbound guard** (`server/printers/outbound.ts`): every printer and camera connection goes

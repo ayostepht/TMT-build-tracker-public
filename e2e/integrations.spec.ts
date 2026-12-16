@@ -1,11 +1,20 @@
+import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 import { invite, joinViaInvite, ownerWithBuild, uniqueEmail, shot, SHOTS_ON } from './helpers';
-import { gotoIntegrations } from './integrations-helpers';
+import {
+	addManualPrinter,
+	gotoAddPrinter,
+	gotoPrinterPage,
+	gotoPrinters,
+	openConnectionSheet,
+	openPrinterForm
+} from './integrations-helpers';
 
 /**
- * The Integrations page. A printer is reached through an OctoEverywhere link or is not connected at
- * all. Link printers are saved DISABLED and never tested: a link is a made-up name that must never
- * be looked up or dialled by the suite.
+ * Adding and editing printers on the one Printers place (the Integrations page was merged into it:
+ * the list, one page per printer and the add flow at /printers/new). A printer is reached through
+ * an OctoEverywhere link or is not connected at all. Link printers are saved DISABLED and never
+ * tested: a link is a made-up name that must never be looked up or dialled by the suite.
  */
 const LINK = 'https://shared-e2eintegr12345678.octoeverywhere.com';
 
@@ -16,16 +25,17 @@ test('the chooser renders every option from the options endpoint with its two la
 }) => {
 	await page.setViewportSize({ width: 390, height: 844 });
 	const { chapterUrl } = await ownerWithBuild(page, 'ig-chooser');
-	await gotoIntegrations(page, chapterUrl);
-	// No printers yet: a plain line, and nothing about addresses on your own network or Spoolman.
-	await expect(page.getByTestId('printers-none')).toBeVisible();
+	await gotoPrinters(page, chapterUrl);
+	// No printers yet: the empty state leads to the add page. Nothing about addresses on your own
+	// network or Spoolman on the hosted site.
+	await expect(page.getByTestId('printers-empty')).toBeVisible();
 	await expect(page.getByTestId('hosted-note')).toHaveCount(0);
 	await expect(page.getByTestId('team-spoolman')).toHaveCount(0);
-	await expect(page.getByTestId('integrations-unavailable')).toHaveCount(0);
 	await page.getByTestId('add-printer').click();
+	await expect(page).toHaveURL(/\/printers\/new$/);
 	const chooser = page.getByTestId('printer-chooser');
 	await expect(chooser).toBeVisible();
-	await expect(chooser.getByRole('heading', { level: 4 })).toHaveText([
+	await expect(chooser.getByRole('heading', { level: 3 })).toHaveText([
 		'Through OctoEverywhere',
 		'Not connected'
 	]);
@@ -35,6 +45,7 @@ test('the chooser renders every option from the options endpoint with its two la
 	// No row is tagged Experimental (the link form tags the unverified printer types itself).
 	await expect(chooser.getByTestId('experimental-tag')).toHaveCount(0);
 	await expect(chooser.getByTestId('experimental-note')).toHaveCount(0);
+	await expect(chooser.getByTestId('issues-link')).toHaveCount(0);
 	for (const id of CARDS) {
 		const row = page.getByTestId(`option-${id}`);
 		await expect(row).toBeEnabled();
@@ -46,7 +57,7 @@ test('the chooser renders every option from the options endpoint with its two la
 		'For Elegoo, Klipper or OctoPrint, from anywhere'
 	);
 	await expect(page.getByTestId('option-manual')).toContainText('A name only, for logging by hand');
-	// Compact rows: about 48 px on desktop, at most 64 px on the phone (44 px minimum).
+	// Compact two-line rows (name over its short description): 44 px minimum, at most 64 px.
 	const heights = async () =>
 		Promise.all(
 			CARDS.map(async (id) => (await page.getByTestId(`option-${id}`).boundingBox())!.height)
@@ -59,21 +70,22 @@ test('the chooser renders every option from the options endpoint with its two la
 	await page.setViewportSize({ width: 1440, height: 900 });
 	for (const h of await heights()) {
 		expect(h).toBeGreaterThanOrEqual(44);
-		expect(h).toBeLessThanOrEqual(52);
+		expect(h).toBeLessThanOrEqual(64);
 	}
 	// The whole chooser fits one desktop screen.
 	const box = (await chooser.boundingBox())!;
 	expect(box.y + box.height).toBeLessThanOrEqual(900);
 	await page.setViewportSize({ width: 390, height: 844 });
 	expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
-	await page.getByRole('button', { name: 'Cancel' }).first().click();
-	await expect(chooser).toHaveCount(0);
+	// The back link leads to the list.
+	await page.getByRole('link', { name: 'Printers', exact: true }).last().click();
+	await expect(page).toHaveURL(/\/printers$/);
 });
 
 test('choosing an option shows only its fields and its setup steps', async ({ page }) => {
 	await page.setViewportSize({ width: 390, height: 844 });
 	const { chapterUrl } = await ownerWithBuild(page, 'ig-forms');
-	await gotoIntegrations(page, chapterUrl);
+	await gotoAddPrinter(page, chapterUrl);
 	const has = async (...ids: string[]) => {
 		for (const id of ids) await expect(page.getByTestId(id), id).toHaveCount(1);
 	};
@@ -94,13 +106,13 @@ test('choosing an option shows only its fields and its setup steps', async ({ pa
 		);
 	};
 	const open = async (id: string) => {
-		await page.getByTestId('add-printer').click();
 		await page.getByTestId(`option-${id}`).click();
 		await expect(page.getByTestId('printer-form')).toBeVisible();
 	};
+	// Cancel in the form goes back to the kinds.
 	const cancel = async () => {
 		await page.getByTestId('printer-form').getByRole('button', { name: 'Cancel' }).click();
-		await page.getByTestId('printer-chooser').getByRole('button', { name: 'Cancel' }).click();
+		await expect(page.getByTestId('printer-chooser')).toBeVisible();
 	};
 
 	// OctoEverywhere: one card, a "Printer type" select inside, no address or port.
@@ -152,29 +164,34 @@ test('choosing an option shows only its fields and its setup steps', async ({ pa
 	await cancel();
 });
 
+async function orgOf(page: Page, buildId: string): Promise<string> {
+	const r = await page.request.get(`/api/builds/${buildId}/printer-jobs`);
+	return ((await r.json()) as { organizationId: string }).organizationId;
+}
+
 test('a link printer of each type and a manual printer are created through the UI', async ({
 	page
 }) => {
-	test.setTimeout(120_000);
+	test.setTimeout(150_000);
 	await page.setViewportSize({ width: 390, height: 844 });
-	const { chapterUrl } = await ownerWithBuild(page, 'ig-create');
-	await gotoIntegrations(page, chapterUrl);
+	const { chapterUrl, buildId } = await ownerWithBuild(page, 'ig-create');
+	const org = await orgOf(page, buildId);
+	await gotoPrinters(page, chapterUrl);
 
 	// Automatic logging needs a connected printer: until then, one muted line.
 	await expect(page.getByTestId('autolog-hint')).toBeVisible();
 	await expect(page.getByTestId('autolog')).toHaveCount(0);
 
-	// Manual printer: a name is enough.
-	await page.getByTestId('add-printer').click();
-	await page.getByTestId('option-manual').click();
+	// Manual printer: a name is enough. Saving opens the new printer's page.
+	await openPrinterForm(page, chapterUrl, 'manual');
 	await page.getByLabel('Name', { exact: true }).fill('Garage printer');
 	await page.getByTestId('pf-save').click();
-	const rows = page.getByTestId('printer-row');
-	await expect(rows).toHaveCount(1);
-	await expect(rows.first().getByTestId('row-connection')).toHaveText('Not connected');
-	await expect(rows.first().getByTestId('row-state')).toHaveText('Logged by hand');
-	await expect(rows.first().getByTestId('toggle-printer')).toHaveCount(0);
-	await expect(page.getByTestId('autolog-hint')).toBeVisible(); // still no connected printer
+	await expect(page).toHaveURL(/\/printers\/[^/]+$/);
+	await expect(page.getByRole('heading', { level: 2, name: 'Garage printer' })).toBeVisible();
+	await expect(page.getByTestId('row-connection')).toHaveText('Not connected');
+	await expect(page.getByTestId('row-state')).toHaveText('Logged by hand');
+	await expect(page.getByTestId('toggle-printer')).toHaveCount(0);
+	await expect(page.getByTestId('camera-open')).toHaveCount(0);
 
 	// One link printer per type, saved disabled (never dialled).
 	for (const [type, name, key] of [
@@ -182,96 +199,75 @@ test('a link printer of each type and a manual printer are created through the U
 		['Klipper', 'Link Klipper', 'KEY'],
 		['OctoPrint', 'Link OctoPrint', 'KEY']
 	]) {
-		await page.getByTestId('add-printer').click();
-		await page.getByTestId('option-octoeverywhere').click();
+		await openPrinterForm(page, chapterUrl, 'octoeverywhere');
 		await page.getByTestId('pf-link-type').selectOption({ label: type });
 		await page.getByLabel('Name', { exact: true }).fill(name);
 		await page.getByTestId('pf-shareLink').fill(LINK);
 		if (key) await page.getByTestId('pf-apiKey').fill(key);
 		await page.getByTestId('pf-enabled').uncheck();
 		await page.getByTestId('pf-save').click();
-		await expect(page.getByTestId('printer-form')).toHaveCount(0);
-		await expect(rows.filter({ hasText: name })).toContainText(`${type} · OctoEverywhere link`);
-		await expect(rows.filter({ hasText: name }).getByTestId('row-state')).toHaveText(
-			'Monitoring stopped'
-		);
+		await expect(page).toHaveURL(/\/printers\/[^/]+$/);
+		await expect(page.getByRole('heading', { level: 2, name })).toBeVisible();
+		await expect(page.getByTestId('row-connection')).toHaveText(`${type} · OctoEverywhere link`);
+		await expect(page.getByTestId('row-state')).toHaveText('Monitoring stopped');
+		await expect(page.getByTestId('toggle-printer')).toHaveText('Resume monitoring');
 	}
-	await expect(rows).toHaveCount(4);
-	// A connected printer exists now: the setting appears.
+
+	// The list: one card per printer; a connected printer exists now, so the setting appears.
+	await gotoPrinters(page, chapterUrl);
+	await expect(page.getByTestId('printer-card')).toHaveCount(4);
+	await expect(page.getByTestId('printer-link')).toHaveCount(4);
 	await expect(page.getByTestId('autolog')).toBeVisible();
 	await expect(page.getByTestId('autolog-hint')).toHaveCount(0);
-
-	// Secrets are never rendered back or returned.
-	const org = (
-		(await (await page.request.get('/api/auth/organization/list')).json()) as {
-			id: string;
-			metadata?: { personal?: boolean };
-		}[]
-	).find((o) => !o.metadata?.personal)!.id;
-	const raw = await (await page.request.get(`/api/printers?org=${org}`)).text();
-	expect(raw).not.toMatch(/shared-|octoeverywhere\.com|KEY/);
-	await page.getByTestId('edit-printer').nth(1).click();
-	await expect(page.getByTestId('pf-shareLink')).toHaveValue('');
-	await expect(page.getByTestId('pf-shareLink')).toHaveAttribute('placeholder', /Saved/);
-	await expect(page.getByTestId('pf-link-type')).toHaveCount(0); // the printer type is fixed once saved
-	expect(await page.content()).not.toContain('e2eintegr');
-	await page.getByTestId('printer-form').getByRole('button', { name: 'Cancel' }).click();
-
-	// The Printers view: no add form, a Manage link per card, the manual printer is neutral.
-	await page.goto(`${chapterUrl}/printers`);
-	await expect(page.getByTestId('printer-card')).toHaveCount(4);
-	await expect(page.getByTestId('add-printer')).toHaveCount(0);
-	await expect(page.getByTestId('printer-form')).toHaveCount(0);
-	await expect(page.getByTestId('printer-manage')).toHaveCount(4);
+	await expect(page.getByTestId('add-printer')).toHaveCount(1);
 	const manual = page.getByTestId('printer-card').filter({ hasText: 'Garage printer' });
 	await expect(manual.getByTestId('printer-state')).toHaveText('Not connected');
-	await expect(manual.getByTestId('printer-manual')).toBeVisible();
-	await expect(manual.getByTestId('printer-progress')).toHaveCount(0);
 	await expect(manual).not.toContainText(/offline|connecting/i);
 	await expect(manual.getByTestId('printer-state')).toHaveClass(/ds-state--todo/);
 	await expect(manual.getByTestId('printer-state')).not.toHaveClass(/ds-state--(bad|warn)/);
-	// Manage is a small button-link on the card.
-	await expect(manual.getByRole('link', { name: 'Manage', exact: true })).toHaveAttribute(
-		'href',
-		/\/integrations/
-	);
-	await page.getByTestId('printers-manage').click();
-	await expect(page).toHaveURL(/\/integrations$/);
+	expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 
-	// Remove through the shared dialog.
-	await page.getByTestId('remove-printer').first().click();
+	// Secrets are never rendered back or returned.
+	const raw = await (await page.request.get(`/api/printers?org=${org}`)).text();
+	expect(raw).not.toMatch(/shared-|octoeverywhere\.com|KEY/);
+	await gotoPrinterPage(page, chapterUrl, 'Link Klipper');
+	const sheet = await openConnectionSheet(page);
+	await expect(sheet.getByTestId('pf-shareLink')).toHaveValue('');
+	await expect(sheet.getByTestId('pf-shareLink')).toHaveAttribute('placeholder', /Saved/);
+	await expect(sheet.getByTestId('pf-link-type')).toHaveCount(0); // the printer type is fixed once saved
+	expect(await page.content()).not.toContain('e2eintegr');
+	await sheet.getByRole('button', { name: 'Cancel' }).click();
+	await expect(sheet).toBeHidden();
+
+	// Remove through the shared dialog: back on the list with one card fewer.
+	await page.getByTestId('remove-printer').click();
 	await page.getByTestId('ask-confirm').click();
-	await expect(rows).toHaveCount(3);
+	await expect(page).toHaveURL(/\/printers$/);
+	await expect(page.getByTestId('printer-card')).toHaveCount(3);
 });
 
-test('a printer changes its connection type and keeps its row', async ({ page }) => {
+test('a printer changes its connection type and keeps its page', async ({ page }) => {
 	test.setTimeout(120_000);
 	await page.setViewportSize({ width: 390, height: 844 });
 	const { chapterUrl } = await ownerWithBuild(page, 'ig-switch');
-	await gotoIntegrations(page, chapterUrl);
 	const shots = 'integrations';
-	const rows = page.getByTestId('printer-row');
-	const row = rows.filter({ hasText: 'Shop printer' });
-	const editRow = async () => {
-		await row.getByTestId('edit-printer').click();
-		await expect(page.getByTestId('printer-form')).toBeVisible();
-	};
 	const save = async () => {
 		await page.getByTestId('pf-save').click();
-		await expect(page.getByTestId('printer-form')).toHaveCount(0);
+		await expect(page.getByTestId('connection-sheet')).toBeHidden();
 	};
 
 	// An Elegoo link printer, saved disabled (never dialled).
-	await page.getByTestId('add-printer').click();
-	await page.getByTestId('option-octoeverywhere').click();
+	await openPrinterForm(page, chapterUrl, 'octoeverywhere');
 	await page.getByLabel('Name', { exact: true }).fill('Shop printer');
 	await page.getByTestId('pf-shareLink').fill(LINK);
 	await page.getByTestId('pf-enabled').uncheck();
-	await save();
-	await expect(row.getByTestId('row-connection')).toHaveText('Elegoo · OctoEverywhere link');
+	await page.getByTestId('pf-save').click();
+	await expect(page.getByTestId('printer-settings')).toBeVisible();
+	const printerUrl = page.url();
+	await expect(page.getByTestId('row-connection')).toHaveText('Elegoo · OctoEverywhere link');
 
 	// Elegoo link to Klipper link: the saved link is reused, nothing is asked for again.
-	await editRow();
+	await openConnectionSheet(page);
 	await expect(page.getByTestId('pf-type-now')).toHaveText('Elegoo · OctoEverywhere link');
 	await expect(page.getByTestId('pf-switch-type')).toHaveCount(0);
 	await page.getByTestId('pf-switch-start').click();
@@ -313,9 +309,9 @@ test('a printer changes its connection type and keeps its row', async ({ page })
 	await page.getByTestId('pf-switch-start').click();
 	await page.getByTestId('pf-switch-type').selectOption({ label: 'OctoEverywhere link (Klipper)' });
 	await save();
-	await expect(rows).toHaveCount(1);
-	await expect(row.getByTestId('row-connection')).toHaveText('Klipper · OctoEverywhere link');
-	await expect(row.getByTestId('row-state')).toHaveText('Monitoring stopped');
+	await expect(page).toHaveURL(printerUrl);
+	await expect(page.getByTestId('row-connection')).toHaveText('Klipper · OctoEverywhere link');
+	await expect(page.getByTestId('row-state')).toHaveText('Monitoring stopped');
 
 	// The link is still stored (and never shown), the response holds no link text.
 	const raw = await (await page.request.get('/api/printers/mine')).text();
@@ -328,20 +324,20 @@ test('a printer changes its connection type and keeps its row', async ({ page })
 	expect(mine).toHaveLength(1);
 	expect(mine[0].secretsSet).toEqual(['shareLink']);
 
-	// To Not connected: the connection details go, the row stays.
-	await editRow();
+	// To Not connected: the connection details go, the page stays.
+	await openConnectionSheet(page);
 	await page.getByTestId('pf-switch-start').click();
 	await page.getByTestId('pf-switch-type').selectOption({ label: 'Not connected' });
 	await expect(page.getByTestId('pf-switch-text')).toContainText('will no longer be contacted');
 	await expect(page.getByTestId('pf-shareLink')).toHaveCount(0);
 	await expect(page.getByTestId('pf-camera')).toHaveCount(0);
 	await save();
-	await expect(row.getByTestId('row-connection')).toHaveText('Not connected');
-	await expect(row.getByTestId('row-state')).toHaveText('Logged by hand');
-	await expect(row.getByTestId('toggle-printer')).toHaveCount(0);
+	await expect(page.getByTestId('row-connection')).toHaveText('Not connected');
+	await expect(page.getByTestId('row-state')).toHaveText('Logged by hand');
+	await expect(page.getByTestId('toggle-printer')).toHaveCount(0);
 
 	// From Not connected to a link type: the link is asked for.
-	await editRow();
+	await openConnectionSheet(page);
 	await page.getByTestId('pf-switch-start').click();
 	await page
 		.getByTestId('pf-switch-type')
@@ -354,52 +350,48 @@ test('a printer changes its connection type and keeps its row', async ({ page })
 	await page.getByTestId('pf-apiKey').fill('KEY');
 	await page.getByTestId('pf-enabled').uncheck(); // never dialled by the suite
 	await save();
-	await expect(rows).toHaveCount(1);
-	await expect(row.getByTestId('row-connection')).toHaveText('OctoPrint · OctoEverywhere link');
-	await expect(row.getByTestId('row-state')).toHaveText('Monitoring stopped');
-	// A viewer-free sanity check on the saved row: the name never changed.
-	await expect(row.locator('b').first()).toHaveText('Shop printer');
+	await expect(page).toHaveURL(printerUrl);
+	await expect(page.getByTestId('row-connection')).toHaveText('OctoPrint · OctoEverywhere link');
+	await expect(page.getByTestId('row-state')).toHaveText('Monitoring stopped');
+	// A sanity check on the saved page: the name never changed.
+	await expect(page.getByRole('heading', { level: 2, name: 'Shop printer' })).toBeVisible();
 });
 
-test('a viewer sees the printers but no add, edit or remove controls', async ({
+test('the Printers pages for a viewer: read-only, nothing to add, change or remove', async ({
 	page,
 	browser
 }) => {
 	test.setTimeout(120_000);
 	const { chapterUrl } = await ownerWithBuild(page, 'ig-viewer');
-	await gotoIntegrations(page, chapterUrl);
-	await page.getByTestId('add-printer').click();
-	await page.getByTestId('option-manual').click();
-	await page.getByLabel('Name', { exact: true }).fill('Garage printer');
-	await page.getByTestId('pf-save').click();
-	await expect(page.getByTestId('printer-row')).toHaveCount(1);
+	await addManualPrinter(page, chapterUrl, 'Garage printer');
 	await page.goto(chapterUrl);
 	const viewerEmail = uniqueEmail('ig-viewer');
 	const link = await invite(page, viewerEmail, 'viewer');
 	const { context, page: v } = await joinViaInvite(browser, link, 'Vera Viewer', viewerEmail);
-	await v.goto(`${new URL(chapterUrl).pathname}/integrations`);
-	await expect(v.getByTestId('printer-row')).toHaveCount(1);
-	await expect(v.getByTestId('printer-row')).toContainText('Garage printer');
+	const base = new URL(chapterUrl).pathname;
+	await v.goto(`${base}/printers`);
+	await expect(v.getByTestId('printer-card')).toHaveCount(1);
+	await expect(v.getByTestId('printer-card')).toContainText('Garage printer');
 	for (const id of ['add-printer', 'edit-printer', 'remove-printer', 'toggle-printer'])
 		await expect(v.getByTestId(id), id).toHaveCount(0);
-	await v.goto(`${new URL(chapterUrl).pathname}/printers`);
-	await expect(v.getByTestId('printer-card')).toHaveCount(1);
-	await expect(v.getByTestId('printer-manage')).toHaveCount(0);
-	await expect(v.getByTestId('printers-manage')).toHaveCount(0);
+	await v.getByTestId('printer-link').click();
+	await expect(v.getByTestId('printer-settings')).toBeVisible();
+	for (const id of ['edit-printer', 'remove-printer', 'toggle-printer', 'schedule-open'])
+		await expect(v.getByTestId(id), id).toHaveCount(0);
 	await context.close();
 });
 
-test('the Printers view: empty state with a way to Integrations; viewers are told to ask', async ({
+test('the Printers list: empty state with a way to add; viewers are told to ask', async ({
 	page,
 	browser
 }) => {
 	test.setTimeout(120_000);
 	await page.setViewportSize({ width: 390, height: 844 });
 	const { chapterUrl } = await ownerWithBuild(page, 'ig-empty');
-	await page.goto(`${chapterUrl}/printers`);
-	await expect(page.getByTestId('printers-empty')).toContainText('No printers yet.');
-	await expect(page.getByTestId('printers-manage')).toHaveText('Add or manage printers');
-	await expect(page.getByTestId('add-printer')).toHaveCount(0);
+	await gotoPrinters(page, chapterUrl);
+	await expect(page.getByTestId('printers-empty')).toContainText('No printers yet');
+	await expect(page.getByTestId('add-printer')).toHaveText('Add a printer');
+	await expect(page.getByTestId('add-printer')).toHaveAttribute('href', /\/printers\/new$/);
 	expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 	await shot(page, 'r49-shots-integrations/printers-empty-390-light.png', { fullPage: true });
 	await page.goto(chapterUrl);
@@ -407,7 +399,7 @@ test('the Printers view: empty state with a way to Integrations; viewers are tol
 	const link = await invite(page, viewerEmail, 'viewer');
 	const { context, page: v } = await joinViaInvite(browser, link, 'Vera', viewerEmail);
 	await v.goto(`${new URL(chapterUrl).pathname}/printers`);
-	await expect(v.getByTestId('printers-empty')).toContainText('Ask a team owner or editor');
-	await expect(v.getByTestId('printers-manage')).toHaveCount(0);
+	await expect(v.getByTestId('printers-empty')).toContainText('Ask an owner or editor');
+	await expect(v.getByTestId('add-printer')).toHaveCount(0);
 	await context.close();
 });

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount, untrack } from 'svelte';
-	import { resolve } from '$app/paths';
+	import { addPrinterHref } from '#lib/workspace-links.ts';
 	import { listMyPrinters, type PrinterWorkspace } from '#lib/client/api.ts';
 	import { catalogPrinter } from '#lib/printers/catalog.ts';
 	import type { PrinterPublic } from '#lib/printers/status.ts';
@@ -158,8 +158,8 @@
 	let groups = $state<PrinterWorkspace[]>([]);
 	let touched = false;
 	const team = $derived(groups.flatMap((g) => g.printers));
-	/** Adding a printer happens on the workspace's Integrations page (editors only). */
-	const integrationsSlug = $derived(groups.find((g) => g.id === orgId && g.canEdit)?.slug ?? '');
+	/** Adding a printer happens on the workspace's Printers page (editors only). */
+	const addPrinterSlug = $derived(groups.find((g) => g.id === orgId && g.canEdit)?.slug ?? '');
 	const usable = $derived(team.filter((t) => catalogPrinter(t.catalogId)));
 	const teamSel = $derived(
 		mode === 'printer' && picked
@@ -171,7 +171,7 @@
 		const state = t.status?.state ? ` · ${t.status.state}` : '';
 		return c
 			? `${t.name} · ${c.brand} ${c.model} · ${bedLabel(c.bedX, c.bedY)}${state}`
-			: `${t.name} (choose its model on the Integrations page to use its bed)`;
+			: `${t.name} (choose its model on its printer page to use its bed)`;
 	};
 	async function loadTeam(): Promise<PrinterPublic[]> {
 		if (!orgId) return [];
@@ -232,11 +232,10 @@
 				>Printers from all your teams and My builds. Or pick a standard bed size below.</span
 			>
 		</label>
-		{#if integrationsSlug}
+		{#if addPrinterSlug}
 			<p class="hint" data-testid="add-printer-hint">
-				<a href={resolve('/(app)/teams/[slug]/integrations', { slug: integrationsSlug })}
-					>Add a printer on the Integrations page</a
-				>
+				<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
+				<a href={addPrinterHref(addPrinterSlug)}>Add a printer</a>
 			</p>
 		{/if}
 	{/if}
