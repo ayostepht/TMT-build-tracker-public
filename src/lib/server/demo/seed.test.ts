@@ -16,6 +16,8 @@ import { PRINTER_KINDS } from '#lib/printers/status.ts';
 import { Supervisor } from '../printers/supervisor';
 import type { ConnectFn } from '../printers/types';
 import { MANUAL_HOST_PLACEHOLDER } from '#lib/printers/status.ts';
+import { DEMO_SEEDED_FINISHED_BUILDS } from '../quota';
+import { spareWorkspaceAndBuild } from './spares';
 import { seedDemoBuild } from './seed';
 
 let db: Db;
@@ -42,6 +44,18 @@ describe('the demo seed', () => {
 			'Finished sample chair',
 			'Sample chair'
 		]);
+	});
+
+	it('seeds the number of builds quota.ts assumes (one under way plus the finished samples)', async () => {
+		const all = await db.select().from(builds);
+		expect(all.filter((b) => b.phase === 'done')).toHaveLength(DEMO_SEEDED_FINISHED_BUILDS);
+		expect(all).toHaveLength(1 + DEMO_SEEDED_FINISHED_BUILDS);
+		// a spare opens on the sample chair whatever the creation times
+		await db
+			.update(builds)
+			.set({ createdAt: new Date(0) })
+			.where(eq(builds.name, 'Finished sample chair'));
+		expect((await spareWorkspaceAndBuild(db, 'u1')).buildId).toBe(sampleId);
 	});
 
 	it('has two not-connected printers with hours, which nothing can dial', async () => {

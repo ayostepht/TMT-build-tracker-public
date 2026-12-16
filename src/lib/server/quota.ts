@@ -184,7 +184,7 @@ export async function assertUnder(
 }
 
 /** Builds a demo workspace is seeded with beyond the one the visitor is counted to hold (the finished sample). */
-const DEMO_SEEDED_FINISHED_BUILDS = 1;
+export const DEMO_SEEDED_FINISHED_BUILDS = 1;
 
 /** What a demo sandbox user may hold, per quota key (keys left out use the normal limit). */
 function demoCapFor(key: QuotaKey): number | undefined {

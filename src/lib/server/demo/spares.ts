@@ -98,7 +98,7 @@ export async function spareWorkspaceAndBuild(
 		.select({ id: builds.id })
 		.from(builds)
 		.where(eq(builds.organizationId, ws.id))
-		.orderBy(asc(builds.createdAt))
+		.orderBy(sql`(${builds.phase} = 'done')`, asc(builds.createdAt))
 		.limit(1);
 	if (!b) throw new Error('spare demo has no sample build');
 	return { workspaceId: ws.id, buildId: b.id };
