@@ -205,6 +205,19 @@ describe('printer preferences', () => {
 		expect(row.reason).toMatch(/on BENCH: GARAGE preferred but busy until Tue \d\d:\d\d/);
 	});
 
+	it('words the weekday in the reason in the printer locale when one is given', () => {
+		const late = PREFER_SLACK_MS / 1000 + 3 * H;
+		const garage = printer('garage', {
+			busyUntil: NOW + late * 1000,
+			prefer: { materials: ['TPU'] }
+		});
+		const bench = { ...printer('bench'), tz: 'UTC', locale: 'de-DE' };
+		const r = planPrints([tpuUnit(1, { garage: 3 * H, bench: 3 * H })], [garage, bench], OPTS);
+		expect(lane(r, 'bench')[0].reason).toMatch(
+			/on BENCH: GARAGE preferred but busy until (Mo|Di|Mi|Do|Fr|Sa|So) \d{1,2}:\d\d/
+		);
+	});
+
 	it('keeps the preferred printer when it is busy for less than the slack', () => {
 		const soon = PREFER_SLACK_MS / 1000 - 30 * 60;
 		const garage = printer('garage', {

@@ -13,7 +13,8 @@ import {
 	uniqueEmail,
 	plateBlock,
 	row,
-	setGroupBy
+	setGroupBy,
+	shot
 } from './helpers';
 import { makeProjectThreeMf } from '../src/lib/server/threemf/fixtures';
 import { randomBytes } from 'node:crypto';
@@ -782,6 +783,70 @@ test.describe('on a phone', () => {
 		const dlg2 = await openSheet(page, cupHolder(), 'cup holder.3mf');
 		await noOverflow(page, 'build sheet (sliced)');
 		await dlg2.getByRole('button', { name: 'Cancel' }).last().click();
+	});
+});
+
+test.describe('Custom parts card on a narrow phone', () => {
+	test('long filament names and a long part name stay inside the card at 390, 360 and 320 px', async ({
+		page
+	}) => {
+		const { buildId } = await ownerWithBuild(page, 'cpm-card');
+		await openFiles(page, buildId);
+		const name = '3DTMT One-Piece-Handle PETG X1C 0.4 BETA 2026-11-21';
+		const dlg = await openSheet(
+			page,
+			twoTone(),
+			'3DTMT_One-Piece-Handle_PETG_X1C_0.4_BETA_2026-11-21.3mf'
+		);
+		await dlg.getByTestId('custom-name').fill(name);
+		await fillColours(dlg);
+		await dlg.getByTestId('custom-save-library').check();
+		await finishAdd(page, dlg, name);
+
+		const card = page.getByTestId('custom-pieces');
+		await expect(card).toBeVisible();
+		const colors = page.getByTestId('custom-color');
+		await expect(colors.first()).toBeVisible();
+		// The seeded filament names are short: lengthen the selected option's text.
+		await colors.evaluateAll((els) => {
+			for (const s of els as HTMLSelectElement[])
+				s.options[s.selectedIndex].text = 'Dancyn 3D Prints Purple Crabapple (PETG)';
+		});
+
+		const check = async (what: string) => {
+			for (const width of [390, 360, 320]) {
+				await page.setViewportSize({ width, height: 900 });
+				const o = await card.evaluate((el) => {
+					const right = el.getBoundingClientRect().right;
+					const out: string[] = [];
+					for (const d of el.querySelectorAll('*')) {
+						const r = d.getBoundingClientRect();
+						if (r.width > 0 && r.right > right + 0.5)
+							out.push(`${d.tagName.toLowerCase()}.${String(d.className)} right ${r.right}`);
+					}
+					const de = document.documentElement;
+					return {
+						scroll: el.scrollWidth,
+						client: el.clientWidth,
+						out: out.slice(0, 5),
+						docScroll: de.scrollWidth,
+						docClient: de.clientWidth
+					};
+				});
+				expect(o.scroll, `${what} @${width}: card scrollWidth`).toBeLessThanOrEqual(o.client);
+				expect(o.out, `${what} @${width}: descendants past the card`).toEqual([]);
+				expect(o.docScroll, `${what} @${width}: document scrollWidth`).toBeLessThanOrEqual(
+					o.docClient
+				);
+				if (width === 320 && what === 'card')
+					await shot(card, 'custom-parts/custom-parts-card-320');
+			}
+		};
+		await check('card');
+
+		await page.getByTestId('custom-rename').first().click();
+		await expect(page.getByTestId('custom-rename-form')).toBeVisible();
+		await check('rename form');
 	});
 });
 

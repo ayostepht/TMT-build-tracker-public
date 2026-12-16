@@ -254,8 +254,10 @@ export interface Tick {
 	/** A day (or week) boundary: drawn stronger. */
 	major: boolean;
 }
-const label = (ms: number, tz: string, withMonth: boolean) =>
-	new Intl.DateTimeFormat('en-GB', {
+/** The axis wording used when no locale is given (and the Monday test, which must not depend on one). */
+const AXIS_LOCALE = 'en-GB';
+const label = (ms: number, tz: string, withMonth: boolean, locale: string = AXIS_LOCALE) =>
+	new Intl.DateTimeFormat(locale, {
 		weekday: 'short',
 		day: 'numeric',
 		...(withMonth ? { month: 'short' } : {}),
@@ -263,25 +265,32 @@ const label = (ms: number, tz: string, withMonth: boolean) =>
 	}).format(ms);
 
 /** Axis ticks: hours (every 3 h) at Day zoom, days at Week zoom, Mondays (and faint days) for the whole build. */
-export function axisTicks(from: number, to: number, zoom: Zoom, tz: string, pph: number): Tick[] {
+export function axisTicks(
+	from: number,
+	to: number,
+	zoom: Zoom,
+	tz: string,
+	pph: number,
+	locale?: string
+): Tick[] {
 	const out: Tick[] = [];
 	let d = dayStart(from, tz);
 	if (d < from) d = nextDay(d, tz);
 	// the first label: "Now" is drawn separately; the day the range starts in is named at its left edge
-	out.push({ at: from, label: label(from, tz, true), major: true });
+	out.push({ at: from, label: label(from, tz, true, locale), major: true });
 	for (; d < to; d = nextDay(d, tz)) {
 		const dow =
-			new Intl.DateTimeFormat('en-GB', { weekday: 'short', timeZone: tz }).format(d) === 'Mon';
+			new Intl.DateTimeFormat(AXIS_LOCALE, { weekday: 'short', timeZone: tz }).format(d) === 'Mon';
 		if (zoom === 'day') {
-			out.push({ at: d, label: label(d, tz, true), major: true });
+			out.push({ at: d, label: label(d, tz, true, locale), major: true });
 			for (let h = 3; h < 24; h += 3) {
 				const t = d + h * HOUR;
 				if (t > from && t < to)
 					out.push({ at: t, label: String(h).padStart(2, '0'), major: false });
 			}
 		} else if (zoom === 'week') {
-			out.push({ at: d, label: label(d, tz, dow || pph * 24 > 90), major: dow });
-		} else if (dow) out.push({ at: d, label: label(d, tz, true), major: true });
+			out.push({ at: d, label: label(d, tz, dow || pph * 24 > 90, locale), major: dow });
+		} else if (dow) out.push({ at: d, label: label(d, tz, true, locale), major: true });
 		else if (pph * 24 >= 14) out.push({ at: d, label: '', major: false });
 	}
 	return out;
