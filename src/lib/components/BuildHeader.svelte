@@ -6,6 +6,7 @@
 	import type { BuildPhase } from '#lib/domain/types.ts';
 	import { phaseLabel } from '#lib/domain/phase-labels.ts';
 	import InfoTip from './InfoTip.svelte';
+	import { calendarDayLabel } from './plan-view.ts';
 	import { getBuildCtx } from './build-context.svelte.ts';
 
 	let { chapter = '' }: { chapter?: string } = $props();
@@ -103,7 +104,9 @@
 							: ''}{#if prog.reprint > 0}<b class="num">{prog.reprint}</b> to reprint{/if}
 					</p>
 				{/if}
-				{#if b.deliveryDate}<p>Deliver by <b class="num">{b.deliveryDate}</b></p>{/if}
+				{#if b.deliveryDate}<p>
+						Deliver by <b class="num">{calendarDayLabel(b.deliveryDate)}</b>
+					</p>{/if}
 				<p>{factFull('parts')}</p>
 				<p>{factFull('time')}</p>
 				<p>{factFull('filament')}</p>

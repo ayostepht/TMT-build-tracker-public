@@ -183,11 +183,16 @@ export async function assertUnder(
 	throw new QuotaError(sentence(key, limit, current));
 }
 
+/** Builds a demo workspace is seeded with beyond the one the visitor is counted to hold (the finished sample). */
+const DEMO_SEEDED_FINISHED_BUILDS = 1;
+
 /** What a demo sandbox user may hold, per quota key (keys left out use the normal limit). */
 function demoCapFor(key: QuotaKey): number | undefined {
 	switch (key) {
 		case 'buildsPerWorkspace':
-			return demoConfig().buildsPerDemo;
+			// The demo comes with two sample builds (one under way, one finished, `demo/seed.ts`): the
+			// finished one does not use up the visitor's own allowance of `DEMO_BUILDS`.
+			return demoConfig().buildsPerDemo + DEMO_SEEDED_FINISHED_BUILDS;
 		case 'draftsPerUser':
 			return 2;
 		case 'savedDesignsPerUser':

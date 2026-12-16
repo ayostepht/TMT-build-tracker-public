@@ -17,7 +17,9 @@ import {
 	fillSpares,
 	requestSpareTopUp,
 	spareCount,
+	SPARE_BUILDING_PREFIX,
 	SPARE_CLAIM_MARGIN_MS,
+	SPARE_READY_PREFIX,
 	takeStaleSpares,
 	SPARE_MAX_AGE_MS,
 	startSparePool,
@@ -56,7 +58,8 @@ describe('spare demos', () => {
 		expect(await fillSpares(db, { target: 2 })).toBe(2);
 		expect(await spareRows('spare-ready-')).toHaveLength(2);
 		expect(await spareRows('spare-building-')).toHaveLength(0);
-		expect(await db.select().from(builds)).toHaveLength(2);
+		// two builds each: the sample chair and the finished one
+		expect(await db.select().from(builds)).toHaveLength(4);
 		expect(await fillSpares(db, { target: 2 })).toBe(0);
 		expect(await spareCount(db)).toBe(2);
 	});
@@ -128,7 +131,7 @@ describe('spare demos', () => {
 			expect(results[0]).not.toBe(results[1]);
 			expect(await liveDemoCount(one)).toBe(2);
 			expect(await spareCount(one)).toBe(0);
-			expect(await one.select().from(builds)).toHaveLength(2);
+			expect(await one.select().from(builds)).toHaveLength(4);
 		} finally {
 			await dropTestDb(one);
 		}
@@ -181,7 +184,7 @@ describe('spare demos', () => {
 		await db.insert(user).values({
 			id: 'orphan',
 			name: 'Demo maker',
-			email: 'spare-building-x@demo.invalid',
+			email: `${SPARE_BUILDING_PREFIX}x@demo.invalid`,
 			isDemo: true,
 			createdAt: new Date(Date.now() - 3_600_000)
 		});
@@ -189,6 +192,26 @@ describe('spare demos', () => {
 		expect(await db.select().from(user).where(eq(user.id, old.id))).toHaveLength(0);
 		expect(await db.select().from(user).where(eq(user.id, 'orphan'))).toHaveLength(0);
 		expect(await spareRows('spare-ready-')).toHaveLength(2);
+	});
+
+	it('spares made by an older seed are never claimed and are recycled by the next fill', async () => {
+		await fillSpares(db, { target: 1 });
+		const [cur] = await spareRows('spare-ready-');
+		expect(cur.email.startsWith(SPARE_READY_PREFIX)).toBe(true);
+		// the same user as an older seed would have left it: no version tag, then another version
+		for (const email of [
+			'spare-ready-0f3c2d1e-aaaa-bbbb-cccc-000000000001@demo.invalid',
+			'spare-ready-v1-0f3c2d1e-aaaa-bbbb-cccc-000000000002@demo.invalid'
+		]) {
+			await db.update(user).set({ email }).where(eq(user.id, cur.id));
+			// not handed out, even though it is fresh and ready-looking
+			expect(await db.transaction(async (tx) => claimSpare(tx))).toBeUndefined();
+		}
+		// the next pass retires and deletes it, and makes a current one
+		expect(await fillSpares(db, { target: 1 })).toBe(1);
+		expect(await db.select().from(user).where(eq(user.id, cur.id))).toHaveLength(0);
+		const [fresh] = await spareRows('spare-ready-');
+		expect(fresh.email.startsWith(SPARE_READY_PREFIX)).toBe(true);
 	});
 
 	it('a spare being claimed or already claimed survives the recycler', async () => {

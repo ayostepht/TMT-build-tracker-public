@@ -4,23 +4,29 @@ import { advisoryLock, type Db, type DbOrTx } from '../db';
 import { builds, user } from '../db/schema';
 import { ensurePersonalWorkspace, findPersonalWorkspace } from '../teams';
 import { deleteDemoUser } from './cleanup';
-import { seedDemoBuild } from './seed';
+import { DEMO_SEED_VERSION, seedDemoBuild } from './seed';
 
 /**
  * Spare demos: demo users made ahead of time, so "Start the demo" only has to claim one instead of
  * seeding a whole sample workspace (hundreds of database round trips) while the visitor waits.
  *
  * A spare is a normal demo user row (`isDemo`) marked by its address, no schema change:
- * - `spare-building-<uuid>@demo.invalid`: reserved, still being seeded; never handed out.
- * - `spare-ready-<uuid>@demo.invalid`: seeded and waiting.
+ * - `spare-building-v<N>-<uuid>@demo.invalid`: reserved, still being seeded; never handed out.
+ * - `spare-ready-v<N>-<uuid>@demo.invalid`: seeded and waiting.
+ * `<N>` is `DEMO_SEED_VERSION` (seed.ts). A spare made by an older seed (no tag, or another number) is
+ * never claimed: the next pool pass (at start-up and every few minutes) retires and deletes it and makes
+ * new ones, so a deploy that changes the sample does not serve the old one for hours. Demos already
+ * claimed (`demo-<uuid>`) are untouched and keep working until they expire.
  * Claiming renames the address to `demo-<uuid>@demo.invalid` and sets `created_at` to now, which
  * starts the demo lifetime (cleanup measures it from `created_at`) and makes it count toward the
  * live cap. Nobody can sign in as a spare: demo users have no sign-in account and the only
  * session ever created for one is made by the claim.
  */
-export const SPARE_BUILDING_PREFIX = 'spare-building-';
-export const SPARE_READY_PREFIX = 'spare-ready-';
 const SPARE_SUFFIX = '@demo.invalid';
+/** The seed version tag in a current spare's address. */
+const SPARE_TAG = `v${DEMO_SEED_VERSION}-`;
+export const SPARE_BUILDING_PREFIX = `spare-building-${SPARE_TAG}`;
+export const SPARE_READY_PREFIX = `spare-ready-${SPARE_TAG}`;
 
 /** SQL condition: this user row is a spare (building or ready). */
 export const isSpare = like(user.email, 'spare-%' + SPARE_SUFFIX);
@@ -247,6 +253,11 @@ export async function takeStaleSpares(db: Db, now = new Date()): Promise<string[
 					isSpare,
 					or(
 						like(user.email, SPARE_EXPIRED_PREFIX + '%'),
+						// made by another version of the seed (or before versions existed): never claimable
+						and(
+							notLike(user.email, SPARE_READY_PREFIX + '%'),
+							notLike(user.email, SPARE_BUILDING_PREFIX + '%')
+						),
 						and(
 							like(user.email, SPARE_BUILDING_PREFIX + '%'),
 							lt(user.createdAt, new Date(now.getTime() - SPARE_BUILDING_MAX_MS))

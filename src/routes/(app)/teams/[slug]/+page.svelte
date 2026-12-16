@@ -1,12 +1,16 @@
 <script lang="ts">
 	import Icon from '#lib/components/Icon.svelte';
 	import { resolve } from '$app/paths';
+	import { page } from '$app/state';
 	import LandingBoard from '#lib/components/landing/LandingBoard.svelte';
 	import { phaseLabel } from '#lib/domain/phase-labels.ts';
+	import { calendarDayLabel } from '#lib/components/plan-view.ts';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
 	const canEdit = $derived(data.canEdit);
+	/** A demo sandbox user: teams are refused by the server, so say so up front. */
+	const demo = $derived((page.data as { isDemo?: boolean }).isDemo === true);
 	const active = $derived(data.builds.filter((b) => !b.finished));
 	const finished = $derived(data.builds.filter((b) => b.finished));
 </script>
@@ -18,7 +22,7 @@
 		<div class="bl-meta">
 			<span class="ds-badge ds-badge--sm">{phaseLabel(b.phase)}</span>
 			<span class="bl-prog">{b.progress}% printed ({b.printed}/{b.total})</span>
-			{#if b.deliveryDate}<span class="bl-prog">Due {b.deliveryDate}</span>{/if}
+			{#if b.deliveryDate}<span class="bl-prog">Due {calendarDayLabel(b.deliveryDate)}</span>{/if}
 			{#if b.setupStep !== null && canEdit}
 				<a class="pill-link bl-setup" href={resolve('/(app)/builds/[id]/setup', { id: b.id })}
 					>Setup: step {b.setupStep} of 5 <span class="btn-arrow" aria-hidden="true">→</span></a
@@ -97,12 +101,18 @@
 {#if data.team.personal}
 	<div class="card stack landing-others">
 		<h2>Want to build with others?</h2>
-		<p class="muted">
-			Create a team and invite people, then move builds into it from the build's settings.
-		</p>
-		<div>
-			<a class="btn primary" href={resolve('/(app)/onboarding')}>Create a team</a>
-		</div>
+		{#if demo}
+			<p class="muted" data-testid="teams-demo-note">
+				This is not available in the demo. Sign in to use your own account.
+			</p>
+		{:else}
+			<p class="muted">
+				Create a team and invite people, then move builds into it from the build's settings.
+			</p>
+			<div>
+				<a class="btn primary" href={resolve('/(app)/onboarding')}>Create a team</a>
+			</div>
+		{/if}
 	</div>
 {/if}
 

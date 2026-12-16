@@ -161,19 +161,21 @@ describe('starting a demo', () => {
 });
 
 describe('what a demo may do', () => {
-	it('is held to two builds, with a sentence that points at signing in', async () => {
+	it('may add one build of its own (two samples come with it), with a sentence that points at signing in', async () => {
 		const { cookie } = await start();
 		const [u] = await db.select().from(user);
 		const ws = (await findPersonalWorkspace(db, u.id))!;
 		const tpl = (await first(db.select({ id: templates.id }).from(templates)))!.id;
 		const mk = (name: string) =>
 			createBuild(db, { organizationId: ws.id, templateId: tpl, designId: null, name }, u.id);
-		await mk('Second'); // the sample is the first
+		// the demo comes with two builds (under way, finished); the finished one is not the visitor's own
+		expect((await db.select({ n: count() }).from(builds))[0].n).toBe(2);
+		await mk('Mine'); // the one build the visitor makes: DEMO_BUILDS=2 counts the sample chair and this
 		await expect(mk('Third')).rejects.toMatchObject({
 			status: 409,
-			message: expect.stringMatching(/demo holds up to 2.*Sign in/)
+			message: expect.stringMatching(/demo holds up to 3.*Sign in/)
 		});
-		expect((await db.select({ n: count() }).from(builds))[0].n).toBe(2);
+		expect((await db.select({ n: count() }).from(builds))[0].n).toBe(3);
 		void cookie;
 	});
 
@@ -253,7 +255,7 @@ describe('ending a demo', () => {
 		expect(await cleanupExpiredDemos(db)).toBe(1);
 		expect(await liveDemoCount(db)).toBe(1);
 		expect(await db.select().from(user).where(eq(user.id, real.id))).toHaveLength(1);
-		expect(await db.select().from(builds)).toHaveLength(1);
+		expect(await db.select().from(builds)).toHaveLength(2); // the other demo's two
 		expect(await db.select().from(member).where(eq(member.userId, old.id))).toHaveLength(0);
 		expect(await cleanupExpiredDemos(db)).toBe(0);
 		// a demo that is just past the lifetime goes at the cutoff

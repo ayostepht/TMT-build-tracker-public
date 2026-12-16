@@ -6,6 +6,7 @@
 	import NowPrinting from '#lib/components/NowPrinting.svelte';
 	import FilamentTiles from '#lib/components/FilamentTiles.svelte';
 	import InfoTip from '#lib/components/InfoTip.svelte';
+	import { calendarDayLabel } from '#lib/components/plan-view.ts';
 	import PhaseSuggest from '#lib/components/PhaseSuggest.svelte';
 
 	const ctx = getBuildCtx();
@@ -37,7 +38,9 @@
 <PhaseSuggest />
 <NowPrinting />
 {#if deliveryDate}
-	<p class="ov-note" data-testid="deliver-by">Deliver by <b class="num">{deliveryDate}</b></p>
+	<p class="ov-note" data-testid="deliver-by">
+		Deliver by <b class="num">{calendarDayLabel(deliveryDate)}</b>
+	</p>
 {/if}
 <section class="ov-fil" aria-labelledby="fil-h">
 	<div class="ov-fil-head">
