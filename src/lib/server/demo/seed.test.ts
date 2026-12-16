@@ -12,6 +12,10 @@ import { getPrinterSchedules } from '../org-settings';
 import { combineStock } from '#lib/domain/plan-input.ts';
 import { planPrints } from '#lib/domain/planner.ts';
 import { assemblyComplete, safetyComplete } from '#lib/domain/assembly.ts';
+import { PRINTER_KINDS } from '#lib/printers/status.ts';
+import { Supervisor } from '../printers/supervisor';
+import type { ConnectFn } from '../printers/types';
+import { MANUAL_HOST_PLACEHOLDER } from '#lib/printers/status.ts';
 import { seedDemoBuild } from './seed';
 
 let db: Db;
@@ -42,7 +46,7 @@ describe('the demo seed', () => {
 
 	it('has two not-connected printers with hours, which nothing can dial', async () => {
 		const rows = await db.select().from(printers).where(eq(printers.organizationId, orgId));
-		expect(rows.map((p) => p.name).sort()).toEqual(['Printer A', 'Printer B']);
+		expect(rows.map((p) => p.name).sort()).toEqual(['Printer 1', 'Printer 2']);
 		for (const p of rows) {
 			expect(p.kind).toBe('manual');
 			expect(p.secretEnc).toBeNull();
@@ -112,5 +116,31 @@ describe('the demo seed', () => {
 		// the Plan leaves a finished build out
 		const c = await collectPlan(db, orgId, 'u1', null, Date.now());
 		expect(c.units.every((u) => u.buildId === sampleId)).toBe(true);
+	});
+
+	it('the printer supervisor never opens a connection for the seeded printers', async () => {
+		const rows = await db.select().from(printers).where(eq(printers.organizationId, orgId));
+		expect(rows).toHaveLength(2);
+		for (const p of rows) {
+			// nothing to dial: manual kind, placeholder host, no credentials, no link, no camera
+			expect(p.kind).toBe('manual');
+			expect(p.host).toBe(MANUAL_HOST_PLACEHOLDER);
+			expect(p.secretEnc).toBeNull();
+			expect(p.cameraEnabled).toBe(false);
+			expect(p.lastSeenAt).toBeNull();
+		}
+		const opened: string[] = [];
+		const connect: ConnectFn = (cfg) => {
+			opened.push(cfg.id);
+			return { status$: () => () => {}, close: () => {} };
+		};
+		const adapters = Object.fromEntries(PRINTER_KINDS.map((k) => [k, connect])) as Record<
+			(typeof PRINTER_KINDS)[number],
+			ConnectFn
+		>;
+		const sup = new Supervisor(db, adapters);
+		await sup.start();
+		for (const p of rows) await sup.refresh(p.id);
+		expect(opened).toEqual([]);
 	});
 });

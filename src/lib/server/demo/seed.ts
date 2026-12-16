@@ -52,7 +52,7 @@ const FINISHED_COLORS: Record<string, { name: string; hex: string }> = {
  */
 const SAMPLE_PRINTERS: { name: string; catalogId: string; schedule: PrinterSchedule }[] = [
 	{
-		name: 'Printer A',
+		name: 'Printer 1',
 		catalogId: 'bambu-lab-p1s',
 		schedule: {
 			tz: 'UTC',
@@ -60,7 +60,7 @@ const SAMPLE_PRINTERS: { name: string; catalogId: string; schedule: PrinterSched
 		}
 	},
 	{
-		name: 'Printer B',
+		name: 'Printer 2',
 		catalogId: 'bambu-lab-a1',
 		schedule: {
 			tz: 'UTC',

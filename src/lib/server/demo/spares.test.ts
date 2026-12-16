@@ -7,7 +7,7 @@ import { createAuth, type Auth } from '../auth';
 import { enableTestSignIn } from '../auth-test-helpers';
 import type { Db } from '../db';
 import { createTestDb, dropTestDb } from '../db/testing';
-import { builds, session, user } from '../db/schema';
+import { builds, organization, session, user } from '../db/schema';
 import { templateSeeds } from '../seed';
 import { seedTemplates } from '../seed/run';
 import { cleanupExpiredDemos, liveDemoCount } from './cleanup';
@@ -212,6 +212,32 @@ describe('spare demos', () => {
 		expect(await db.select().from(user).where(eq(user.id, cur.id))).toHaveLength(0);
 		const [fresh] = await spareRows('spare-ready-');
 		expect(fresh.email.startsWith(SPARE_READY_PREFIX)).toBe(true);
+	});
+
+	it('the version recycle never touches a claimed demo before its normal expiry', async () => {
+		await fillSpares(db, { target: 1 });
+		await startDemo(auth, '203.0.113.7', jar());
+		const [claimed] = await db.select().from(user).where(like(user.email, 'demo-%'));
+		const ws = await db.select().from(organization);
+		const buildsBefore = await db.select().from(builds);
+		// the claimed demo is hours old but inside its 24 h; every other spare is from an older seed
+		await db
+			.update(user)
+			.set({ createdAt: new Date(Date.now() - 10 * 3_600_000) })
+			.where(eq(user.id, claimed.id));
+		await fillSpares(db, { target: 1 });
+		await fillSpares(db, { target: 1 });
+		await cleanupExpiredDemos(db);
+		const [after] = await db.select().from(user).where(eq(user.id, claimed.id));
+		expect(after.email).toBe(claimed.email);
+		expect(await db.select().from(organization).where(eq(organization.id, ws[0].id))).toHaveLength(
+			1
+		);
+		expect(
+			(await db.select().from(builds)).filter((b) => buildsBefore.some((x) => x.id === b.id))
+		).toHaveLength(buildsBefore.length);
+		// at its normal expiry it goes, like any demo
+		expect(await cleanupExpiredDemos(db, new Date(Date.now() + 15 * 3_600_000))).toBe(1);
 	});
 
 	it('a spare being claimed or already claimed survives the recycler', async () => {
