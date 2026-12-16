@@ -21,6 +21,12 @@ import type { BuildView, Plate } from '#lib/domain/types.ts';
 import type { PrinterJobView, PrinterPublic } from '#lib/printers/status.ts';
 
 /** Score differences below this keep the plan already shown. */
+/**
+ * What a demo sandbox user is told where the Plan is read-only for them (printer hours, preferences, build
+ * order). Same wording as the server's refusal (`DEMO_REFUSAL` in `server/access.ts`; a test keeps them equal).
+ */
+export const DEMO_PLAN_NOTE = 'This is not available in the demo. Sign in to use your own account.';
+
 export const HYSTERESIS_MS = 5 * 60_000;
 /** A printer that reports "printing" without a time left is held this long. */
 const UNKNOWN_BUSY_MS = 30 * 60_000;

@@ -1,3 +1,4 @@
+import { DEMO_REFUSAL } from '#lib/server/access.ts';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { PlanUnit, PlanWait, PlannerPrinter } from '#lib/domain/planner.ts';
 import { planPrints } from '#lib/domain/planner.ts';
@@ -5,6 +6,7 @@ import type { PrinterPublic } from '#lib/printers/status.ts';
 import { makeView } from '#lib/domain/fixtures.ts';
 import {
 	busyLabel,
+	DEMO_PLAN_NOTE,
 	calendarDayLabel,
 	moreSpools,
 	shortLine,
@@ -357,5 +359,11 @@ describe('waiting for filament, one block per filament', () => {
 		expect(moreSpools(2500)).toBe('Get 3 more spools.');
 		expect(moreSpools(300)).toBe('Get 1 more spool.');
 		expect(calendarDayLabel('2026-12-12')).toBe('Sat 12 Dec');
+	});
+});
+
+describe('DEMO_PLAN_NOTE', () => {
+	it('says the same as the server refusal', () => {
+		expect(DEMO_PLAN_NOTE).toBe(DEMO_REFUSAL);
 	});
 });
