@@ -35,7 +35,13 @@
 		)?.slug
 	);
 	const show = $derived(
-		ctx.canEdit && store.loaded && !store.error && store.printers.length === 0 && !dismissed && slug
+		ctx.canEdit &&
+			!(page.data as { isDemo?: boolean }).isDemo &&
+			store.loaded &&
+			!store.error &&
+			store.printers.length === 0 &&
+			!dismissed &&
+			slug
 	);
 </script>
 

@@ -69,17 +69,24 @@
 			Live progress of the printers your team prints on, and the prints they ran. Status is
 			read-only: this app never starts, stops or moves a printer.
 		</InfoTip>
-		{#if data.canEdit && store.printers.length}
+		{#if data.canEdit && !data.isDemo && store.printers.length}
 			<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
 			<a class="btn pp-act" href={addHref} data-testid="add-printer">Add a printer</a>
 		{/if}
 	</div>
+	{#if data.isDemo}
+		<p class="muted pp-demo" data-testid="printers-demo-note">
+			Printers can't be added in the demo.
+		</p>
+	{/if}
 	{#if store.error}<div class="error" role="alert">{store.error}</div>{/if}
 
 	{#if store.loaded && !store.printers.length}
 		<section class="card pp-empty" data-testid="printers-empty">
 			<h3>No printers yet</h3>
-			{#if data.canEdit}
+			{#if data.isDemo}
+				<p class="muted">Printers can't be added in the demo.</p>
+			{:else if data.canEdit}
 				<p>Add the printers your team prints on. Two ways:</p>
 				<ul class="pp-ways">
 					<li>
@@ -175,6 +182,9 @@
 </section>
 
 <style>
+	.pp-demo {
+		margin: 0;
+	}
 	.pp-page {
 		/* The team layout puts no space under its tab bar; this is what Builds has there. */
 		padding-top: var(--sp-9);
@@ -186,7 +196,8 @@
 	.pp-head {
 		display: flex;
 		flex-wrap: wrap;
-		align-items: center;
+		/* Top-aligned, so the heading starts where Members' does (a taller button must not push it down). */
+		align-items: flex-start;
 		gap: var(--sp-3) var(--sp-4);
 	}
 	.pp-head h2 {

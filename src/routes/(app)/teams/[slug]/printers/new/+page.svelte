@@ -25,7 +25,7 @@
 	let loaded = $state(false);
 	let error = $state('');
 	$effect(() => {
-		if (!data.canEdit) return;
+		if (!data.canEdit || data.isDemo) return;
 		void getPrinterOptions()
 			.then((r) => (options = r.connectionOptions))
 			.catch((e) => (error = e instanceof Error ? e.message : 'Could not load the options'))
@@ -73,7 +73,9 @@
 		{#if chosen && current}<span class="ds-facts"><span>{chosen.entry.title}</span></span>{/if}
 	</div>
 
-	{#if !data.canEdit}
+	{#if data.isDemo}
+		<p data-testid="add-printer-demo">Printers can't be added in the demo.</p>
+	{:else if !data.canEdit}
 		<p data-testid="add-printer-viewer">Only team owners and editors can add printers.</p>
 	{:else}
 		{#if error}<div class="error" role="alert">{error}</div>{/if}

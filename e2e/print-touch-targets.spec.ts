@@ -479,17 +479,22 @@ test('the unlogged-print notice is said once per plate, and what it adds to the 
 	const fails: string[] = [];
 	fails.push(...report('Unlogged notice (Overview)', await measure(notice)));
 
-	// The team's Printers page: the same, and the "Other prints" row is a 44 px target.
+	// The team's Printers page puts the notice on the printer's card (once for the printer, not per
+	// running job), and the "Other prints" row is a 44 px target.
 	await page.goto(`${chapterUrl}/printers`);
 	await page.waitForLoadState('networkidle');
-	await expect(page.getByTestId('linked-unlogged').first()).toBeVisible({ timeout: 20_000 });
-	await expect(page.getByTestId('linked-unlogged')).toHaveCount(1);
+	await expect(page.getByTestId('printer-unlogged')).toBeVisible({ timeout: 20_000 });
+	await expect(page.getByTestId('printer-unlogged')).toHaveCount(1);
+	await expect(page.getByTestId('linked-unlogged')).toHaveCount(0);
 	const other = page.getByTestId('other-jobs');
 	await expect(other).toBeVisible();
 	const sum = other.locator('summary');
 	expect((await sum.boundingBox())!.height).toBeGreaterThanOrEqual(44 - TOLERANCE);
 	fails.push(
-		...report('Unlogged notice (Printers page)', await measure(page.getByTestId('linked-unlogged')))
+		...report(
+			'Unlogged notice (Printers page)',
+			await measure(page.getByTestId('printer-unlogged'))
+		)
 	);
 	// Folded away until opened; its row and the rows inside are then measured with the notice's page.
 	await sum.click();

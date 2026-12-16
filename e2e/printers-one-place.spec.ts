@@ -9,6 +9,7 @@ import {
 	signUp,
 	uniqueEmail
 } from './helpers';
+import { withE2eDb } from './db';
 import { addManualPrinter, gotoPrinters } from './integrations-helpers';
 
 /**
@@ -469,3 +470,41 @@ for (const width of [390, 1440]) {
 		}
 	});
 }
+
+test('a demo user is told printers cannot be added, and is not invited to', async ({ page }) => {
+	test.setTimeout(120_000);
+	await page.goto('/demo');
+	await page.waitForLoadState('networkidle');
+	await page.getByTestId('demo-start').click();
+	await expect(page).toHaveURL(/\/builds\/[^/]+\/print$/, { timeout: 30_000 });
+	const buildId = new URL(page.url()).pathname.split('/')[2];
+	// The demo has no printer of its own: the "Connect a printer" hint is not shown.
+	await page.waitForLoadState('networkidle');
+	await expect(page.getByTestId('printer-hint')).toHaveCount(0);
+
+	const [row] = await withE2eDb(
+		(sql) => sql<{ slug: string }[]>`
+			select o.slug from organization o join builds b on b.organization_id = o.id
+			where b.id = ${buildId}`
+	);
+	const base = `/teams/${row.slug}/printers`;
+	await page.goto(base);
+	await page.waitForLoadState('networkidle');
+	await expect(page.getByTestId('printers-demo-note')).toHaveText(
+		"Printers can't be added in the demo."
+	);
+	await expect(page.getByTestId('add-printer')).toHaveCount(0);
+
+	await page.goto(`${base}/new`);
+	await expect(page.getByTestId('add-printer-demo')).toHaveText(
+		"Printers can't be added in the demo."
+	);
+	await expect(page.getByTestId('printer-chooser')).toHaveCount(0);
+
+	// The server still refuses.
+	const res = await page.request.post('/api/printers', {
+		headers: originOf(page),
+		data: { organizationId: await orgOf(page, buildId), name: 'Nope', kind: 'manual' }
+	});
+	expect(res.status()).toBe(403);
+});
