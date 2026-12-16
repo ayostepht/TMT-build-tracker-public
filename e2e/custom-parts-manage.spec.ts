@@ -960,7 +960,10 @@ test('Demo: no file picker, Not printing works, a part added by hand joins the d
 	// Custom parts page: the demo note, no file picker, and a part added by hand.
 	await page.goto(`/teams/${team}/pieces`);
 	await page.waitForLoadState('networkidle');
-	await expect(page.getByTestId('saved-parts-empty')).toBeVisible();
+	// The demo already has one saved part (the seeded "Cup holder"), so the empty state is not shown.
+	await expect(page.getByTestId('saved-parts-empty')).toHaveCount(0);
+	await expect(page.getByTestId('saved-part')).toHaveCount(1);
+	await expect(page.getByTestId('saved-part')).toContainText('Cup holder');
 	await expect(page.getByTestId('saved-part-add')).toBeEnabled();
 	await page.getByTestId('saved-part-add').click();
 	const form = page.getByTestId('library-add-form');
@@ -977,13 +980,18 @@ test('Demo: no file picker, Not printing works, a part added by hand joins the d
 		.check();
 	await form.getByTestId('library-create').click();
 	await expect(page.getByTestId('saved-part-notice')).toContainText('Added "Demo cup holder"');
+	await expect(page.getByTestId('saved-part')).toHaveCount(2);
 
 	// Add it to the demo build from the Files tab: it replaces a kit part, so the sheet confirms first.
 	await openFiles(page, buildId);
 	await page.getByTestId('add-custom-part').click();
 	await expect(dlg.getByTestId('custom-demo-note')).toBeVisible();
 	await expect(dlg.getByTestId('custom-3mf-file')).toHaveCount(0);
-	await dlg.getByTestId('custom-saved-add').click();
+	await dlg
+		.getByTestId('custom-saved-list')
+		.locator('li', { has: page.getByText('Demo cup holder', { exact: true }) })
+		.getByTestId('custom-saved-add')
+		.click();
 	await expect(dlg.getByTestId('custom-saved-confirm-step')).toBeVisible();
 	await expect(
 		dlg.getByTestId('custom-saved-replaces').locator(`[data-slug="${slug}"]`)

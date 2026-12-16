@@ -301,6 +301,12 @@ test('the demo plans across two sample printers, failed plate first as a reprint
 	);
 	await expect(
 		page.locator(`[data-testid="plan-row"][data-plate="${failed!.number}"]`).first()
+	).toBeVisible();
+	// Printer 2 has no hours (attended around the clock), so whatever the time of day its first plate
+	// starts now. Printer 1 only runs on weekdays 07:00 to 22:00 UTC, so its first plate may start later:
+	// nothing here depends on the clock for Printer 1.
+	await expect(
+		lanes.filter({ hasText: 'Printer 2' }).getByTestId('plan-row').first()
 	).toContainText(/now to/);
 
 	// the calendar of printer hours is in Plan settings, with the demo note on the read-only tabs
