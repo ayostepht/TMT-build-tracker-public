@@ -104,3 +104,16 @@ export function clockTime(ms: number, opts: { timeZone?: string; locale?: string
 		timeZone: opts.timeZone
 	}).format(ms);
 }
+
+/**
+ * A short weekday name ("Wed", "Mi.") in the viewer's locale. Sibling of `clockTime`: same option
+ * shape, so a reason like "fits Wed morning" follows the same locale as its clock time.
+ */
+export function weekdayShort(
+	ms: number,
+	opts: { timeZone?: string; locale?: string } = {}
+): string {
+	return new Intl.DateTimeFormat(opts.locale, { weekday: 'short', timeZone: opts.timeZone }).format(
+		ms
+	);
+}

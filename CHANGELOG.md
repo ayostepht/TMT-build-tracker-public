@@ -102,6 +102,10 @@ The hosted edition starts from the self-hosted 0.9.2 release and turns it into a
 
 ### Fixed
 
+- On a phone, a custom part with a long name or a long filament name stays inside its card on the Files tab instead of running off the right edge.
+- In the iPhone or iPad Home Screen app, where printing is not available, the build summary says so and gives the page link to open in Safari, instead of a Print button that does nothing.
+- The Members tab leaves space under the team tabs instead of starting right against them.
+- The Plan's timeline dates and the weekdays in its reasons ("fits Wed morning") follow your device's language and format, like its clock times already did.
 - The 3D chair keeps your zoom and angle when you change a color, an option or a part's slot; it no longer jumps back to the whole chair. "Reset view" still frames the whole chair.
 - Save, Delete and Move buttons in build and draft Settings can't be pressed twice while they work, and the confirm dialogs for deleting or removing use the red button.
 - Viewers no longer see a "setup steps" button that leads nowhere, and members who can't delete a build are told that only an owner can.

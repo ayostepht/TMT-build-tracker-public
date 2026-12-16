@@ -338,9 +338,24 @@ test('the wizard header fits on phones: Skip setup is whole and nothing scrolls 
 	await signUp(page, 'Wendy Narrow', uniqueEmail('wizfit'));
 	await startBuild(page, 'Hospital-Memorial-Pediatric-Rehabilitation-Chair-Number-Seven');
 	await page.waitForLoadState('networkidle');
-	for (const w of [390, 360]) {
+	// Step 2 shows both Back and Continue, the widest the bar gets.
+	await page.getByTestId('wizard-next').click();
+	await expect(page).toHaveURL(/step=2/);
+	await expect(page.getByTestId('wizard-back')).toBeVisible();
+	await page.waitForLoadState('networkidle');
+	for (const [w, scheme] of [
+		[390, 'light'],
+		[360, 'light'],
+		[360, 'dark']
+	] as const) {
+		await page.emulateMedia({ colorScheme: scheme });
 		await page.setViewportSize({ width: w, height: 800 });
 		await page.waitForTimeout(100);
+		// The Back / Continue bar stays inside the screen.
+		const bar = (await page.getByTestId('wizard-next').locator('xpath=..').boundingBox())!;
+		expect(bar.x, `button bar left edge at ${w}`).toBeGreaterThanOrEqual(0);
+		expect(bar.x + bar.width, `button bar right edge at ${w}`).toBeLessThanOrEqual(w);
+		await shot(page, `${SHOTS}/wizard-bar-${w}-${scheme}.png`);
 		const skip = page.getByTestId('skip-setup');
 		await expect(skip).toBeVisible();
 		const box = (await skip.boundingBox())!;

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from './db';
 import { createTestDb, dropTestDb } from './db/testing';
 import { invitation, organization, user } from './db/schema';
+import { safeRedirect } from './teams';
 import {
 	emailHint,
 	inviteIdFromRedirect,
@@ -124,5 +125,27 @@ describe('invitedEmailHintFromRedirect', () => {
 			null
 		])
 			expect(await invitedEmailHintFromRedirect(db, to, now)).toBeNull();
+	});
+	it('never throws on malformed escapes or an encoded NUL, as /login and /signup call it', async () => {
+		for (const raw of [
+			'/invite/%E0%A4%A',
+			'/invite/%',
+			'/invite/%00',
+			'/invite/ok%00',
+			'/invite/%zz',
+			'/invite/%C0%AE'
+		]) {
+			const to = safeRedirect(raw);
+			await expect(invitedEmailHintFromRedirect(db, to, now)).resolves.toBeNull();
+		}
+		// And the query-string decoding the pages start from.
+		for (const q of ['%E0%A4%A', '%00', '%', '/invite/%00', '/invite/%E0%A4%A'])
+			await expect(
+				invitedEmailHintFromRedirect(
+					db,
+					safeRedirect(new URL(`http://x/login?redirect=${q}`).searchParams.get('redirect')),
+					now
+				)
+			).resolves.toBeNull();
 	});
 });

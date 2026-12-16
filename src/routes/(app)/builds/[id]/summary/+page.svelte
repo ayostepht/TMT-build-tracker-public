@@ -11,9 +11,30 @@
 		timeStats
 	} from '#lib/domain/index.ts';
 	import { filamentLabel } from '#lib/domain/labels.ts';
+	import { printUnavailable, readPrintEnv } from '#lib/client/print.ts';
 	import { getBuildCtx } from '#lib/components/build-context.svelte.ts';
 
 	const ctx = getBuildCtx();
+	// Printing does nothing in an iPhone Home Screen app: say so instead of a dead button.
+	let noPrint = $state(false);
+	let copied = $state(false);
+	let linkInput = $state<HTMLInputElement | null>(null);
+	let pageUrl = $state('');
+	$effect(() => {
+		noPrint = printUnavailable(readPrintEnv());
+		pageUrl = window.location.href;
+	});
+	async function copyLink() {
+		try {
+			await navigator.clipboard.writeText(pageUrl);
+			copied = true;
+			setTimeout(() => (copied = false), 2500);
+		} catch {
+			// No clipboard access (plain http): select the link so it can be copied by hand.
+			linkInput?.focus();
+			linkInput?.select();
+		}
+	}
 	const view = $derived(ctx.view);
 	const b = $derived(view.build);
 	const h = $derived(view.handoff);
@@ -54,10 +75,33 @@
 		<a class="btn ghost sm back" href={resolve('/(app)/builds/[id]/finish', { id: ctx.id })}
 			><span class="btn-arrow" aria-hidden="true">←</span> Finish</a
 		>
-		<button type="button" class="btn primary" onclick={() => window.print()}
-			>Print / Save as PDF</button
-		>
+		{#if !noPrint}
+			<button type="button" class="btn primary" onclick={() => window.print()}
+				>Print / Save as PDF</button
+			>
+		{/if}
 	</div>
+	{#if noPrint}
+		<div class="banner no-print" data-testid="summary-no-print">
+			<p class="np-text">
+				Printing isn't available in the Home Screen app. Open this page in Safari to print it or
+				save it as a PDF.
+			</p>
+			<div class="np-row">
+				<input
+					class="np-link"
+					readonly
+					value={pageUrl}
+					aria-label="Link to this page"
+					bind:this={linkInput}
+					onfocus={(e) => e.currentTarget.select()}
+				/>
+				<button type="button" class="btn" onclick={copyLink}
+					>{copied ? 'Copied' : 'Copy link'}</button
+				>
+			</div>
+		</div>
+	{/if}
 
 	<header class="sh">
 		<h2 class="sh-name">{b.name}</h2>
@@ -172,6 +216,17 @@
 		justify-content: space-between;
 		align-items: center;
 		gap: 10px;
+	}
+	.np-text {
+		margin: 0 0 8px;
+	}
+	.np-row {
+		display: flex;
+		gap: 8px;
+	}
+	.np-link {
+		flex: 1;
+		min-width: 0;
 	}
 	.facts {
 		display: grid;
