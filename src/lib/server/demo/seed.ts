@@ -33,7 +33,7 @@ const SAMPLE_COLORS: Record<string, { name: string; hex: string }> = {
  * deploy that changes this seed the spares of the older one are recycled instead of being handed out.
  * Raise it whenever what `seedDemoBuild` makes changes.
  */
-export const DEMO_SEED_VERSION = 2;
+export const DEMO_SEED_VERSION = 3;
 
 const DEFAULT_TEMPLATE_SLUG = 'makegood-tmt-revb';
 
@@ -47,8 +47,9 @@ const FINISHED_COLORS: Record<string, { name: string; hex: string }> = {
 
 /**
  * The two sample printers: "not connected" (manual) printers, which nothing ever dials (the supervisor
- * skips them and a demo user cannot edit them: the printer routes refuse demos). Hours are in UTC so the
- * plan reads the same everywhere. The first runs most days, the second only evenings and weekends.
+ * skips them and a demo user cannot edit them: the printer routes refuse demos). Hours are in UTC
+ * (the app shows a visitor's own zone; a seed cannot know it). The first has weekday hours; the
+ * second runs around the clock, so whatever the hour a visitor comes, something starts right away.
  */
 const SAMPLE_PRINTERS: { name: string; catalogId: string; schedule: PrinterSchedule }[] = [
 	{
@@ -62,10 +63,8 @@ const SAMPLE_PRINTERS: { name: string; catalogId: string; schedule: PrinterSched
 	{
 		name: 'Printer 2',
 		catalogId: 'bambu-lab-a1',
-		schedule: {
-			tz: 'UTC',
-			windows: [{ days: [0, 1, 2, 3, 4, 5, 6], start: '08:00', end: '23:00' }]
-		}
+		// No weekly windows: attended around the clock, every day, so the plan always has work "now".
+		schedule: { tz: 'UTC', windows: [] }
 	}
 ];
 

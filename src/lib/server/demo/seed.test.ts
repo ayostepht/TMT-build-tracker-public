@@ -77,7 +77,9 @@ describe('the demo seed', () => {
 		}
 		const schedules = await getPrinterSchedules(db, orgId);
 		expect(Object.keys(schedules).sort()).toEqual(rows.map((p) => p.id).sort());
-		for (const s of Object.values(schedules)) expect(s.windows.length).toBeGreaterThan(0);
+		// Printer 1 has weekday hours; Printer 2 has none, which means around the clock
+		const hours = rows.map((p) => schedules[p.id].windows.length).sort();
+		expect(hours).toEqual([0, 1]);
 	});
 
 	it('plans the failed plate first, as a reprint, and uses both printers', async () => {
@@ -97,6 +99,29 @@ describe('the demo seed', () => {
 		expect(failed.parts.every((s) => view.state[s]?.status === 'Reprint')).toBe(true);
 		const row = plan.lanes.flatMap((l) => l.rows).find((r) => r.plate === 2)!;
 		expect(row.start).toBe(Math.min(...plan.lanes.flatMap((l) => l.rows.map((r) => r.start))));
+	});
+
+	it('has work starting now on Printer 2 at any hour, while Printer 1 keeps weekday hours', async () => {
+		const names = new Map(
+			(await db.select().from(printers).where(eq(printers.organizationId, orgId))).map((p) => [
+				p.id,
+				p.name
+			])
+		);
+		// the next Wednesday, at 03:00 and at 15:00 UTC
+		const d = new Date();
+		d.setUTCDate(d.getUTCDate() + ((3 - d.getUTCDay() + 7) % 7 || 7));
+		for (const hour of [3, 15]) {
+			const now = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), hour);
+			const c = await collectPlan(db, orgId, 'u1', null, now);
+			const { stock, holds } = combineStock(c.stock, now, 'UTC');
+			const plan = planPrints(c.units, c.printers, { now, stock, holds });
+			const first = Object.fromEntries(plan.lanes.map((l) => [names.get(l.printerId), l.rows[0]]));
+			expect(first['Printer 2'].start, `printer 2 at ${hour}:00`).toBe(now);
+			// Printer 1 starts inside its 07:00 to 22:00 hours
+			const h1 = new Date(first['Printer 1'].start).getUTCHours();
+			expect(h1 >= 7 && h1 < 22, `printer 1 at ${hour}:00 starts at ${h1}`).toBe(true);
+		}
 	});
 
 	it('has filament on hand: some colors covered, one short', async () => {
