@@ -319,6 +319,22 @@ _Updated 2026-12-14 (the "Next step" section; "State" is older). Rewrite in plac
 
 ## Next step
 
+**On `main`, not live yet** (`main` 611e537, 2026-12-17; no migration, journal 7; rollback
+image `sha-73d7769`). It goes live when the maintainer asks for the READY block.
+
+- **#135** (611e537; sibling #325, #326): a print that ends while monitoring of its printer
+  is stopped is closed as `unseen`, shown as "End not seen", never logged automatically,
+  with the log prompt's hours left empty. A print linked to a plate on a stopped printer
+  reads "Monitoring stopped at N%" in the Now printing card, without bar, readings or
+  camera. Unit tests only: the sibling's two end-to-end tests are not ported, because the
+  hosted specs have no seam for a live printer job.
+
+To check on the live site after that deploy (the coordinator can do both with the test
+account's linked printer): link a running print to a plate and stop monitoring, and the
+build's card reads "Monitoring stopped at N%" without a camera; resume brings the live
+values back. Stop monitoring, let a print end, resume: the print reads "End not seen" and
+the log prompt has no hours filled in.
+
 **Live since the twenty-fourth deploy** (2026-12-17 03:49 UTC, image `sha-73d7769`, `main`
 73d7769, digest `sha256:1b436215…8aef60`; no migration, journal 7; rollback `sha-c2538d7`
 without a restore; see `docs/dev/CHANGELOG.md`). The maintainer approved the update; the
