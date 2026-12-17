@@ -319,10 +319,44 @@ _Updated 2026-12-14 (the "Next step" section; "State" is older). Rewrite in plac
 
 ## Next step
 
+**On `main`, not live yet** (`main` d93f0dd, 2026-12-17; no migration in any, journal 7;
+rollback image `sha-c2538d7`). It goes live when the maintainer asks for the READY block.
+
+- **#128** (46fba78; sibling #311): patch and minor dependency updates (`ws`, `postgres`
+  4.3.0, better-auth 1.7.30, kit 3.5.3); production audit 0.
+- **#129** (5744bd1; sibling #313, #315, #317): Members top space (`.mem-page`), plan
+  weekdays and timeline axis in the device's locale (`weekdayShort`), the Custom parts card
+  stays inside its edge on a phone, the build summary shows a notice instead of the Print
+  button in an iOS Home Screen app (`client/print.ts`).
+- **#130** (1faf2f9; sibling #312, #316): one Printers place. A list with "For all
+  printers" (automatic logging only: hosted has no Spoolman), a page per printer, an Add
+  page; `/integrations` answers a 308 to `/printers`; the team switcher and nav follow the
+  team being viewed. The demo says up front that printers can't be added.
+- **#131** (837f4b8): demo refresh. A new demo has two manual sample printers (never
+  contacted; Printer 1 weekdays 07:00 to 22:00 UTC, Printer 2 always attended), a plan
+  with a failed plate first as a reprint, filament on hand with one colour short, a saved
+  custom part and a finished, handed-off build. Plate moves and pins are allowed under the
+  demo write rate; printer, team, invitation and upload writes stay refused. The demo
+  build cap is `DEMO_BUILDS + 1`. Spare markers carry `DEMO_SEED_VERSION` (3): bump it on
+  every seed change; unclaimed spares of an older version are recycled at startup, claimed
+  demos are left alone.
+- **#132** (d93f0dd; sibling #320, #321): a printer with monitoring stopped serves no live
+  status, is not under Now printing, and its page says "Monitoring is stopped…".
+
+To check on the live site after that deploy: `/teams/<slug>/integrations` lands on
+Printers; a real linked printer's card shows live status and its page the camera; the
+connection sheet edits a link without showing the old one; "Log finished prints
+automatically" saves; stop monitoring mid-print and the card, page and Now printing go
+blank, resume brings them back; a fresh demo shows the Plan across two printers and one
+colour short, and the finished sample chair's summary; on an iPhone Home Screen app the
+summary shows the notice; one sign-in each with Google, GitHub and Discord (dependency
+update).
+
 **Live since the twenty-third deploy** (2026-12-15 21:20 UTC, image `sha-c2538d7`, `main`
 c2538d7, digest `sha256:81fb8fc9…6d664d24fb`; no migration, journal 7; rollback
 `sha-a6612b0` without a restore; see `docs/dev/CHANGELOG.md`). The maintainer approved the
-update; the signed-in checks listed below are open. Ports from the sibling in it:
+update and confirmed the signed-in checks listed below (2026-12-16: "Checks look good on
+both hosted and self hosted"). Ports from the sibling in it:
 
 - **#114** (aa6127d; sibling #285, #287, #288, #291, #292): filament refusal, phone touch
   targets, custom-part stand-ins, queue stop.
@@ -356,7 +390,7 @@ invite link opened signed out shows the hint, a wrong account sees only the mask
 with two builds where the lower-priority one has a failed plate, that reprint is planned
 first and "Next on …" and "Next up on …" agree.
 
-Not ported yet: the sibling's dependency update (#311) and its one Printers place (#312).
+Nothing of the sibling's `edge` (5f0ccac) is unported.
 
 0. **The twenty-second deploy put `main` a6612b0 live** (2026-12-15 01:49 UTC, image
    `sha-a6612b0`, digest `sha256:136e34c2…ba7f38b4`; migration `0006_plan_manual_pins`,
