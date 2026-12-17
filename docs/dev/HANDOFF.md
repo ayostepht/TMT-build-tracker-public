@@ -319,8 +319,19 @@ _Updated 2026-12-14 (the "Next step" section; "State" is older). Rewrite in plac
 
 ## Next step
 
-**On `main`, not live yet** (`main` 611e537, 2026-12-17; no migration, journal 7; rollback
-image `sha-73d7769`). It goes live when the maintainer asks for the READY block.
+**On `main`, not live yet** (`main` fa870fd, 2026-12-17; no migration, journal 7; rollback
+image `sha-f207b02`). It goes live when the maintainer asks for the READY block.
+
+- **#137** (fa870fd; sibling #328): a print that ends while its printer was not seen for
+  10 minutes or more (`UNSEEN_GAP_MS`: server down, printer off the network) is closed as
+  `unseen` instead of `cancelled`; shorter gaps still read cancelled. `processStatus`
+  takes `lastSeenBefore`, which the supervisor supplies from its in-memory last-seen time,
+  else the stored `lastSeenAt` read before its throttled write. The hint reads "The printer
+  was not being watched when this print ended." Unit tests only.
+
+**Live since the twenty-fifth deploy** (2026-12-17 17:09 UTC, image `sha-f207b02`, `main`
+f207b02, digest `sha256:a3e441fb…6d65ef9`; no migration, journal 7; rollback `sha-73d7769`
+without a restore; see `docs/dev/CHANGELOG.md`). The maintainer approved the update. In it:
 
 - **#135** (611e537; sibling #325, #326): a print that ends while monitoring of its printer
   is stopped is closed as `unseen`, shown as "End not seen", never logged automatically,
@@ -329,13 +340,14 @@ image `sha-73d7769`). It goes live when the maintainer asks for the READY block.
   camera. Unit tests only: the sibling's two end-to-end tests are not ported, because the
   hosted specs have no seam for a live printer job.
 
-To check on the live site after that deploy (the coordinator can do both with the test
-account's linked printer): link a running print to a plate and stop monitoring, and the
-build's card reads "Monitoring stopped at N%" without a camera; resume brings the live
-values back. Stop monitoring, let a print end, resume: the print reads "End not seen" and
-the log prompt has no hours filled in.
+Checked on the live site with the test account's linked printer (2026-12-17): a running
+print linked to a plate reads "Monitoring stopped at N%" without a camera after a stop,
+and resume brings the live values back. Still open: stop monitoring, let a print end,
+resume: the print should read "End not seen" and the log prompt should have no hours
+filled in (the one attempt resumed two minutes before the print ended, so the print
+simply carried on).
 
-**Live since the twenty-fourth deploy** (2026-12-17 03:49 UTC, image `sha-73d7769`, `main`
+**Before that, from the twenty-fourth deploy** (2026-12-17 03:49 UTC, image `sha-73d7769`, `main`
 73d7769, digest `sha256:1b436215…8aef60`; no migration, journal 7; rollback `sha-c2538d7`
 without a restore; see `docs/dev/CHANGELOG.md`). The maintainer approved the update; the
 signed-in checks listed below the pull requests are open. In it:

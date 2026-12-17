@@ -14,6 +14,16 @@ repository was split off on 2026-11-19) is in the sibling repository,
 
 ## 2026-12
 
+- **Twenty-fifth deploy, 2026-12-17 17:09 UTC.** Image `sha-f207b02` (= `latest`, `main`
+  f207b02; digest `sha256:a3e441fb…6d65ef9`, CI run 49990839796): #135 ("End not seen" for a
+  print that ends while monitoring is stopped; "Monitoring stopped" on the build's card for
+  a linked print), #134 and #136 (docs). No migration, journal 7 before and after. Health
+  and sign-in page answer; the 8 real workspaces are identical before and after; log clean.
+  Rollback `sha-73d7769` without a restore. A first attempt at 17:05 restarted the site on
+  the old image because image pulls failed on the server (a stale registry login, fixed by
+  the maintainer); the second attempt at 17:09 went through. Checked signed in with the
+  test account's printer: the "Monitoring stopped" card and resume pass, and a print still
+  running at resume carries on as before; "End not seen" is not seen live yet.
 - **Twenty-fourth deploy, 2026-12-17 03:49 UTC.** Image `sha-73d7769` (= `latest`, `main`
   73d7769; digest `sha256:1b436215…8aef60`, CI run 49950158613): #128 (dependency updates),
   #129 (small fixes: Members top space, plan weekdays in the device's locale, the Custom
