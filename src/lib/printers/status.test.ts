@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
 	JOB_STATUS_LABEL,
+	monitoringStoppedLabel,
 	splitTeamJobs,
 	unloggedEndedJobs,
 	unloggedNotice,
@@ -75,6 +76,9 @@ describe('unloggedEndedJobs', () => {
 		expect(unloggedNotice(ended('a', { status: 'done' }), '')).toBe(
 			'Plate 9 has an unlogged earlier print.'
 		);
+		expect(unloggedNotice(ended('a', { status: 'unseen' }), '4:04 PM')).toBe(
+			'Plate 9 has an unlogged print whose end was not seen.'
+		);
 	});
 });
 
@@ -147,7 +151,16 @@ describe('JOB_STATUS_LABEL', () => {
 			paused: 'Paused',
 			done: 'Finished',
 			failed: 'Failed',
-			cancelled: 'Cancelled'
+			cancelled: 'Cancelled',
+			unseen: 'End not seen'
 		});
+	});
+});
+
+describe('monitoringStoppedLabel', () => {
+	it('names the stored progress, rounded, when there is one', () => {
+		expect(monitoringStoppedLabel(8.6)).toBe('Monitoring stopped at 9%');
+		expect(monitoringStoppedLabel(0)).toBe('Monitoring stopped at 0%');
+		expect(monitoringStoppedLabel(null)).toBe('Monitoring stopped');
 	});
 });

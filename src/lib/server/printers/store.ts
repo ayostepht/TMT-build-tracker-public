@@ -1,4 +1,4 @@
-import { and, count, eq, inArray, ne } from 'drizzle-orm';
+import { and, count, eq, inArray, isNull, ne } from 'drizzle-orm';
 import {
 	MANUAL_HOST_PLACEHOLDER,
 	PRINTER_KIND_INFO,
@@ -21,7 +21,7 @@ import { ApiError } from '../access';
 import { advisoryLock, first, type Db, type DbOrTx, type Tx } from '../db';
 import { linkPrintersPerWorkspace, linkPrintersTotal, manualPrintersPerWorkspace } from '../config';
 import { QuotaError } from '../quota';
-import { printers } from '../db/schema';
+import { printerJobs, printers } from '../db/schema';
 import { getPrinterSchedules } from '../org-settings';
 import { decryptSecrets, encryptSecrets, type Secrets } from './secrets';
 import { LINK_ONLY_MESSAGE } from './outbound';
@@ -395,6 +395,19 @@ export async function updatePrinter(
 		if (manual && cur.kind !== 'manual') await assertManualRoom(tx, orgId, id);
 		const [row] = await tx.update(printers).set(set).where(eq(printers.id, id)).returning();
 		if (!row) throw new ApiError(404, 'Not found');
+		// Monitoring stopped with a print open: stamp it, so a print that ends meanwhile is
+		// recorded as "end not seen" on resume (see `processStatus`), not as cancelled.
+		if (cur.enabled && p.enabled === false)
+			await tx
+				.update(printerJobs)
+				.set({ finishedAt: new Date() })
+				.where(
+					and(
+						eq(printerJobs.printerId, id),
+						inArray(printerJobs.status, ['printing', 'paused']),
+						isNull(printerJobs.finishedAt)
+					)
+				);
 		return row;
 	});
 }

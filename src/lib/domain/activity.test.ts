@@ -272,6 +272,7 @@ describe('describeActivitySegments', () => {
 			['plate.slicer', { number: 4, slicerGrams: 12 }],
 			['printer.job.start', { printer: 'CC', plateNumber: 5, fileName: 'a.3mf' }],
 			['printer.job.done', { plateNumber: 5, auto: true, grams: 3 }],
+			['printer.job.done', { plateNumber: 5, result: 'unseen', printer: 'CC' }],
 			['printer.job.link', { plateNumber: 6 }],
 			['printer.job.release', { plateNumber: 7 }],
 			['printer.job.unstarted', { printer: 'CC', plateNumber: 8, result: 'cancelled' }],

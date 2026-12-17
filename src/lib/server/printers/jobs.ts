@@ -692,7 +692,7 @@ async function linkNewJob(
 	if (!c || !(await attach(db, printer, job, c, s, true))) await bindExpected(db, printer, job);
 }
 
-type JobResult = 'done' | 'failed' | 'cancelled';
+type JobResult = 'done' | 'failed' | 'cancelled' | 'unseen';
 
 /** The row half of ending a job: runs inside the printer's lock; `afterFinish` follows outside it. */
 async function closeRow(
@@ -734,7 +734,8 @@ async function afterFinish(
 	const view = await loadBuildView(db, job.buildId, actor, { livePlan: false });
 	if (!view) return;
 	// Cancelled or failed before anything printed: nothing to log, whatever the auto-log setting.
-	if (result !== 'done') {
+	// (An unseen end is no proof of that: the maker is asked what happened.)
+	if (result !== 'done' && result !== 'unseen') {
 		const progress = maxProgress(s.progress, job.progress);
 		if (jobNeverStarted({ progress, layer: s.layer, elapsedSec: elapsed })) {
 			await db.update(printerJobs).set({ runId: DISMISSED }).where(eq(printerJobs.id, job.id));
@@ -825,6 +826,15 @@ export interface ProcessResult {
 	changed: boolean;
 }
 
+/**
+ * An open job that was stamped when its printer's monitoring was stopped (`updatePrinter`
+ * sets `finishedAt` on open jobs then; no live job has one otherwise). Whatever happened
+ * to the print since is unknown.
+ */
+function monitoringWasStopped(job: JobRow): boolean {
+	return job.finishedAt != null && (job.status === 'printing' || job.status === 'paused');
+}
+
 /** Work that follows a job-row change and must not hold the printer's lock (it takes build locks). */
 type Follow =
 	| { kind: 'finish'; job: JobRow; result: JobResult; s: PrinterStatus }
@@ -887,8 +897,9 @@ export async function processStatus(
 				const same = active.fileName === s.fileName && !restarted;
 				if (!same) {
 					const own = { ...s, progress: active.progress };
-					await closeRow(tx, active, 'cancelled', own, now);
-					follow.push({ kind: 'finish', job: active, result: 'cancelled', s: own });
+					const result = monitoringWasStopped(active) ? 'unseen' : 'cancelled';
+					await closeRow(tx, active, result, own, now);
+					follow.push({ kind: 'finish', job: active, result, s: own });
 					active = undefined;
 					changed = true;
 				}
@@ -902,10 +913,12 @@ export async function processStatus(
 				// Stored progress only goes up while the job is live (a poll that dips to 0 changes nothing).
 				const best = maxProgress(s.progress, active.progress);
 				const moved = best != null && Math.abs(best - (active.progress ?? -10)) >= 1;
-				if (status !== active.status || moved) {
+				// Still printing after a stop: the print was only unwatched, nothing was missed.
+				const wasStopped = monitoringWasStopped(active);
+				if (status !== active.status || moved || wasStopped) {
 					await tx
 						.update(printerJobs)
-						.set({ status, progress: best })
+						.set({ status, progress: best, ...(wasStopped ? { finishedAt: null } : {}) })
 						.where(eq(printerJobs.id, active.id));
 					changed = true;
 				}
@@ -927,7 +940,9 @@ export async function processStatus(
 					: s.state === 'idle'
 						? (active.progress ?? 0) >= 98
 							? 'done'
-							: 'cancelled'
+							: monitoringWasStopped(active)
+								? 'unseen'
+								: 'cancelled'
 						: s.cancelled
 							? 'cancelled'
 							: 'failed';
@@ -985,13 +1000,17 @@ export function toJobView(j: JobRow, printerName: string): PrinterJobView {
 		status: j.status as PrinterJobView['status'],
 		progress: j.progress,
 		startedAt: j.startedAt ? j.startedAt.toISOString() : null,
-		finishedAt: j.finishedAt ? j.finishedAt.toISOString() : null,
+		// A live job's stamp only marks "monitoring stopped": it has not finished.
+		finishedAt: j.finishedAt && !monitoringWasStopped(j) ? j.finishedAt.toISOString() : null,
 		runId: j.runId,
 		pendingConfirm:
 			!!j.buildId &&
 			j.plateNumber != null &&
 			!j.runId &&
-			(j.status === 'done' || j.status === 'failed' || j.status === 'cancelled')
+			(j.status === 'done' ||
+				j.status === 'failed' ||
+				j.status === 'cancelled' ||
+				j.status === 'unseen')
 	};
 }
 
@@ -1297,8 +1316,10 @@ export async function confirmJobRuns(
 				lostGrams: g(sp.lostGrams, 'lostGrams')
 			};
 		}
+		// An unseen end has no known duration (finishedAt is when monitoring resumed): only what
+		// the client sends is used.
 		const elapsed =
-			job.startedAt && job.finishedAt
+			job.status !== 'unseen' && job.startedAt && job.finishedAt
 				? (job.finishedAt.getTime() - job.startedAt.getTime()) / 1000
 				: null;
 		const base = runBody(

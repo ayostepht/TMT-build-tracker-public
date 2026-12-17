@@ -109,6 +109,11 @@ export class PrinterStore {
 		return p?.enabled ? (p.status ?? null) : null;
 	}
 
+	/** The printer is known and its monitoring is stopped: nothing about it is live. */
+	monitoringStopped(id: string): boolean {
+		return this.printers.find((x) => x.id === id)?.enabled === false;
+	}
+
 	/** Start (ref-counted) loading and listening; returns the release function. */
 	acquire(): () => void {
 		this.retarget();
