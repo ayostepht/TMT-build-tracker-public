@@ -106,8 +106,8 @@ describe('PrinterStore shared org stream', () => {
 	it('refetches every store on stream open and fans a status event out to all', async () => {
 		const a = new PrinterStore('o5', 'b1');
 		const b = new PrinterStore('o5', 'b2');
-		a.printers = [{ id: 'p', status: null } as never];
-		b.printers = [{ id: 'p', status: null } as never];
+		a.printers = [{ id: 'p', enabled: true, status: null } as never];
+		b.printers = [{ id: 'p', enabled: true, status: null } as never];
 		const ra = a.acquire();
 		const rb = b.acquire();
 		expect(calls).toHaveLength(2); // initial loads
@@ -175,5 +175,21 @@ describe('PrinterStore follows its build (issue #42)', () => {
 		expect(FakeEventSource.all[0].closed).toBe(true);
 		r1();
 		r2();
+	});
+
+	it('shows nothing live for a stopped printer: status events are ignored, status() is null', () => {
+		const a = new PrinterStore('o10', 'b1');
+		a.printers = [
+			{ id: 'p', enabled: false, status: { state: 'printing' } } as never,
+			{ id: 'q', enabled: false, status: null } as never
+		];
+		expect(a.status('p')).toBeNull();
+		const r = a.acquire();
+		FakeEventSource.all[0].onmessage?.({
+			data: JSON.stringify({ type: 'status', printerId: 'q', status: { state: 'printing' } })
+		});
+		expect(a.status('q')).toBeNull();
+		expect(a.printers[1].status).toBeNull();
+		r();
 	});
 });

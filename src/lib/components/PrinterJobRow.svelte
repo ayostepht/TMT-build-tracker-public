@@ -31,7 +31,11 @@
 	} = $props();
 
 	const running = $derived(j.status === 'printing' || j.status === 'paused');
-	const canLink = $derived(canEdit && (older || running));
+	/** The print was running when monitoring stopped: nothing is watching it now. */
+	const unwatched = $derived(
+		running && store.printers.find((p) => p.id === j.printerId)?.enabled === false
+	);
+	const canLink = $derived(canEdit && !unwatched && (older || running));
 	const linked = $derived(!!(j.buildId && j.plateNumber != null));
 	const when = (iso: string | null) => (iso ? ago(iso) : '');
 	const whenFull = (iso: string | null) => (iso ? new Date(iso).toLocaleString() : undefined);
@@ -45,10 +49,12 @@
 	<div class="pjr-main">
 		<span class="pjr-file">{j.fileName || 'Unnamed print'}</span>
 		<span class="ds-facts"
-			>{#if showPrinter}<span>{j.printerName}</span>{/if}<span>{JOB_STATUS_LABEL[j.status]}</span
-			>{#if j.progress != null}<span>{Math.round(j.progress)}%</span>{/if}<span
-				title={whenFull(j.startedAt)}>{when(j.startedAt)}</span
-			></span
+			>{#if showPrinter}<span>{j.printerName}</span>{/if}{#if unwatched}<span
+					data-testid="job-unwatched"
+					>Monitoring stopped{j.progress != null ? ` at ${Math.round(j.progress)}%` : ''}</span
+				>{:else}<span>{JOB_STATUS_LABEL[j.status]}</span>{#if j.progress != null}<span
+						>{Math.round(j.progress)}%</span
+					>{/if}{/if}<span title={whenFull(j.startedAt)}>{when(j.startedAt)}</span></span
 		>
 		{#if canEdit && unlogged}
 			<UnloggedNotice {unlogged} testid="linked-unlogged" linked />

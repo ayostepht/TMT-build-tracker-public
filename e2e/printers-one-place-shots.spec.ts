@@ -57,3 +57,34 @@ test('printers one-place screenshots', async ({ page }) => {
 		}
 	}
 });
+
+test('a stopped printer page screenshots', async ({ page }) => {
+	test.setTimeout(120_000);
+	const { chapterUrl, buildId } = await ownerWithBuild(page, 'opl-stopshots');
+	const org = (
+		(await (await page.request.get(`/api/builds/${buildId}/printer-jobs`)).json()) as {
+			organizationId: string;
+		}
+	).organizationId;
+	const r = await page.request.post('/api/printers', {
+		data: {
+			organizationId: org,
+			name: 'Stopped bench',
+			kind: 'elegoo-sdcp',
+			enabled: false,
+			secrets: { shareLink: LINK }
+		},
+		headers: { origin: new URL(page.url()).origin }
+	});
+	expect(r.ok(), await r.text()).toBe(true);
+	const id = ((await r.json()) as { printer: { id: string } }).printer.id;
+	for (const [w, h] of [
+		[390, 844],
+		[1440, 900]
+	]) {
+		await page.setViewportSize({ width: w, height: h });
+		await page.goto(`${chapterUrl}/printers/${id}`);
+		await expect(page.getByTestId('printer-stopped')).toBeVisible();
+		await shot(page, `${DIR}/stopped-${w}.png`, { fullPage: true });
+	}
+});

@@ -15,7 +15,12 @@
 	$effect(() => store.acquire());
 
 	const unlinked = $derived(
-		store.jobs.filter((j) => !j.buildId && (j.status === 'printing' || j.status === 'paused'))
+		store.jobs.filter(
+			(j) =>
+				!j.buildId &&
+				(j.status === 'printing' || j.status === 'paused') &&
+				store.printers.find((p) => p.id === j.printerId)?.enabled !== false
+		)
 	);
 	/** Running jobs of this build: a link just made (or an earlier one) may share a plate with an unlogged print. */
 	const linkedRunning = $derived(
