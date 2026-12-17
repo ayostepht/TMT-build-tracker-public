@@ -319,8 +319,10 @@ _Updated 2026-12-14 (the "Next step" section; "State" is older). Rewrite in plac
 
 ## Next step
 
-**On `main`, not live yet** (`main` d93f0dd, 2026-12-17; no migration in any, journal 7;
-rollback image `sha-c2538d7`). It goes live when the maintainer asks for the READY block.
+**Live since the twenty-fourth deploy** (2026-12-17 03:49 UTC, image `sha-73d7769`, `main`
+73d7769, digest `sha256:1b436215…8aef60`; no migration, journal 7; rollback `sha-c2538d7`
+without a restore; see `docs/dev/CHANGELOG.md`). The maintainer approved the update; the
+signed-in checks listed below the pull requests are open. In it:
 
 - **#128** (46fba78; sibling #311): patch and minor dependency updates (`ws`, `postgres`
   4.3.0, better-auth 1.7.30, kit 3.5.3); production audit 0.
@@ -343,7 +345,7 @@ rollback image `sha-c2538d7`). It goes live when the maintainer asks for the REA
 - **#132** (d93f0dd; sibling #320, #321): a printer with monitoring stopped serves no live
   status, is not under Now printing, and its page says "Monitoring is stopped…".
 
-To check on the live site after that deploy: `/teams/<slug>/integrations` lands on
+Signed-in checks, open: `/teams/<slug>/integrations` lands on
 Printers; a real linked printer's card shows live status and its page the camera; the
 connection sheet edits a link without showing the old one; "Log finished prints
 automatically" saves; stop monitoring mid-print and the card, page and Now printing go
@@ -352,7 +354,7 @@ colour short, and the finished sample chair's summary; on an iPhone Home Screen 
 summary shows the notice; one sign-in each with Google, GitHub and Discord (dependency
 update).
 
-**Live since the twenty-third deploy** (2026-12-15 21:20 UTC, image `sha-c2538d7`, `main`
+**The twenty-third deploy** (2026-12-15 21:20 UTC, image `sha-c2538d7`, `main`
 c2538d7, digest `sha256:81fb8fc9…6d664d24fb`; no migration, journal 7; rollback
 `sha-a6612b0` without a restore; see `docs/dev/CHANGELOG.md`). The maintainer approved the
 update and confirmed the signed-in checks listed below (2026-12-16: "Checks look good on

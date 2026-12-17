@@ -14,6 +14,20 @@ repository was split off on 2026-11-19) is in the sibling repository,
 
 ## 2026-12
 
+- **Twenty-fourth deploy, 2026-12-17 03:49 UTC.** Image `sha-73d7769` (= `latest`, `main`
+  73d7769; digest `sha256:1b436215…8aef60`, CI run 49950158613): #128 (dependency updates),
+  #129 (small fixes: Members top space, plan weekdays in the device's locale, the Custom
+  parts card on a phone, the summary notice in an iOS Home Screen app), #130 (one Printers
+  place), #131 (demo refresh), #132 (a printer with monitoring stopped shows nothing live)
+  and docs #133. No migration (journal 7 before and after). A `pg_dump` and a tar of
+  `/data` were taken just before; health, `/login` and `/demo` answer 200 inside the
+  container and from outside; the log is clean. Row counts changed during the update, in
+  demo workspaces only: two demo workspaces of that day were recycled and a fresh demo
+  (two sample builds, two sample printers) was created, as #131's demo recycling does at
+  startup. A scratch restore of the dump taken before the update shows all six real
+  workspaces identical (builds, parts, plates, filaments, print runs, assembly, activity).
+  Rollback: `sha-c2538d7`, no database restore needed. Signed-in checks by the maintainer
+  are open.
 - **Twenty-third deploy, 2026-12-15 21:20 UTC.** Image `sha-c2538d7` (= `latest`, `main`
   c2538d7; digest `sha256:81fb8fc9…6d664d24fb`, CI run 49645415403): ports #114 to #125 of
   the sibling's work after its 0.12.1 (filament refusal, phone touch targets and stand-ins;
