@@ -112,3 +112,40 @@ describe('Supervisor drops statuses of a replaced connection', () => {
 		expect((await row()).lastStatus).toBeNull();
 	});
 });
+
+describe('Supervisor tells the job lifecycle when the printer was last seen', () => {
+	const idle: PrinterStatus = { state: 'idle', progress: null };
+
+	it('after a restart only the stored lastSeenAt is known: a long gap reads "unseen"', async () => {
+		const a = fakeAdapter();
+		const sup = supervisorWith(a);
+		await sup.refresh(id);
+		a.handles[0].cb!(st('one.gcode'));
+		await sup.idle();
+		// A server restart: a new supervisor, an empty memory, an old stored time.
+		sup.stop();
+		await db
+			.update(printers)
+			.set({ lastSeenAt: new Date(Date.now() - 60 * 60_000) })
+			.where(eq(printers.id, id));
+		const a2 = fakeAdapter();
+		const sup2 = supervisorWith(a2);
+		await sup2.refresh(id);
+		a2.handles[0].cb!(idle);
+		await sup2.idle();
+		expect((await first(db.select().from(printerJobs)))!.status).toBe('unseen');
+		sup2.stop();
+	});
+
+	it('a printer seen a moment ago that goes idle is "cancelled" (the write does not reset the gap)', async () => {
+		const a = fakeAdapter();
+		const sup = supervisorWith(a);
+		await sup.refresh(id);
+		a.handles[0].cb!(st('one.gcode'));
+		await sup.idle();
+		a.handles[0].cb!(idle);
+		await sup.idle();
+		expect((await first(db.select().from(printerJobs)))!.status).toBe('cancelled');
+		sup.stop();
+	});
+});

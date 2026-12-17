@@ -835,6 +835,13 @@ function monitoringWasStopped(job: JobRow): boolean {
 	return job.finishedAt != null && (job.status === 'printing' || job.status === 'paused');
 }
 
+/**
+ * How long a printer may go unseen before a print that is gone on its return reads "End not
+ * seen" instead of "Cancelled". A maker who cancels at the printer while the app watches is
+ * seen again within seconds; a server restart or a printer off the network takes longer.
+ */
+export const UNSEEN_GAP_MS = 10 * 60_000;
+
 /** Work that follows a job-row change and must not hold the printer's lock (it takes build locks). */
 type Follow =
 	| { kind: 'finish'; job: JobRow; result: JobResult; s: PrinterStatus }
@@ -851,18 +858,26 @@ type Follow =
  * newest job's status) and the newest stays. Plate linking, releasing and logging take build locks
  * and run after the commit, so the printer's lock never waits on one and holds no extra connection
  * while it does.
+ *
+ * `lastSeenBefore` is when the printer last reported a status before this one (the supervisor
+ * reads it before it writes `lastSeenAt`); a gap of `UNSEEN_GAP_MS` or more means the app was not
+ * watching, so an open job that is gone ends as `unseen`, not `cancelled`.
  */
 export async function processStatus(
 	db: Db,
 	printerId: string,
 	s: PrinterStatus,
-	now = new Date()
+	now = new Date(),
+	lastSeenBefore: Date | null = null
 ): Promise<ProcessResult> {
 	const printer = await first(db.select().from(printers).where(eq(printers.id, printerId)));
 	if (!printer) return { changed: false };
 	const running = (s.state === 'printing' || s.state === 'paused') && !!s.fileName;
 	let changed = false;
 	const follow: Follow[] = [];
+	const unwatched =
+		lastSeenBefore != null && now.getTime() - lastSeenBefore.getTime() >= UNSEEN_GAP_MS;
+	const endNotSeen = (job: JobRow) => unwatched || monitoringWasStopped(job);
 
 	await db.transaction(async (tx) => {
 		await advisoryLock(tx, `printer-jobs:${printerId}`);
@@ -897,7 +912,7 @@ export async function processStatus(
 				const same = active.fileName === s.fileName && !restarted;
 				if (!same) {
 					const own = { ...s, progress: active.progress };
-					const result = monitoringWasStopped(active) ? 'unseen' : 'cancelled';
+					const result = endNotSeen(active) ? 'unseen' : 'cancelled';
 					await closeRow(tx, active, result, own, now);
 					follow.push({ kind: 'finish', job: active, result, s: own });
 					active = undefined;
@@ -940,7 +955,7 @@ export async function processStatus(
 					: s.state === 'idle'
 						? (active.progress ?? 0) >= 98
 							? 'done'
-							: monitoringWasStopped(active)
+							: endNotSeen(active)
 								? 'unseen'
 								: 'cancelled'
 						: s.cancelled
