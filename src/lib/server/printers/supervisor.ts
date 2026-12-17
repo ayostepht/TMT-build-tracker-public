@@ -55,9 +55,14 @@ export class Supervisor {
 	async refresh(printerId: string): Promise<void> {
 		this.disconnect(printerId);
 		const row = await first(
-			this.db.select({ enabled: printers.enabled }).from(printers).where(eq(printers.id, printerId))
+			this.db
+				.select({ enabled: printers.enabled, org: printers.organizationId })
+				.from(printers)
+				.where(eq(printers.id, printerId))
 		);
 		if (row?.enabled) await this.connect(printerId);
+		// The team's other open pages reload the printer (a stopped one drops its live values at once).
+		if (row) emitPrinterEvent(row.org, { type: 'config', printerId });
 	}
 
 	private async connect(printerId: string): Promise<void> {

@@ -102,6 +102,8 @@ The hosted edition starts from the self-hosted 0.9.2 release and turns it into a
 
 ### Fixed
 
+- A printer whose monitoring is stopped no longer shows its last readings on its card or page, or under Now printing on the team's builds; its interrupted print reads "Monitoring stopped at N%". Other team members see the change at once. No database migration.
+- A printer's page no longer shows an empty box when monitoring is stopped; it says so and points to Settings.
 - On a phone, a custom part with a long name or a long filament name stays inside its card on the Files tab instead of running off the right edge.
 - In the iPhone or iPad Home Screen app, where printing is not available, the build summary says so and gives the page link to open in Safari, instead of a Print button that does nothing.
 - The Members tab leaves space under the team tabs instead of starting right against them.

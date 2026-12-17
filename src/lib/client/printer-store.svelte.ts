@@ -105,7 +105,8 @@ export class PrinterStore {
 	}
 
 	status(id: string): PrinterStatus | null {
-		return this.printers.find((p) => p.id === id)?.status ?? null;
+		const p = this.printers.find((x) => x.id === id);
+		return p?.enabled ? (p.status ?? null) : null;
 	}
 
 	/** Start (ref-counted) loading and listening; returns the release function. */
@@ -130,7 +131,8 @@ export class PrinterStore {
 	handle(e: StreamEvent) {
 		if (e.type === 'status' && e.status) {
 			const p = this.printers.find((x) => x.id === e.printerId);
-			if (p) {
+			// A stopped printer shows nothing live, whatever arrives late.
+			if (p?.enabled) {
 				p.status = e.status;
 				if (e.lastSeenAt) p.lastSeenAt = e.lastSeenAt;
 			}
