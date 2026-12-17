@@ -26,6 +26,8 @@ interface Conn {
 	unsub: () => void;
 	lastWrite: number;
 	lastKey: string;
+	/** When this connection last delivered a non-offline status (ms). */
+	lastSeenMs?: number;
 	/** Serialises the async handling of this printer's statuses (see `onStatus`). */
 	busy: boolean;
 	/** The newest status that arrived while one was being handled; older ones are superseded. */
@@ -163,12 +165,15 @@ export class Supervisor {
 			const now = Date.now();
 			const row = await first(
 				this.db
-					.select({ org: printers.organizationId })
+					.select({ org: printers.organizationId, seen: printers.lastSeenAt })
 					.from(printers)
 					.where(eq(printers.id, printerId))
 			);
 			if (!row) return this.disconnect(printerId);
 			if (!current()) return;
+			// When the printer was last seen before this status: this connection's own memory, else
+			// the stored value (after a restart). Read before `lastSeenAt` is written below.
+			const prevMs = conn.lastSeenMs ?? row.seen?.getTime();
 			const key = `${s.state}|${s.fileName ?? ''}`;
 			if (key !== conn.lastKey || now - conn.lastWrite >= this.writeEveryMs) {
 				conn.lastKey = key;
@@ -189,7 +194,18 @@ export class Supervisor {
 			if (!current()) return;
 			const jobsChanged =
 				s.state !== 'offline' &&
-				(await processStatus(this.db, printerId, s, new Date(now))).changed;
+				(
+					await processStatus(
+						this.db,
+						printerId,
+						s,
+						new Date(now),
+						prevMs != null ? new Date(prevMs) : null
+					)
+				).changed;
+			// Only a status that reached the job lifecycle counts as seen; the early returns above
+			// (replaced connection, type switch) leave the memory as it was.
+			if (s.state !== 'offline') conn.lastSeenMs = now;
 			// Replaced or removed while the job was being processed (its write stays): no events.
 			if (!current()) return;
 			// A job started, linked or finished: open pages reload their job list (the Now printing tile).

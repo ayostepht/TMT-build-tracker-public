@@ -155,7 +155,7 @@ export const JOB_STATUS_LABEL: Record<PrinterJobView['status'], string> = {
 };
 
 /** The second line for a job whose end was not seen. */
-export const UNSEEN_HINT = 'Monitoring was stopped when this print ended.';
+export const UNSEEN_HINT = 'The printer was not being watched when this print ended.';
 
 /** A print that was running when monitoring stopped: nothing is watching it, so no live figure is shown. */
 export const monitoringStoppedLabel = (progress: number | null): string =>
