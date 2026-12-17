@@ -11,7 +11,7 @@
 	import PlanUsualHours from './PlanUsualHours.svelte';
 	import PlanWaiting from './PlanWaiting.svelte';
 	import { hoursSummary } from './plan-calendar.ts';
-	import { waitGroups } from './plan-view.ts';
+	import { DEMO_PLAN_NOTE, waitGroups } from './plan-view.ts';
 
 	/**
 	 * "Plan settings": a button at the top of the Plan view with a one-line summary, opening a dialog (a
@@ -30,7 +30,8 @@
 	const uid = $props.id();
 	const store = $derived(live.store);
 	// Printer hours, date overrides and the build order are refused for a demo sandbox user by the server.
-	const canEdit = $derived(ctx.canEdit && (page.data as { isDemo?: boolean }).isDemo !== true);
+	const isDemo = $derived((page.data as { isDemo?: boolean }).isDemo === true);
+	const canEdit = $derived(ctx.canEdit && !isDemo);
 
 	function zone(): string {
 		try {
@@ -182,6 +183,10 @@
 					>
 				{/each}
 			</div>
+
+			{#if isDemo && (tab === 'hours' || tab === 'printers' || tab === 'builds')}
+				<p class="pst-demo" data-testid="plan-demo-note" role="note">{DEMO_PLAN_NOTE}</p>
+			{/if}
 
 			<div
 				id="{uid}-panel"
@@ -373,6 +378,13 @@
 		flex-wrap: wrap;
 		gap: var(--sp-2) var(--sp-3);
 		margin: 0;
+	}
+	.pst-demo {
+		margin: 0;
+		padding: var(--sp-2, 0.5rem) var(--sp-3, 0.75rem);
+		border-radius: var(--radius-sm, 0.5rem);
+		background: var(--surface-2, rgba(127, 127, 127, 0.12));
+		font-size: 0.9rem;
 	}
 	.pst-tabs {
 		overflow-x: auto;

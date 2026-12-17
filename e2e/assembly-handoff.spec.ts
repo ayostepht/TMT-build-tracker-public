@@ -291,7 +291,7 @@ test('handoff: fill the form, mark handed off, and the summary leaves the contac
 	await expect(page.locator('.summary .sh-name')).toHaveText('Test chair');
 	await expect(page.locator('.summary')).toContainText('Sam Rivera');
 	await expect(page.locator('.summary')).toContainText('Riverside Clinic');
-	await expect(page.locator('.summary')).toContainText('2026-11-03');
+	await expect(page.locator('.summary')).toContainText('Tue 3 Nov');
 	await expect(page.locator('.summary')).toContainText('Safety checks');
 	await expect(page.getByRole('button', { name: 'Print / Save as PDF' })).toBeVisible();
 	await expect(page.locator('.summary img')).toHaveCount(1);

@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { phaseLabel } from '#lib/domain/phase-labels.ts';
+	import { calendarDayLabel } from '#lib/components/plan-view.ts';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -13,7 +14,9 @@
 		<div class="counts">
 			<span class="ds-badge ds-badge--sm">{phaseLabel(b.phase)}</span>
 			<span class="ds-badge ds-badge--sm">{b.progress}% printed ({b.printed}/{b.total})</span>
-			{#if b.deliveryDate}<span class="ds-badge ds-badge--sm">Due {b.deliveryDate}</span>{/if}
+			{#if b.deliveryDate}<span class="ds-badge ds-badge--sm"
+					>Due {calendarDayLabel(b.deliveryDate)}</span
+				>{/if}
 			{#if b.setupStep !== null && role !== 'viewer'}
 				<a class="pill-link" href={resolve('/(app)/builds/[id]/setup', { id: b.id })}
 					>Setup: step {b.setupStep} of 5

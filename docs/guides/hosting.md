@@ -130,7 +130,7 @@ The image already sets `NODE_ENV=production`, `DATA_DIR=/data`, `MAX_3MF_MB=95`,
 | `DEMO_MAX_LIVE`        | 500     | Demos that may exist at once; `0` turns the demo off      |
 | `DEMO_PER_IP_PER_HOUR` | 5       | New demos per visitor address per hour                    |
 | `DEMO_TTL_HOURS`       | 24      | Hours until a demo and everything in it is deleted (1-72) |
-| `DEMO_BUILDS`          | 2       | Builds one demo may hold (1-10)                           |
+| `DEMO_BUILDS`          | 2       | Builds one demo may hold, sample chair included (1-10)    |
 
 **Optional bot check for the demo (Cloudflare Turnstile).** Someone rotating many addresses can fill the demo's slots (`DEMO_MAX_LIVE`) and make it show "busy" to everyone. To stop that, add a free Turnstile check to the start button:
 

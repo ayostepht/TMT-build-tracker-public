@@ -1,5 +1,6 @@
 <script lang="ts">
 	import InfoTip from '#lib/components/InfoTip.svelte';
+	import { calendarDayLabel } from '#lib/components/plan-view.ts';
 	import {
 		HANDOFF_CONTACT_MAX,
 		HANDOFF_LOCATION_MAX,
@@ -102,7 +103,7 @@
 			<p>
 				{view.build.name} went to {h?.organization ||
 					h?.recipientName ||
-					'its recipient'}{h?.handedOffOn ? ` on ${h.handedOffOn}` : ''}.
+					'its recipient'}{h?.handedOffOn ? ` on ${calendarDayLabel(h.handedOffOn)}` : ''}.
 			</p>
 			<div class="row2">
 				<a class="btn primary" href={resolve('/(app)/builds/[id]/summary', { id: ctx.id })}

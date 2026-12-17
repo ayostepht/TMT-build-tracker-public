@@ -2,6 +2,7 @@
 	import { putPlanOrder } from '#lib/client/api.ts';
 	import { page } from '$app/state';
 	import { getBuildCtx } from './build-context.svelte.ts';
+	import { DEMO_PLAN_NOTE } from './plan-view.ts';
 	import type { PlanLive } from './plan-live.svelte.ts';
 
 	/**
@@ -15,11 +16,8 @@
 	const ctx = getBuildCtx();
 	const order = $derived(live.order ?? []);
 	// The server refuses a demo sandbox user the build order.
-	const canEdit = $derived(
-		ctx.canEdit &&
-			ctx.view.build.kind === 'build' &&
-			(page.data as { isDemo?: boolean }).isDemo !== true
-	);
+	const isDemo = $derived((page.data as { isDemo?: boolean }).isDemo === true);
+	const canEdit = $derived(ctx.canEdit && ctx.view.build.kind === 'build' && !isDemo);
 	let busy = $state(false);
 
 	async function move(i: number, by: -1 | 1) {
@@ -40,6 +38,9 @@
 		<p class="pbo-lead">
 			The first build gets the printers first; the others fill the time it leaves free.
 		</p>
+		{#if isDemo}<p class="pbo-lead" data-testid="plan-demo-note" role="note">
+				{DEMO_PLAN_NOTE}
+			</p>{/if}
 		<ol class="pbo-list">
 			{#each order as b, i (b.id)}
 				<li class="pbo-item" data-testid="plan-build" data-build={b.id}>

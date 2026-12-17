@@ -77,7 +77,7 @@
 
 <SocialMeta
 	title="Try the demo · TMT Build Tracker"
-	description="Try TMT Build Tracker with a sample chair build. No account needed; the demo is deleted after 24 hours."
+	description="Try TMT Build Tracker with a sample chair build and print plan. No account needed; the demo is deleted after 24 hours."
 />
 
 <article class="demo-page">
@@ -85,9 +85,9 @@
 		<p class="demo-kicker">The demo</p>
 		<h1>Track a sample chair build, no account needed</h1>
 		<p class="demo-lede">
-			You get your own private workspace with one build of the MakeGood 3D TMT already under way.
-			Open it and do what a team does during a build: mark parts printed, log a failed print, start
-			a plate, tick off assembly steps.
+			You get your own private workspace with a MakeGood 3D TMT build already under way, a finished
+			one to look at and two sample printers. Open it and do what a team does during a build: plan
+			the prints, mark parts printed, log a failed print, start a plate, tick off assembly steps.
 		</p>
 	</header>
 
@@ -155,7 +155,8 @@
 				printing now, a part waiting for a reprint, a couple of assembly steps done.
 			</li>
 			<li>
-				<b>The whole path.</b> Print logs, filament used, the assembly checklist and the hand-off.
+				<b>The whole path.</b> The print plan, print logs, filament used, the assembly checklist and the
+				hand-off, with a finished sample build to see where it ends.
 			</li>
 			<li>
 				<b>Colors, if you like.</b> Change the sample chair's colors and arrange parts onto plates.
@@ -163,8 +164,9 @@
 		</ul>
 		<h2>What is switched off</h2>
 		<p>
-			No file uploads, no printers, no teams or invitations and no sharing, since there is nobody
-			else in the demo. Everything else works.
+			No file uploads, no teams or invitations and no sharing, since there is nobody else in the
+			demo. The two sample printers are there to plan with: you can't connect or edit them.
+			Everything else works.
 		</p>
 		<h2>What happens to it</h2>
 		<p>

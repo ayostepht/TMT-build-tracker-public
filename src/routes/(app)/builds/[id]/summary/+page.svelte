@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { calendarDayLabel } from '#lib/components/plan-view.ts';
 	import { resolve } from '$app/paths';
 	import { photoUrl } from '#lib/client/api.ts';
 	import {
@@ -117,7 +118,7 @@
 				</div>{/if}
 			{#if h?.handedOffOn}<div>
 					<dt>Handed off</dt>
-					<dd>{h.handedOffOn}</dd>
+					<dd>{calendarDayLabel(h.handedOffOn)}</dd>
 				</div>{/if}
 			{#if h?.location}<div>
 					<dt>Location</dt>
@@ -125,7 +126,7 @@
 				</div>{/if}
 			<div>
 				<dt>Started</dt>
-				<dd>{b.createdAt.slice(0, 10)}</dd>
+				<dd>{calendarDayLabel(b.createdAt.slice(0, 10))}</dd>
 			</div>
 		</dl>
 		{#if h?.notes}<p class="notes">{h.notes}</p>{/if}
