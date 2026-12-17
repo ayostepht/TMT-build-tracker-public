@@ -441,6 +441,8 @@ function describeKind(a: ActivityItem, view: Names): string {
 			const plate = num(p.plateNumber);
 			const target = plate !== null ? plateRef(plate) : (str(p.fileName) ?? 'a print');
 			const g = num(p.grams);
+			if (p.result === 'unseen')
+				return `${pr} was not monitored when ${target} ended; how it ended is not known`;
 			return p.auto
 				? `${pr} finished ${target}; the print was logged automatically${g !== null ? ` (${fmt(g)} g)` : ''}`
 				: `${pr} finished ${target}`;

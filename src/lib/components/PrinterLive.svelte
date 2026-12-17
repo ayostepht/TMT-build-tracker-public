@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { jobAction } from '#lib/client/api.ts';
 	import type { PrinterStore } from '#lib/client/printer-store.svelte.ts';
-	import type { PrinterJobView } from '#lib/printers/status.ts';
+	import { monitoringStoppedLabel, type PrinterJobView } from '#lib/printers/status.ts';
 	import { getBuildCtx } from './build-context.svelte.ts';
 	import CameraTile from './CameraTile.svelte';
 	import PrinterStats from './PrinterStats.svelte';
@@ -12,28 +12,34 @@
 	let { job, store }: { job: PrinterJobView; store: PrinterStore } = $props();
 	const ctx = getBuildCtx();
 	const st = $derived(store.status(job.printerId));
-	const live = $derived(st && st.fileName === job.fileName ? st : null);
+	/** Monitoring stopped: the stored progress is not current, so no bar, readings or camera. */
+	const stopped = $derived(store.monitoringStopped(job.printerId));
+	const live = $derived(!stopped && st && st.fileName === job.fileName ? st : null);
 	const pct = $derived(live?.progress ?? job.progress);
 	let busy = $state(false);
 	const stateLabel = $derived(
-		live?.state === 'offline'
-			? 'Offline'
-			: live?.state === 'error'
-				? 'Error'
-				: job.status === 'paused'
-					? 'Paused'
-					: live?.state === 'idle'
-						? 'Idle'
-						: 'Printing'
+		stopped
+			? monitoringStoppedLabel(job.progress)
+			: live?.state === 'offline'
+				? 'Offline'
+				: live?.state === 'error'
+					? 'Error'
+					: job.status === 'paused'
+						? 'Paused'
+						: live?.state === 'idle'
+							? 'Idle'
+							: 'Printing'
 	);
 	const stateTone = $derived(
-		stateLabel === 'Offline' || stateLabel === 'Error'
-			? 'ds-state--bad'
-			: stateLabel === 'Paused'
-				? 'ds-state--warn'
-				: stateLabel === 'Idle'
-					? 'ds-state--ok'
-					: 'ds-state--run'
+		stopped
+			? 'ds-state--todo'
+			: stateLabel === 'Offline' || stateLabel === 'Error'
+				? 'ds-state--bad'
+				: stateLabel === 'Paused'
+					? 'ds-state--warn'
+					: stateLabel === 'Idle'
+						? 'ds-state--ok'
+						: 'ds-state--run'
 	);
 	/** perPartRuns plate: which part (color) this print is. */
 	const choices = $derived(job.plateNumber != null ? runChoices(ctx.view, job.plateNumber) : []);
@@ -77,19 +83,19 @@
 				onclick={unlink}>Not this plate</button
 			>{/if}
 	</div>
-	<div class="prog">
-		<div
-			class="pl-bar"
-			role="progressbar"
-			aria-valuenow={pct ?? 0}
-			aria-valuemin="0"
-			aria-valuemax="100"
-			aria-label="Printer progress"
-		>
-			<span style="width:{pct ?? 0}%;background:var(--accent)"></span>
-		</div>
-		<b class="num" data-testid="live-pct">{pct != null ? Math.round(pct) : '–'}%</b>
-	</div>
+	{#if !stopped}<div class="prog">
+			<div
+				class="pl-bar"
+				role="progressbar"
+				aria-valuenow={pct ?? 0}
+				aria-valuemin="0"
+				aria-valuemax="100"
+				aria-label="Printer progress"
+			>
+				<span style="width:{pct ?? 0}%;background:var(--accent)"></span>
+			</div>
+			<b class="num" data-testid="live-pct">{pct != null ? Math.round(pct) : '–'}%</b>
+		</div>{/if}
 	{#if choices.length}
 		<div class="which" data-testid="live-part">
 			<span data-testid="live-part-text">{runLine || 'Choose which run this is'}</span>
@@ -125,7 +131,7 @@
 			idChamber="live-chamber"
 		/>
 	{/if}
-	<CameraTile printerId={job.printerId} name={job.printerName} />
+	{#if !stopped}<CameraTile printerId={job.printerId} name={job.printerName} />{/if}
 </div>
 
 <style>

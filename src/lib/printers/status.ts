@@ -135,7 +135,7 @@ export interface PrinterJobView {
 	/** Pieces of the job's single part that are on this print ("Print some pieces…"); null = the whole part(s). */
 	comps?: number[] | null;
 	fileName: string;
-	status: 'printing' | 'paused' | 'done' | 'failed' | 'cancelled';
+	status: 'printing' | 'paused' | 'done' | 'failed' | 'cancelled' | 'unseen';
 	progress: number | null;
 	startedAt: string | null;
 	finishedAt: string | null;
@@ -150,8 +150,16 @@ export const JOB_STATUS_LABEL: Record<PrinterJobView['status'], string> = {
 	paused: 'Paused',
 	done: 'Finished',
 	failed: 'Failed',
-	cancelled: 'Cancelled'
+	cancelled: 'Cancelled',
+	unseen: 'End not seen'
 };
+
+/** The second line for a job whose end was not seen. */
+export const UNSEEN_HINT = 'Monitoring was stopped when this print ended.';
+
+/** A print that was running when monitoring stopped: nothing is watching it, so no live figure is shown. */
+export const monitoringStoppedLabel = (progress: number | null): string =>
+	`Monitoring stopped${progress != null ? ` at ${Math.round(progress)}%` : ''}`;
 
 /** "Start on <printer>" was clicked for this plate: offer to confirm the printer's job is it. */
 export interface PrinterExpectedView {
@@ -239,6 +247,9 @@ export function unloggedNoticeOwners(
 
 /** "Plate 9 has an unlogged failed print from 4:04 PM." (`time` already formatted) */
 export function unloggedNotice(job: PrinterJobView, time: string): string {
+	// The time stored for an unseen end is when monitoring resumed: not a time of the print.
+	if (job.status === 'unseen')
+		return `Plate ${job.plateNumber} has an unlogged print whose end was not seen.`;
 	const how = job.status === 'done' ? 'earlier' : 'failed';
 	return `Plate ${job.plateNumber} has an unlogged ${how} print${time ? ` from ${time}` : ''}.`;
 }
@@ -255,6 +266,7 @@ export function unloggedNoticeAll(
 	if (unlogged.length === 1) return unloggedNotice(unlogged[0], timeOf(unlogged[0]));
 	const parts = unlogged.map((j) => {
 		const time = timeOf(j);
+		if (j.status === 'unseen') return 'end not seen';
 		return `${j.status === 'done' ? 'earlier' : 'failed'}${time ? ` from ${time}` : ''}`;
 	});
 	return `Plate ${unlogged[0].plateNumber} has ${unlogged.length} unlogged prints: ${parts.join(', ')}.`;

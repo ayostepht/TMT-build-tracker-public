@@ -28,7 +28,8 @@
 		// A finished print used its plate's grams; one that stopped part-way only an estimate of them.
 		grams: roundGrams(job.status === 'done' ? total : progressGrams(total, job.progress)),
 		hours:
-			job.startedAt && job.finishedAt
+			// An unseen end: the finish time is when monitoring resumed, so the maker enters the hours.
+			job.status !== 'unseen' && job.startedAt && job.finishedAt
 				? String(
 						Math.round(((Date.parse(job.finishedAt) - Date.parse(job.startedAt)) / 3600000) * 10) /
 							10
@@ -204,7 +205,9 @@
 				? 'finished'
 				: job.status === 'failed'
 					? 'failed'
-					: 'was stopped'}</span
+					: job.status === 'unseen'
+						? 'ended (end not seen)'
+						: 'was stopped'}</span
 		>
 		on {job.printerName}
 		<span class="cpl-file">{job.fileName}</span>

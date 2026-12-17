@@ -2,7 +2,12 @@
 	import { resolve } from '$app/paths';
 	import { jobAction } from '#lib/client/api.ts';
 	import type { PrinterStore } from '#lib/client/printer-store.svelte.ts';
-	import { JOB_STATUS_LABEL, type PrinterJobView } from '#lib/printers/status.ts';
+	import {
+		JOB_STATUS_LABEL,
+		UNSEEN_HINT,
+		monitoringStoppedLabel,
+		type PrinterJobView
+	} from '#lib/printers/status.ts';
 	import { ago } from './build-context.svelte.ts';
 	import PrinterJobLink from './PrinterJobLink.svelte';
 	import UnloggedNotice from './UnloggedNotice.svelte';
@@ -32,9 +37,7 @@
 
 	const running = $derived(j.status === 'printing' || j.status === 'paused');
 	/** The print was running when monitoring stopped: nothing is watching it now. */
-	const unwatched = $derived(
-		running && store.printers.find((p) => p.id === j.printerId)?.enabled === false
-	);
+	const unwatched = $derived(running && store.monitoringStopped(j.printerId));
 	const canLink = $derived(canEdit && !unwatched && (older || running));
 	const linked = $derived(!!(j.buildId && j.plateNumber != null));
 	const when = (iso: string | null) => (iso ? ago(iso) : '');
@@ -50,12 +53,13 @@
 		<span class="pjr-file">{j.fileName || 'Unnamed print'}</span>
 		<span class="ds-facts"
 			>{#if showPrinter}<span>{j.printerName}</span>{/if}{#if unwatched}<span
-					data-testid="job-unwatched"
-					>Monitoring stopped{j.progress != null ? ` at ${Math.round(j.progress)}%` : ''}</span
+					data-testid="job-unwatched">{monitoringStoppedLabel(j.progress)}</span
 				>{:else}<span>{JOB_STATUS_LABEL[j.status]}</span>{#if j.progress != null}<span
 						>{Math.round(j.progress)}%</span
 					>{/if}{/if}<span title={whenFull(j.startedAt)}>{when(j.startedAt)}</span></span
 		>
+		{#if j.status === 'unseen'}<span class="pjr-note" data-testid="job-unseen">{UNSEEN_HINT}</span
+			>{/if}
 		{#if canEdit && unlogged}
 			<UnloggedNotice {unlogged} testid="linked-unlogged" linked />
 		{/if}

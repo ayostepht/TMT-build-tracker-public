@@ -190,6 +190,8 @@ describe('PrinterStore follows its build (issue #42)', () => {
 		});
 		expect(a.status('q')).toBeNull();
 		expect(a.printers[1].status).toBeNull();
+		expect(a.monitoringStopped('p')).toBe(true);
+		expect(a.monitoringStopped('unknown')).toBe(false);
 		r();
 	});
 });
