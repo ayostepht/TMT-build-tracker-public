@@ -38,7 +38,7 @@
 	},
 	"devDependencies": {
 		"@eslint/js": "^10.0.1",
-		"@playwright/test": "1.66.0",
+		"@playwright/test": "1.66.1",
 		"@sveltejs/adapter-node": "^6.0.7",
 		"@sveltejs/kit": "^3.5.3",
 		"@sveltejs/vite-plugin-svelte": "^7.3.3",
@@ -54,7 +54,7 @@
 		"pdfjs-dist": "^6.5.438",
 		"prettier": "^3.10.3",
 		"prettier-plugin-svelte": "4.1.1",
-		"svelte": "^5.61.1",
+		"svelte": "^5.63.0",
 		"svelte-check": "^4.8.1",
 		"three": "^0.187.0",
 		"typescript": "^6.0.3",
@@ -72,12 +72,12 @@
 		"@gltf-transform/core": "^4.5.1",
 		"@gltf-transform/extensions": "^4.5.1",
 		"@gltf-transform/functions": "^4.5.1",
-		"better-auth": "^1.7.30",
+		"better-auth": "^1.7.31",
 		"fast-xml-parser": "^5.12.1",
 		"fflate": "^0.8.4",
 		"meshoptimizer": "^1.3.0",
 		"occt-import-js": "^0.0.23",
 		"postgres": "^4.3.0",
-		"ws": "^8.23.2"
+		"ws": "^8.23.4"
 	}
 }
