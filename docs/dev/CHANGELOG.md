@@ -14,6 +14,19 @@ repository was split off on 2026-11-19) is in the sibling repository,
 
 ## 2026-12
 
+- **Twenty-seventh deploy, 2026-12-26 04:21 UTC.** Image `sha-510fbbe` (= `latest`, `main`
+  510fbbe; digest `sha256:36a74a7b…13fb1f8b3`, CI run 51887872750): #140 (a connected
+  printer no longer queries the database for every status; one write per printer a minute;
+  the printer list shows the newest status from memory). No migration, journal 7 before and
+  after. Health, the sign-in page and the demo answer; the 9 real workspaces are identical
+  before and after; log clean; the newest last-seen time moves once a minute. Rollback
+  `sha-af0f374` without a restore. Not checked yet signed in: live values and camera, stop
+  and resume, a running print.
+- **Twenty-sixth deploy, between 2026-12-18 and 2026-12-26** (its report did not reach
+  these notes; the twenty-seventh deploy's report names it as the image that ran before).
+  Image `sha-af0f374` (`main` af0f374; digest `sha256:f3525bb6…0423ee160`, CI run
+  50146348946): #137 (a print that ends while its printer was unseen for 10 minutes or more
+  reads "End not seen") and #138 (docs). No migration, journal 7.
 - **Twenty-fifth deploy, 2026-12-17 17:09 UTC.** Image `sha-f207b02` (= `latest`, `main`
   f207b02; digest `sha256:a3e441fb…6d65ef9`, CI run 49990839796): #135 ("End not seen" for a
   print that ends while monitoring is stopped; "Monitoring stopped" on the build's card for

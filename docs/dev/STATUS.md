@@ -71,6 +71,15 @@ the sibling repository [ayostepht/TMT-Build-Tracker](https://github.com/ayosteph
 
 ## Open items
 
+- **Database traffic from printer statuses** (#140, 2026-12-26) [printers]: the supervisor no
+  longer queries per status. An unchanged connected printer costs one write per 60 s; job
+  passes run on a state or file change and on each whole percent of a live job; the printer
+  list shows the newest status from memory (`bus.ts`, `listPublic`). Live since the
+  twenty-seventh deploy. Open: compare the database's statement statistics with the
+  estimate a day after the deploy; team or account deletion should call `remove` on the
+  supervisor (a deleted printer's connection stays open for up to 60 s); a print over 10 %
+  within its first 120 s can be taken for a restart (older bug). The sibling keeps its
+  per-status queries: its database is a local file.
 - **CI** (#69, 2026-12-07) [release-pwa]: `public-ci` runs e2e as four shards
   `e2e-shard (N/4)`, each with its own Postgres service, `tmt_e2e` database and server; the
   job `e2e` is the summary and keeps its name. A `changes` job marks a pull request docs-only

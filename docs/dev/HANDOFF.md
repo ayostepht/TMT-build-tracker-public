@@ -319,17 +319,37 @@ _Updated 2026-12-14 (the "Next step" section; "State" is older). Rewrite in plac
 
 ## Next step
 
-**On `main`, not live yet** (`main` fa870fd, 2026-12-17; no migration, journal 7; rollback
-image `sha-f207b02`). It goes live when the maintainer asks for the READY block.
+**Live since the twenty-seventh deploy** (2026-12-26 04:21 UTC, image `sha-510fbbe`, `main`
+510fbbe, digest `sha256:36a74a7b…13fb1f8b3`; no migration, journal 7; rollback `sha-af0f374`
+without a restore; see `docs/dev/CHANGELOG.md`). The maintainer approved the update. `main`
+holds nothing that is not live. In it:
+
+- **#140** (510fbbe): the printer supervisor no longer queries the database for every
+  status. Database work for a connected printer happens when its state or file changes,
+  when a live job's progress crosses a whole percent, and once per 60 s (`WRITE_EVERY_MS`,
+  was 10 s); an unchanged status costs no statement. The connection keeps the printer row,
+  and the printer list (`listPublic`) lays the connection's newest status from memory
+  (`bus.ts`) over the stored one. An orderly stop saves `lastSeenAt`.
+
+Still to check on the live site, signed in: live status, temperatures and camera keep
+updating on an open page without jumping back; stop and resume monitoring; a running print
+shows progress and a print that starts or ends is picked up. A day after the deploy:
+compare the database's statement statistics with the estimate (about 430,000 statements a
+month for 10 idle connected printers, against about 26 million before).
+
+Open from #140: deleting a team or an account does not tell the supervisor, so a deleted
+printer's connection stays open for up to 60 s (was about 1 s; nobody receives its data);
+a print over 10 % within its first 120 s can be taken for a restart (older than #140).
+
+**In the twenty-sixth deploy** (image `sha-af0f374`, `main` af0f374; made between
+2026-12-18 and 2026-12-26, its report did not reach the docs):
 
 - **#137** (fa870fd; sibling #328): a print that ends while its printer was not seen for
   10 minutes or more (`UNSEEN_GAP_MS`: server down, printer off the network) is closed as
-  `unseen` instead of `cancelled`; shorter gaps still read cancelled. `processStatus`
-  takes `lastSeenBefore`, which the supervisor supplies from its in-memory last-seen time,
-  else the stored `lastSeenAt` read before its throttled write. The hint reads "The printer
-  was not being watched when this print ended." Unit tests only.
+  `unseen` instead of `cancelled`; shorter gaps still read cancelled. The hint reads "The
+  printer was not being watched when this print ended." Unit tests only.
 
-**Live since the twenty-fifth deploy** (2026-12-17 17:09 UTC, image `sha-f207b02`, `main`
+**In the twenty-fifth deploy** (2026-12-17 17:09 UTC, image `sha-f207b02`, `main`
 f207b02, digest `sha256:a3e441fb…6d65ef9`; no migration, journal 7; rollback `sha-73d7769`
 without a restore; see `docs/dev/CHANGELOG.md`). The maintainer approved the update. In it:
 
