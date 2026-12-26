@@ -592,8 +592,16 @@ can also be added "not connected" (kind `manual`) to log prints by hand.
   at most 20; `parseFileMeta`, `remainingSeconds`), through `guardedFetch` with `allowShareLink`
   like the one-shot token; any failure is silent. Layer numbers clamp to `MAX_LAYER_COUNT`.
 - **Supervisor** (`supervisor.ts`, started from `startup()`): one adapter connection per
-  enabled link printer, mirrors the latest status into `printers` (throttled), pushes it to
-  the team's SSE stream and drives the job lifecycle.
+  enabled link printer. Every status goes to the team's SSE stream and into memory
+  (`bus.ts`: each connection's newest status, dropped with the connection); a status that changes
+  nothing costs no database statement. The `printers` row is written when the state or file
+  changes, on a whole point of progress, on a restart, when run times first become known, and
+  otherwise every 60 s (that write also notices a deleted row). `processStatus` runs only when a
+  job rule could apply. `listPublic` lays the newest status over the row of an enabled printer
+  (same team and type), so read lists through it: `last_status` itself can be 60 s old. A
+  closing connection saves `last_seen_at` for the "End not seen" rule. A connection keeps the
+  printer's id, team, name and catalog id, never the row (it holds secrets): a change to any
+  of those columns, the type, the link or `enabled` must call `refresh`, a deletion `remove`.
 - **Jobs:** the supervisor emits a `job` event on job create/link/finish. Link/expect take
   optional `partSlugs` on per-part plates. Dismissing a job with no logged run releases its
   Printing parts (`printer.job.release`). Auto-link needs plate numbers in file names.

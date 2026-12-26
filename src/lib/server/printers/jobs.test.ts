@@ -340,7 +340,7 @@ describe('supervisor', () => {
 		expect(row.lastSeenAt).toBeTruthy();
 
 		await emit(printing('Plate 1 - Handle Left.gcode', 1, 60));
-		await emit(printing('Plate 1 - Handle Left.gcode', 2, 120)); // throttled: same state/file, < 60 s
+		await emit(printing('Plate 1 - Handle Left.gcode', 1.4, 120)); // same state/file, under a point, < 60 s
 		row = (await first(db.select().from(printers)))!;
 		expect((row.lastStatus as { progress: number }).progress).toBe(1);
 		expect(await jobs()).toHaveLength(1);

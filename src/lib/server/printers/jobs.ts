@@ -45,8 +45,10 @@ import { maskSecrets } from './types';
 
 type PrinterRow = typeof printers.$inferSelect;
 type JobRow = typeof printerJobs.$inferSelect;
+/** The parts of a printer row the job lifecycle reads; the supervisor keeps them per connection. */
+export type JobPrinter = Pick<PrinterRow, 'id' | 'organizationId' | 'name' | 'catalogId'>;
 
-const RESTART_ELAPSED_SEC = 120;
+export const RESTART_ELAPSED_SEC = 120;
 export const DISMISSED = 'dismissed';
 
 /** The highest progress seen: a final status that reads 0 (firmware resets it on cancel) never lowers it. */
@@ -54,6 +56,20 @@ function maxProgress(a: number | null | undefined, b: number | null | undefined)
 	if (a == null) return b ?? null;
 	if (b == null) return a;
 	return Math.max(a, b);
+}
+
+/** The progress to store for a live job, and whether it is at least a point above the stored one. */
+export function progressStep(
+	current: number | null,
+	stored: number | null
+): { best: number | null; moved: boolean } {
+	const best = maxProgress(current, stored);
+	return { best, moved: best != null && Math.abs(best - (stored ?? -10)) >= 1 };
+}
+
+/** Elapsed time this low on a job this far along means the same file was started again. */
+export function looksRestarted(elapsedSec: number | undefined, stored: number | null): boolean {
+	return elapsedSec != null && elapsedSec < RESTART_ELAPSED_SEC && (stored ?? 0) >= 10;
 }
 
 export async function activeJob(db: DbOrTx, printerId: string): Promise<JobRow | undefined> {
@@ -72,7 +88,7 @@ export async function activeJob(db: DbOrTx, printerId: string): Promise<JobRow |
 	);
 }
 
-function samePrinterBuild(view: BuildView, printer: PrinterRow): boolean {
+function samePrinterBuild(view: BuildView, printer: JobPrinter): boolean {
 	const bp = view.printer;
 	if (!bp) return false;
 	if (bp.catalogId && printer.catalogId && bp.catalogId === printer.catalogId) return true;
@@ -304,7 +320,7 @@ function lockedComps(
  */
 export async function findPlateForFile(
 	db: Db,
-	printer: PrinterRow,
+	printer: JobPrinter,
 	fileName: string
 ): Promise<Candidate | null> {
 	const actor = await getMemberActor(db, printer.organizationId);
@@ -482,7 +498,7 @@ function jobRunGrams(
  */
 async function attach(
 	db: Db,
-	printer: PrinterRow,
+	printer: JobPrinter,
 	job: JobRow,
 	c: Candidate,
 	status: PrinterStatus,
@@ -590,7 +606,7 @@ async function attach(
 const EXPECTED_MAX_AGE_MS = 12 * 3600_000;
 
 /** A new unlinked job: a fresh suggestion sent before it started becomes about this job; stale ones go. */
-async function bindExpected(db: Db, printer: PrinterRow, job: JobRow): Promise<void> {
+async function bindExpected(db: Db, printer: JobPrinter, job: JobRow): Promise<void> {
 	const exp = await getExpected(db, printer.organizationId, printer.id);
 	if (!exp) return;
 	if (exp.jobId || Date.now() - exp.at >= EXPECTED_MAX_AGE_MS)
@@ -663,7 +679,7 @@ export async function pendingExpected(
 /** Insert the live row of a job that just started (the plate link follows, see `linkNewJob`). */
 async function insertJob(
 	db: DbOrTx,
-	printer: PrinterRow,
+	printer: JobPrinter,
 	s: PrinterStatus,
 	now: Date
 ): Promise<JobRow> {
@@ -684,7 +700,7 @@ async function insertJob(
 /** Link a new job to a build plate (the file name says which) or bind it to a waiting suggestion. */
 async function linkNewJob(
 	db: Db,
-	printer: PrinterRow,
+	printer: JobPrinter,
 	job: JobRow,
 	s: PrinterStatus
 ): Promise<void> {
@@ -715,7 +731,7 @@ async function closeRow(
 /** What ending a job leads to: drop its suggestion, release or log its plate. */
 async function afterFinish(
 	db: Db,
-	printer: PrinterRow,
+	printer: JobPrinter,
 	job: JobRow,
 	result: JobResult,
 	s: PrinterStatus,
@@ -824,6 +840,8 @@ function runBody(
 
 export interface ProcessResult {
 	changed: boolean;
+	/** The printer's live job after this status (its stored progress), or null when it has none. */
+	job: { progress: number | null } | null;
 }
 
 /**
@@ -862,22 +880,38 @@ type Follow =
  * `lastSeenBefore` is when the printer last reported a status before this one (the supervisor
  * reads it before it writes `lastSeenAt`); a gap of `UNSEEN_GAP_MS` or more means the app was not
  * watching, so an open job that is gone ends as `unseen`, not `cancelled`.
+ *
+ * `known` is the printer as the caller already holds it; without it the row is read.
  */
 export async function processStatus(
 	db: Db,
 	printerId: string,
 	s: PrinterStatus,
 	now = new Date(),
-	lastSeenBefore: Date | null = null
+	lastSeenBefore: Date | null = null,
+	known?: JobPrinter
 ): Promise<ProcessResult> {
-	const printer = await first(db.select().from(printers).where(eq(printers.id, printerId)));
-	if (!printer) return { changed: false };
+	const printer: JobPrinter | undefined =
+		known ??
+		(await first(
+			db
+				.select({
+					id: printers.id,
+					organizationId: printers.organizationId,
+					name: printers.name,
+					catalogId: printers.catalogId
+				})
+				.from(printers)
+				.where(eq(printers.id, printerId))
+		));
+	if (!printer) return { changed: false, job: null };
 	const running = (s.state === 'printing' || s.state === 'paused') && !!s.fileName;
 	let changed = false;
 	const follow: Follow[] = [];
 	const unwatched =
 		lastSeenBefore != null && now.getTime() - lastSeenBefore.getTime() >= UNSEEN_GAP_MS;
 	const endNotSeen = (job: JobRow) => unwatched || monitoringWasStopped(job);
+	let liveNow: ProcessResult['job'] = null;
 
 	await db.transaction(async (tx) => {
 		await advisoryLock(tx, `printer-jobs:${printerId}`);
@@ -905,10 +939,7 @@ export async function processStatus(
 			if (active) {
 				// Same file continuing. Elapsed print time does not move while paused, so wall-clock
 				// arithmetic would split a paused job; a restart shows as elapsed time starting over.
-				const restarted =
-					s.elapsedSec != null &&
-					s.elapsedSec < RESTART_ELAPSED_SEC &&
-					(active.progress ?? 0) >= 10;
+				const restarted = looksRestarted(s.elapsedSec, active.progress);
 				const same = active.fileName === s.fileName && !restarted;
 				if (!same) {
 					const own = { ...s, progress: active.progress };
@@ -921,13 +952,14 @@ export async function processStatus(
 			}
 			if (!active) {
 				const job = await insertJob(tx, printer, s, now);
+				liveNow = { progress: job.progress };
 				follow.push({ kind: 'link', job, s });
 				changed = true;
 			} else {
 				const status = s.state === 'paused' ? 'paused' : 'printing';
 				// Stored progress only goes up while the job is live (a poll that dips to 0 changes nothing).
-				const best = maxProgress(s.progress, active.progress);
-				const moved = best != null && Math.abs(best - (active.progress ?? -10)) >= 1;
+				const { best, moved } = progressStep(s.progress, active.progress);
+				liveNow = { progress: active.progress };
 				// Still printing after a stop: the print was only unwatched, nothing was missed.
 				const wasStopped = monitoringWasStopped(active);
 				if (status !== active.status || moved || wasStopped) {
@@ -935,6 +967,7 @@ export async function processStatus(
 						.update(printerJobs)
 						.set({ status, progress: best, ...(wasStopped ? { finishedAt: null } : {}) })
 						.where(eq(printerJobs.id, active.id));
+					liveNow = { progress: best };
 					changed = true;
 				}
 				// Retry the plate link every ~10% while unlinked (plates may have been marked Printing since).
@@ -965,7 +998,7 @@ export async function processStatus(
 			await closeRow(tx, active, result, own, now);
 			follow.push({ kind: 'finish', job: active, result, s: own });
 			changed = true;
-		}
+		} else if (active) liveNow = { progress: active.progress };
 	});
 
 	// Each follow-up stands alone: one that throws is logged and never drops the ones behind it
@@ -997,7 +1030,7 @@ export async function processStatus(
 				at: now.toISOString()
 			});
 	}
-	return { changed };
+	return { changed, job: liveNow };
 }
 
 // ---- API-facing operations
@@ -1193,7 +1226,7 @@ export async function unlinkJob(db: Db, jobId: string, orgId: string): Promise<v
  */
 async function releaseParts(
 	db: Db,
-	printer: PrinterRow,
+	printer: JobPrinter,
 	job: JobRow,
 	userId?: string,
 	kind = 'printer.job.release',
