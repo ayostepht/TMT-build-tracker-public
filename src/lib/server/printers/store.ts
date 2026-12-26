@@ -24,6 +24,7 @@ import { QuotaError } from '../quota';
 import { printerJobs, printers } from '../db/schema';
 import { getPrinterSchedules } from '../org-settings';
 import { decryptSecrets, encryptSecrets, type Secrets } from './secrets';
+import { liveStatus } from './bus';
 import { LINK_ONLY_MESSAGE } from './outbound';
 import type { PrinterConfig } from './types';
 
@@ -71,10 +72,31 @@ export function toPublic(r: Row, schedule: PrinterSchedule | null = null): Print
 	};
 }
 
+/**
+ * The row's public shape with the connection's newer status over the stored one, when it still
+ * matches the row: an edit that is committed but not yet reconnected takes nothing from it.
+ */
+function withLiveStatus(r: Row, pub: PrinterPublic): PrinterPublic {
+	const live = liveStatus(r.id);
+	if (!live || !r.enabled || live.organizationId !== r.organizationId || live.kind !== r.kind)
+		return pub;
+	const seen = live.lastSeenMs;
+	return {
+		...pub,
+		status: live.status,
+		lastSeenAt:
+			seen != null && seen > (r.lastSeenAt?.getTime() ?? 0)
+				? new Date(seen).toISOString()
+				: pub.lastSeenAt
+	};
+}
+
 /** A workspace's printers as the browser sees them, with their planner schedules. */
 export async function listPublic(db: DbOrTx, orgId: string): Promise<PrinterPublic[]> {
 	const schedules = await getPrinterSchedules(db, orgId);
-	return (await listPrinters(db, orgId)).map((p) => toPublic(p, schedules[p.id] ?? null));
+	return (await listPrinters(db, orgId)).map((p) =>
+		withLiveStatus(p, toPublic(p, schedules[p.id] ?? null))
+	);
 }
 
 export function toConfig(r: Row): PrinterConfig {
